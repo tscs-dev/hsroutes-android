@@ -1,0 +1,160 @@
+package me.zincbox.tscs.core.storage
+
+import me.zincbox.tscs.core.common.GamePlatform
+import me.zincbox.tscs.core.common.Version
+import me.zincbox.tscs.core.storage.FilenameCodec.BCS_CHANGETRAIN_SUFFIX
+import me.zincbox.tscs.core.storage.FilenameCodec.BCS_DELIMITER
+import me.zincbox.tscs.core.storage.FilenameCodec.BCS_MAGIC_CHAR
+import me.zincbox.tscs.core.storage.FilenameCodec.BCS_SUFFIX
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.File
+
+class FilenameCodecTest {
+
+    // ── Encode / Decode round-trip (version-safe character set) ─────
+
+    @Test
+    fun `encode-decode round-trip for version strings`() {
+        val versions = listOf("1.0", "1.2.3", "10.20.30", "0.0.1", "99.99.99")
+        for (v in versions) {
+            val encoded = FilenameCodec.encodeInvisibleString(v)
+            val decoded = FilenameCodec.decodeInvisibleString(encoded)
+            assertEquals("Round-trip failed for '$v'", v, decoded)
+        }
+    }
+
+    @Test
+    fun `encode produces 2 code-units per char for digits and dot`() {
+        val encoded = FilenameCodec.encodeInvisibleString("1.0")
+        // '1', '.', '0' → each 2 code-units = 6 total
+        assertEquals(6, encoded.length)
+    }
+
+    @Test
+    fun `encode produces 3 code-units per char for letters`() {
+        val encoded = FilenameCodec.encodeInvisibleString("bcs")
+        // 'b', 'c', 's' are ASCII >= 64 → each 3 code-units = 9 total
+        assertEquals(9, encoded.length)
+    }
+
+    @Test
+    fun `all encoded chars are zero-width`() {
+        val encoded = FilenameCodec.encodeInvisibleString("1.2.3")
+        for (c in encoded) {
+            assertTrue("Char U+${c.code.toString(16)} is not in BCS_MAGIC_CHAR", c in BCS_MAGIC_CHAR)
+        }
+    }
+
+    // ── Constant values ────────────────────────────────────────────
+
+    @Test
+    fun `BCS_SUFFIX starts with dot and contains only zero-width chars after`() {
+        assertTrue(BCS_SUFFIX.startsWith("."))
+        // "bcs" → 9 zero-width chars, plus the leading dot = 10 code-units
+        assertEquals(10, BCS_SUFFIX.length)
+    }
+
+    @Test
+    fun `BCS_CHANGETRAIN_SUFFIX starts with dot and has 10 code-units`() {
+        assertTrue(BCS_CHANGETRAIN_SUFFIX.startsWith("."))
+        assertEquals(10, BCS_CHANGETRAIN_SUFFIX.length)
+    }
+
+    @Test
+    fun `BCS_SUFFIX and BCS_CHANGETRAIN_SUFFIX differ`() {
+        assertNotEquals(BCS_SUFFIX, BCS_CHANGETRAIN_SUFFIX)
+    }
+
+    @Test
+    fun `BCS_DELIMITER is U+202C`() {
+        assertEquals('\u202C', BCS_DELIMITER)
+    }
+
+    // ── BCS filename encode + parse round-trip ─────────────────────
+
+    @Test
+    fun `encodeBcsPack produces parseable filename`() {
+        val name = FilenameCodec.encodeBcsPack("test_pack_01", "1.2.3")
+        val file = File("/fake/dir", name)
+        val parsed = FilenameCodec.parse(file, GamePlatform.HMMSIM)
+
+        assertTrue(parsed is ParsedLocalFile.ManagedBcs)
+        val bcs = parsed as ParsedLocalFile.ManagedBcs
+        assertEquals("test_pack_01", bcs.packId)
+        assertEquals(Version("1.2.3"), bcs.version)
+        assertEquals(GamePlatform.HMMSIM, bcs.platform)
+    }
+
+    @Test
+    fun `encodeBcsPack filename starts with BCS_SUFFIX`() {
+        val name = FilenameCodec.encodeBcsPack("mypack", "2.0")
+        assertTrue(name.lowercase().startsWith(BCS_SUFFIX))
+    }
+
+    @Test
+    fun `parse handles multiple versions of same pack`() {
+        val name1 = FilenameCodec.encodeBcsPack("pk", "1.0")
+        val name2 = FilenameCodec.encodeBcsPack("pk", "2.0")
+        val p1 = FilenameCodec.parse(File("/d", name1), GamePlatform.HMMSIM) as ParsedLocalFile.ManagedBcs
+        val p2 = FilenameCodec.parse(File("/d", name2), GamePlatform.HMMSIM) as ParsedLocalFile.ManagedBcs
+        assertEquals("pk", p1.packId)
+        assertEquals("pk", p2.packId)
+        assertTrue(p2.version > p1.version)
+    }
+
+    // ── BCT filename encode + parse round-trip ─────────────────────
+
+    @Test
+    fun `encodeBctPack produces parseable filename`() {
+        val name = FilenameCodec.encodeBctPack("route_line_1", listOf("TrainA", "TrainB"))
+        val file = File("/fake/dir", name)
+        val parsed = FilenameCodec.parse(file, GamePlatform.HMMSIM)
+
+        assertTrue(parsed is ParsedLocalFile.SwitchedRoute)
+        val bct = parsed as ParsedLocalFile.SwitchedRoute
+        assertEquals("route_line_1", bct.parentPackId)
+        assertTrue(bct.trainSummary.contains("TrainA"))
+        assertTrue(bct.trainSummary.contains("TrainB"))
+    }
+
+    @Test
+    fun `BCT filename has two leading spaces before parenthesis`() {
+        val name = FilenameCodec.encodeBctPack("r1", listOf("T1"))
+        // Split by delimiter and check the train segment
+        val parts = name.substringBeforeLast('.').split(BCS_DELIMITER)
+        // parts[2] should be "  (T1)"
+        assertTrue("Train segment should start with two spaces", parts[2].startsWith("  ("))
+    }
+
+    @Test
+    fun `BCT routeId is plain text, not encoded`() {
+        val name = FilenameCodec.encodeBctPack("my_route", listOf("T1"))
+        assertTrue(name.contains("my_route"))
+    }
+
+    // ── Unmanaged external ─────────────────────────────────────────
+
+    @Test
+    fun `plain zip parses as UnmanagedExternal`() {
+        val file = File("/fake/dir", "some_route.zip")
+        val parsed = FilenameCodec.parse(file, GamePlatform.HMMSIM_LEGACY)
+        assertTrue(parsed is ParsedLocalFile.UnmanagedExternal)
+        assertEquals("some_route.zip", (parsed as ParsedLocalFile.UnmanagedExternal).displayName)
+        assertEquals(GamePlatform.HMMSIM_LEGACY, parsed.platform)
+    }
+
+    // ── trimEncryptedName ──────────────────────────────────────────
+
+    @Test
+    fun `trimEncryptedName removes zero-width and delimiter chars`() {
+        val name = BCS_SUFFIX + BCS_DELIMITER + "test_id" + BCS_DELIMITER
+        val trimmed = FilenameCodec.trimEncryptedName(name)
+        assertEquals("test_id", trimmed)
+    }
+
+    @Test
+    fun `trimEncryptedName on empty string`() {
+        assertEquals("", FilenameCodec.trimEncryptedName(""))
+    }
+}
