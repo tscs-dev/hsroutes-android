@@ -65,69 +65,7 @@
 
 #### `gradle/libs.versions.toml` 基准依赖清单
 
-用户：以下列出的版本可能不准确，需要网络复查，以及网络搜索参考 Jetpack Compose 相关文档，例如 https://developer.android.com/develop/ui/compose/tutorial?hl=zh-cn 。
-
-```toml
-[versions]
-agp = "8.9.1"
-kotlin = "2.1.21"
-ksp = "2.1.21-2.0.1"
-coroutines = "1.10.2"
-serializationJson = "1.8.1"
-composeBom = "2026.03.00"
-navigation3 = "1.0.0" # 或构建时最新稳定版 androidx.navigation3 / navigation-compose
-lifecycle = "2.9.0"
-activityCompose = "1.10.1"
-coreSplashscreen = "1.0.1"
-hilt = "2.56"
-hiltAndroidx = "1.2.0"
-room = "2.7.1"
-datastore = "1.1.4"
-work = "2.10.1"
-okhttp = "4.12.0"
-coil3 = "3.2.0"
-webkit = "1.13.0"
-browser = "1.8.0"
-
-[libraries]
-# Compose & Material Design 3 Adaptive
-androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
-androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
-androidx-compose-material3-adaptive = { group = "androidx.compose.material3.adaptive", name = "adaptive" }
-androidx-compose-material3-adaptive-layout = { group = "androidx.compose.material3.adaptive", name = "adaptive-layout" }
-androidx-compose-material3-adaptive-navigation = { group = "androidx.compose.material3.adaptive", name = "adaptive-navigation" }
-androidx-compose-material3-navigation-suite = { group = "androidx.compose.material3", name = "material3-adaptive-navigation-suite" }
-androidx-compose-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
-
-# Lifecycle, Activity, Splash, Browser, WebKit
-androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
-androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
-androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
-androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "coreSplashscreen" }
-androidx-webkit = { module = "androidx.webkit:webkit", version.ref = "webkit" }
-androidx-browser = { module = "androidx.browser:browser", version.ref = "browser" }
-
-# Hilt & WorkManager
-hilt-android = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }
-hilt-compiler = { module = "com.google.dagger:hilt-compiler", version.ref = "hilt" }
-androidx-hilt-work = { module = "androidx.hilt:hilt-work", version.ref = "hiltAndroidx" }
-androidx-hilt-navigation-compose = { module = "androidx.hilt:hilt-navigation-compose", version.ref = "hiltAndroidx" }
-androidx-hilt-compiler = { module = "androidx.hilt:hilt-compiler", version.ref = "hiltAndroidx" }
-androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
-
-# Room (仅 download_tasks) & DataStore
-androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
-androidx-room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
-androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
-androidx-datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
-
-# Network, Serialization & Coil 3
-okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
-kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serializationJson" }
-kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
-coil3-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil3" }
-coil3-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil3" }
-```
+以工作空间内的为准。
 
 ### 3.2 包结构规范
 ```text

@@ -1,0 +1,103 @@
+package me.zincbox.tscs.core.storage
+
+import android.os.Environment
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import me.zincbox.tscs.core.common.GamePlatform
+import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Manages the three external-storage directories used by the application:
+ * - Hmmsim 2 target (`/Hmmsim`, customisable)
+ * - Hmmsim Legacy download target (`/HSRoutesDownload`, fixed)
+ * - Application workspace (`/bveContentService`, fixed)
+ */
+@Singleton
+class ExternalWorkspace @Inject constructor(
+    private val prefs: AppPreferencesDataSource,
+) {
+    private val extRoot: File get() = Environment.getExternalStorageDirectory()
+
+    // ── Directory accessors ────────────────────────────────────────────
+
+    fun getHmmsimDir(): File {
+        val custom = runBlocking { prefs.customHmmDir.first() }
+        return if (!custom.isNullOrBlank()) File(custom) else File(extRoot, "Hmmsim")
+    }
+
+    fun getLegacyDownloadDir(): File = File(extRoot, "HSRoutesDownload")
+
+    fun getWorkspaceDir(): File = File(extRoot, "bveContentService")
+
+    fun getDownloadsDir(): File = File(getWorkspaceDir(), "downloads")
+
+    fun getTempDir(): File = File(getWorkspaceDir(), "temp")
+
+    fun getDirForPlatform(platform: GamePlatform): File = when (platform) {
+        GamePlatform.HMMSIM -> getHmmsimDir()
+        GamePlatform.HMMSIM_LEGACY -> getLegacyDownloadDir()
+    }
+
+    // ── Initialisation ─────────────────────────────────────────────────
+
+    /**
+     * Creates all required directories and the `.nomedia` sentinel in the
+     * workspace root. Safe to call multiple times.
+     */
+    suspend fun ensureDirectories() = withContext(Dispatchers.IO) {
+        getHmmsimDir().mkdirs()
+        getLegacyDownloadDir().mkdirs()
+        val ws = getWorkspaceDir()
+        ws.mkdirs()
+        getDownloadsDir().mkdirs()
+        getTempDir().mkdirs()
+        val noMedia = File(ws, ".nomedia")
+        if (!noMedia.exists()) noMedia.createNewFile()
+    }
+
+    // ── Atomic move ────────────────────────────────────────────────────
+
+    /**
+     * Atomically moves [source] to [target].
+     *
+     * Prefers [File.renameTo] (metadata-level, zero-copy on the same mount).
+     * Falls back to buffered copy + rename + delete when [renameTo] returns
+     * false (e.g. cross-mount moves to an external SD card).
+     */
+    suspend fun moveAtomically(source: File, target: File) = withContext(Dispatchers.IO) {
+        require(source.exists()) { "Source file does not exist: $source" }
+        target.parentFile?.mkdirs()
+
+        if (source.renameTo(target)) return@withContext
+
+        val tmp = File(target.parentFile, "${target.name}.tmp")
+        try {
+            BufferedInputStream(FileInputStream(source)).use { input ->
+                FileOutputStream(tmp).use { fos ->
+                    BufferedOutputStream(fos).use { output ->
+                        input.copyTo(output, bufferSize = 65536)
+                        output.flush()
+                    }
+                    fos.fd.sync()
+                }
+            }
+            if (!tmp.renameTo(target)) {
+                throw IOException("Failed to rename tmp to target: $target")
+            }
+            source.delete()
+        } catch (e: Exception) {
+            tmp.delete()
+            throw e
+        }
+    }
+}

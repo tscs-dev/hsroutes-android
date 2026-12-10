@@ -15,10 +15,7 @@ import javax.inject.Singleton
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "app_preferences")
 
-/**
- * Typed accessor around Preferences DataStore.
- * Keys and accessor methods will be expanded in later milestones.
- */
+/** Typed accessor around Preferences DataStore for user-facing settings. */
 @Singleton
 class AppPreferencesDataSource @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -47,7 +44,11 @@ class AppPreferencesDataSource @Inject constructor(
     val useUgcSource: Flow<Boolean> = store.data.map { it[Keys.USE_UGC_SOURCE] ?: true }
     val chooseSource: Flow<Boolean> = store.data.map { it[Keys.CHOOSE_SOURCE] ?: true }
     val useIndexServer: Flow<Boolean> = store.data.map { it[Keys.USE_INDEX_SERVER] ?: true }
+    val indexServers: Flow<String?> = store.data.map { it[Keys.INDEX_SERVERS] }
+    val sourceServer: Flow<String?> = store.data.map { it[Keys.SOURCE_SERVER] }
     val targetGameMode: Flow<String> = store.data.map { it[Keys.TARGET_GAME_MODE] ?: "AUTO" }
+    val customHmmDir: Flow<String?> = store.data.map { it[Keys.CUSTOM_HMM_DIR] }
+    val closeAfterLaunch: Flow<Boolean> = store.data.map { it[Keys.CLOSE_AFTER_LAUNCH] ?: false }
 
     // ── Writers ────────────────────────────────────────────────────────
 
@@ -59,7 +60,38 @@ class AppPreferencesDataSource @Inject constructor(
         store.edit { it[Keys.POP_SORT] = value }
     }
 
+    suspend fun setUseUgcSource(value: Boolean) {
+        store.edit { it[Keys.USE_UGC_SOURCE] = value }
+    }
+
+    suspend fun setChooseSource(value: Boolean) {
+        store.edit { it[Keys.CHOOSE_SOURCE] = value }
+    }
+
+    suspend fun setUseIndexServer(value: Boolean) {
+        store.edit { it[Keys.USE_INDEX_SERVER] = value }
+    }
+
+    suspend fun setIndexServers(value: String) {
+        store.edit { it[Keys.INDEX_SERVERS] = value }
+    }
+
+    suspend fun setSourceServer(value: String) {
+        store.edit { it[Keys.SOURCE_SERVER] = value }
+    }
+
     suspend fun setTargetGameMode(value: String) {
         store.edit { it[Keys.TARGET_GAME_MODE] = value }
+    }
+
+    suspend fun setCustomHmmDir(path: String?) {
+        store.edit {
+            if (path != null) it[Keys.CUSTOM_HMM_DIR] = path
+            else it.remove(Keys.CUSTOM_HMM_DIR)
+        }
+    }
+
+    suspend fun setCloseAfterLaunch(value: Boolean) {
+        store.edit { it[Keys.CLOSE_AFTER_LAUNCH] = value }
     }
 }
