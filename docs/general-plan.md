@@ -321,49 +321,62 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
         "originLo": "原作者名",
         "originEn": "Original Author",
         "originSa": "原作者搜索名",
-        "homepage": "https://...",
         "thumbnail": "https://...",
         "thumbnailLq": "https://...",
         "timestamp": 1730000000,
-        "autoOpen": true,
         "latestFiles": {
           "hmmsim": {
             "version": "1.2.0",
-            "size": "125 MB",
-            "fileUrl": "https://storage.zbx1425.cn/dl-dispatch/..."
+            "size": "125 MB"
           },
           "hmmsimlegacy": {
             "version": "2.0.1",
-            "size": "140 MB",
-            "fileUrl": "https://storage.zbx1425.cn/dl-dispatch/...",
-            "sourceChoose": false
+            "size": "140 MB"
           }
         }
       }
     ]
   }
   ```
-  *说明*：包级可选扩展标志位（`autoOpen`、`disallowSwitchTrain`）与文件级可选标志位（`sourceChoose` 默认 `true`、`noFile`、`guidedDownload`、`forceView`、`referer`）均予保留以支持未来扩展；在未偏离默认值时不占用字节。
+  *说明*：Catalog 响应仅包含浏览列表所需的最小数据集。`latestFiles` 每个平台仅输出 `version`（供列表展示最新版本号）和 `size`（供列表展示体积）。所有下载 URL、下载行为标志位（`sourceChoose`、`noFile`、`guidedDownload`、`forceView`、`referer`）以及包级扩展标志位（`homepage`、`autoOpen`、`disallowSwitchTrain`）均推迟至详情端点 `/v2/mobile/packages/:identifier` 返回，以减少约 50-60KB 的 Catalog Payload 体积。
 
 #### 2) `GET /v2/mobile/packages/:identifier` —— 单包全量历史版本详情（进入详情页按需拉取）
 - **路径参数**：`identifier`（包字符串标识符）。
-- **业务逻辑**：返回该包在各目标平台下**全部 `validated == true` 的文件版本**（按平台分组、按语义版本号降序排列），供详情页「选择版本 / 历史版本」功能使用。
+- **业务逻辑**：返回该包在各目标平台下**全部 `validated == true` 的文件版本**，以**扁平数组**形式返回（每个条目携带 `platform` 字段），客户端按需 `groupBy { it.platform }` 再按语义版本号降序排列，供详情页「选择版本 / 历史版本」与下载路由使用。同时返回 Catalog 中省略的包级扩展标志位。
 - **响应 JSON 结构 (`200 OK`)**：
   ```json
   {
     "identifier": "example_line",
-    "files": {
-      "hmmsim": [
-        { "version": "1.2.0", "size": "125 MB", "fileUrl": "https://..." },
-        { "version": "1.1.0", "size": "118 MB", "fileUrl": "https://..." }
-      ],
-      "hmmsimlegacy": [
-        { "version": "2.0.1", "size": "140 MB", "fileUrl": "https://..." }
-      ]
-    }
+    "homepage": "https://...",
+    "autoOpen": true,
+    "disallowSwitchTrain": false,
+    "files": [
+      {
+        "platform": "hmmsim",
+        "version": "1.2.0",
+        "size": "125 MB",
+        "fileUrl": "https://storage.zbx1425.cn/dl-dispatch/...",
+        "sourceChoose": false
+      },
+      {
+        "platform": "hmmsim",
+        "version": "1.1.0",
+        "size": "118 MB",
+        "fileUrl": "https://storage.zbx1425.cn/dl-dispatch/..."
+      },
+      {
+        "platform": "hmmsimlegacy",
+        "version": "2.0.1",
+        "size": "140 MB",
+        "fileUrl": "https://storage.zbx1425.cn/dl-dispatch/..."
+      }
+    ]
   }
   ```
-  *说明*：文件对象与 `latestFiles` 共享同一 DTO 结构与默认值省略策略（`sourceChoose` 默认 `true`）。
+  *说明*：
+  - **扁平数组设计**：`files` 为扁平数组而非按 `platform` 分组的 Map，简化后端查询（无需 GROUP BY），客户端通过 `groupBy { it.platform }` 轻松分组。
+  - **包级标志位**：`homepage`（默认空，`omitempty`）、`autoOpen`（默认 `false`，`omitempty`）、`disallowSwitchTrain`（默认 `false`，`omitempty`）仅在此端点输出，Catalog 中不包含。
+  - **文件级标志位**：`sourceChoose`（默认 `true`，仅 `false` 时输出）、`noFile`、`guidedDownload`、`forceView`（均默认 `false`，仅 `true` 时输出）、`referer`（默认空，`omitempty`），均遵循默认值省略策略。
 
 #### 3) `GET /v2/mobile/description` —— 服务端模板拼装 HTML 简介（进入详情页/查看作者时按需拉取）
 - **查询参数**（二选一）：
