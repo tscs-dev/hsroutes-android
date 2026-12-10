@@ -30,9 +30,32 @@ class ExternalWorkspace @Inject constructor(
 
     // ── Directory accessors ────────────────────────────────────────────
 
-    fun getHmmsimDir(): File {
-        val custom = runBlocking { prefs.customHmmDir.first() }
-        return if (!custom.isNullOrBlank()) File(custom) else File(extRoot, "Hmmsim")
+    /**
+     * Returns the Hmmsim 2 target directory. The user-configured custom path
+     * is read from DataStore **once** (lazily, via [runBlocking] on [Dispatchers.IO])
+     * and cached for the lifetime of the process.
+     *
+     * All callers of this method run on [Dispatchers.IO] (Splash checklist,
+     * inventory scan, identity reconciliation), so the single blocking read
+     * does not impact the main thread.
+     *
+     * To change the custom path at runtime (Settings page), call [updateHmmsimDir].
+     */
+    private val hmmsimDirLazy: File by lazy {
+        val custom = runBlocking(Dispatchers.IO) { prefs.customHmmDir.first() }
+        if (!custom.isNullOrBlank()) File(custom) else File(extRoot, "Hmmsim")
+    }
+
+    fun getHmmsimDir(): File = hmmsimDirLazy
+
+    /**
+     * Updates the custom Hmmsim directory at runtime.
+     * The new value takes effect only after a process restart
+     * because [hmmsimDirLazy] is a `by lazy` singleton.
+     * The Settings UI should inform the user that an app restart is required.
+     */
+    suspend fun updateHmmsimDir(path: String?) {
+        prefs.setCustomHmmDir(path)
     }
 
     fun getLegacyDownloadDir(): File = File(extRoot, "HSRoutesDownload")

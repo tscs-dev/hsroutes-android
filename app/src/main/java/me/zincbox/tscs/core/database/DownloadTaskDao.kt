@@ -41,6 +41,6 @@ interface DownloadTaskDao {
     )
     suspend fun updateProgress(
         packId: String, platform: String,
-        status: String, downloadedBytes: Long, speed: Long, now: Long,
+        status: DownloadStatus, downloadedBytes: Long, speed: Long, now: Long,
     )
 }

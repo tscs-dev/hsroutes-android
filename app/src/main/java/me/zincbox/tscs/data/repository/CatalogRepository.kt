@@ -1,0 +1,134 @@
+package me.zincbox.tscs.data.repository
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import me.zincbox.tscs.data.cache.CatalogSnapshotCache
+import me.zincbox.tscs.data.dto.CatalogPackageDto
+import me.zincbox.tscs.data.dto.CatalogResponse
+import me.zincbox.tscs.data.dto.UgcPopEntry
+import me.zincbox.tscs.data.dto.UploaderDto
+import me.zincbox.tscs.di.CatalogHttpClient
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * In-memory state store for the active source, catalog data, DevSpec,
+ * and UGC popularity rankings. Exposed as [StateFlow] for reactive UI binding.
+ */
+data class CatalogState(
+    val source: ActiveSource? = null,
+    val endpoints: ServiceEndpoints = ServiceEndpoints(),
+    val devSpec: DevSpec = DevSpec(),
+    val uploaders: Map<String, UploaderDto> = emptyMap(),
+    val packages: Map<String, CatalogPackageDto> = emptyMap(),
+    val ugcPopRanks: List<UgcPopEntry> = emptyList(),
+    val ugcPopMap: Map<String, UgcPopEntry> = emptyMap(),
+    val isOfflineSnapshot: Boolean = false,
+)
+
+data class DevSpec(
+    val throttleValue: Int = 0,
+    val noticeRaw: String? = null,
+)
+
+@Singleton
+class CatalogRepository @Inject constructor(
+    @CatalogHttpClient private val httpClient: OkHttpClient,
+    private val snapshotCache: CatalogSnapshotCache,
+    private val json: Json,
+) {
+    private val _state = MutableStateFlow(CatalogState())
+    val state: StateFlow<CatalogState> = _state.asStateFlow()
+
+    fun updateFromDiscovery(result: SourceDiscoveryResult) {
+        _state.update { it.copy(source = result.activeSource, endpoints = result.endpoints) }
+    }
+
+    fun updateCatalog(response: CatalogResponse, isOffline: Boolean) {
+        _state.update {
+            it.copy(
+                uploaders = response.uploaders.associateBy { u -> u.email },
+                packages = response.packages.associateBy { p -> p.identifier },
+                isOfflineSnapshot = isOffline,
+            )
+        }
+    }
+
+    fun updateDevSpec(devSpec: DevSpec) {
+        _state.update { it.copy(devSpec = devSpec) }
+    }
+
+    fun updateUgcPopRanks(ranks: List<UgcPopEntry>) {
+        _state.update {
+            it.copy(
+                ugcPopRanks = ranks,
+                ugcPopMap = ranks.associateBy { e -> e.pkg },
+            )
+        }
+    }
+
+    // ── Catalog sync (ETag-based) ──────────────────────────────────
+
+    sealed class SyncResult {
+        data class Fresh(val response: CatalogResponse, val etag: String?) : SyncResult()
+        data object NotModified : SyncResult()
+        data class Error(val message: String) : SyncResult()
+    }
+
+    /**
+     * Fetches `/v2/mobile/catalog` with conditional `If-None-Match`.
+     * On 200: parses, updates in-memory state, and persists snapshot.
+     * On 304: loads persisted snapshot into memory.
+     */
+    suspend fun syncCatalog(): SyncResult = withContext(Dispatchers.IO) {
+        val apiUrl = _state.value.source?.apiUrl
+            ?: return@withContext SyncResult.Error("No active source")
+
+        val cachedEtag = snapshotCache.readEtag()
+        val requestBuilder = Request.Builder()
+            .url("$apiUrl/v2/mobile/catalog")
+        if (cachedEtag != null) {
+            requestBuilder.header("If-None-Match", cachedEtag)
+        }
+
+        try {
+            httpClient.newCall(requestBuilder.build()).execute().use { response ->
+                when (response.code) {
+                    304 -> {
+                        val cached = snapshotCache.readSnapshot()
+                        if (cached != null) {
+                            updateCatalog(cached, isOffline = false)
+                        }
+                        SyncResult.NotModified
+                    }
+                    200 -> {
+                        val body = response.body?.string()
+                            ?: return@use SyncResult.Error("Empty response body")
+                        val catalog = json.decodeFromString<CatalogResponse>(body)
+                        val etag = response.header("ETag")
+                        updateCatalog(catalog, isOffline = false)
+                        snapshotCache.writeSnapshot(catalog, etag)
+                        SyncResult.Fresh(catalog, etag)
+                    }
+                    else -> SyncResult.Error("HTTP ${response.code}: ${response.message}")
+                }
+            }
+        } catch (e: Exception) {
+            SyncResult.Error("${e.javaClass.simpleName}: ${e.message}")
+        }
+    }
+
+    /** Loads the offline snapshot into memory (for "enter offline" fallback). */
+    suspend fun loadOfflineSnapshot(): Boolean {
+        val cached = snapshotCache.readSnapshot() ?: return false
+        updateCatalog(cached, isOffline = true)
+        return true
+    }
+}

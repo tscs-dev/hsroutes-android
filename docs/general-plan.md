@@ -294,10 +294,10 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
 - **服务端查询与裁剪规则**：
   - 仅返回在目标平台下至少存在一条 `validated == true` 文件的 `packages`（未软删除），以及这些包实际引用到的 `uploaders`（过滤掉所有“仅注册账号但无有效作品”的僵尸上传者）。
   - **不包含** `description` 字段、**不包含**历史旧版本文件列表、**不包含**任何数字 `id`。
-  - **默认值省略原则（最小化 Payload）**：
-    - `sourceChoose` **默认 `true`**（生产环境绝大多数为 `bcssrc`），仅当实际为 `false`（如 `service == plain`）时才在 JSON 中输出 `"sourceChoose": false`；
-    - `noFile`（当 `service == bcssrc && url_param == "/"` 时置 `true`，且包 `homepage` 可回退至 withdrawn 页面）、`autoOpen`（`packages.force_popup`）、`guidedDownload`、`forceView`、`disallowSwitchTrain` 均**默认 `false`**，仅 `true` 时输出；
-    - `referer`、空字符串字段一律 `omitempty` 省略；`nameEn` 为空时可省略，由客户端回退 `nameLo`。
+  - **协议精简原则（Protocol Slimming）**：
+    - **Catalog 仅承载浏览所需最小集**：每个包的 `latestFiles` 仅输出各平台的 `version` 和 `size`，**不包含** `fileUrl`、`sourceChoose`、`noFile`、`guidedDownload`、`forceView`、`referer` 等下载相关字段，也**不包含** `homepage`、`autoOpen`、`disallowSwitchTrain` 等仅进入详情页后才需要的包级标志位。
+    - **Detail 承载完整下载信息**：所有下载 URL、下载行为标志位（`sourceChoose` 默认 `true`、`noFile`、`guidedDownload`、`forceView`、`referer`）以及包级扩展标志位（`homepage`、`autoOpen`、`disallowSwitchTrain`）均推迟至 `/v2/mobile/packages/:identifier` 详情端点返回。
+    - **默认值省略**：`sourceChoose` 默认 `true`，仅 `false` 时输出；`noFile`、`autoOpen`、`guidedDownload`、`forceView`、`disallowSwitchTrain` 均默认 `false`，仅 `true` 时输出；`referer`、空字符串字段一律 `omitempty` 省略；`nameEn` 为空时可省略，由客户端回退 `nameLo`。
 - **响应 JSON 结构 (`200 OK`, `ETag: "..."`)**：
   ```json
   {
