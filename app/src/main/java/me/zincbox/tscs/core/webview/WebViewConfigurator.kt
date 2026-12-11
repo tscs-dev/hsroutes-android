@@ -3,6 +3,7 @@ package me.zincbox.tscs.core.webview
 import android.net.http.SslError
 import android.os.Build
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.DownloadListener
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
@@ -42,6 +43,14 @@ fun interface OnDownloadIntercepted {
 }
 
 /**
+ * Callback interface for `window.bcs` JS Bridge in [RICH_DESCRIPTION] scenarios.
+ */
+interface BcsJsBridgeCallbacks {
+    fun onResizeView(heightPx: Int)
+    fun onPopupZoomWeb(url: String)
+}
+
+/**
  * Unified WebView initialiser that enforces the §5.3 minimum-privilege security
  * baseline and applies per-scenario configuration (JS, DOM storage, cookies,
  * multi-window, JS bridge).
@@ -69,9 +78,10 @@ class WebViewConfigurator @Inject constructor(
         scenario: WebViewScenario,
         onDownloadIntercepted: OnDownloadIntercepted? = null,
         onExternalUrl: ((String) -> Unit)? = null,
+        jsBridgeCallbacks: BcsJsBridgeCallbacks? = null,
     ) {
         applySecurityBaseline(webView)
-        applyScenarioSettings(webView, scenario, onDownloadIntercepted, onExternalUrl)
+        applyScenarioSettings(webView, scenario, onDownloadIntercepted, onExternalUrl, jsBridgeCallbacks)
     }
 
     /**
@@ -113,9 +123,10 @@ class WebViewConfigurator @Inject constructor(
         scenario: WebViewScenario,
         onDownloadIntercepted: OnDownloadIntercepted?,
         onExternalUrl: ((String) -> Unit)?,
+        jsBridgeCallbacks: BcsJsBridgeCallbacks?,
     ) {
         when (scenario) {
-            WebViewScenario.RICH_DESCRIPTION -> configureRichDescription(webView, onExternalUrl)
+            WebViewScenario.RICH_DESCRIPTION -> configureRichDescription(webView, onExternalUrl, jsBridgeCallbacks)
             WebViewScenario.BULLETIN -> configureBulletin(webView, onExternalUrl)
             WebViewScenario.PRE_DOWNLOAD -> configurePreDownload(webView, onDownloadIntercepted, onExternalUrl)
             WebViewScenario.UGC_COMMENT -> configureUgcComment(webView)
@@ -124,7 +135,11 @@ class WebViewConfigurator @Inject constructor(
 
     // ── Scenario 1: Rich-text description / source announcement ───
 
-    private fun configureRichDescription(webView: WebView, onExternalUrl: ((String) -> Unit)?) {
+    private fun configureRichDescription(
+        webView: WebView,
+        onExternalUrl: ((String) -> Unit)?,
+        jsBridgeCallbacks: BcsJsBridgeCallbacks?,
+    ) {
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = false
@@ -133,6 +148,20 @@ class WebViewConfigurator @Inject constructor(
         }
 
         CookieManager.getInstance().setAcceptCookie(false)
+
+        if (jsBridgeCallbacks != null) {
+            webView.addJavascriptInterface(object {
+                @JavascriptInterface
+                fun resizeView(heightPx: Int) {
+                    jsBridgeCallbacks.onResizeView(heightPx)
+                }
+
+                @JavascriptInterface
+                fun popupZoomWeb(url: String) {
+                    jsBridgeCallbacks.onPopupZoomWeb(url)
+                }
+            }, "bcs")
+        }
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {

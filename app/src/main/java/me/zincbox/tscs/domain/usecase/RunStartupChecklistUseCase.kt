@@ -12,6 +12,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import me.zincbox.tscs.core.common.AppLogger
+import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.identity.DeviceIdentityManager
 import me.zincbox.tscs.core.network.ClientMetadataInterceptor
 import me.zincbox.tscs.core.storage.ExternalWorkspace
@@ -53,6 +54,7 @@ class RunStartupChecklistUseCase @Inject constructor(
     private val catalogRepository: CatalogRepository,
     private val ugcRepository: UgcRepository,
     private val interceptor: ClientMetadataInterceptor,
+    private val prefs: AppPreferencesDataSource,
     @CatalogHttpClient private val httpClient: OkHttpClient,
     private val json: Json,
     private val logger: AppLogger,
@@ -71,8 +73,7 @@ class RunStartupChecklistUseCase @Inject constructor(
 
         // Warm up language preference cache for the interceptor
         try {
-            val english = me.zincbox.tscs.core.datastore.AppPreferencesDataSource::class.java
-                .let { interceptor.cachedPreferEnglish } // Use current cached value as fallback
+            interceptor.cachedPreferEnglish = prefs.preferEnglish.first()
         } catch (_: Exception) { /* ignore */ }
 
         // ── Phase 1: Local Init (parallel) ─────────────────────────

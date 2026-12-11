@@ -4,19 +4,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import dagger.hilt.android.AndroidEntryPoint
+import me.zincbox.tscs.ui.MainViewModel
 import me.zincbox.tscs.ui.navigation.NavRoute
+import me.zincbox.tscs.ui.navigation.TscsAppShell
 import me.zincbox.tscs.ui.splash.SplashChecklistScreen
 import me.zincbox.tscs.ui.theme.HSRoutesTheme
 
@@ -43,20 +38,14 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     composable<NavRoute.Main> {
-                        // Placeholder — full TscsAppShell comes in Milestone 5
-                        Scaffold { innerPadding ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(innerPadding),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "Hmmsim Routes\n主界面将在 Milestone 5 实现",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                )
-                            }
-                        }
+                        val mainVm: MainViewModel = hiltViewModel()
+                        TscsAppShell(
+                            gameDetector = mainVm.gameDetector,
+                            launchGameUseCase = mainVm.launchGameUseCase,
+                            catalogRepository = mainVm.catalogRepository,
+                            configurator = mainVm.configurator,
+                            logger = mainVm.logger,
+                        )
                     }
                 }
             }

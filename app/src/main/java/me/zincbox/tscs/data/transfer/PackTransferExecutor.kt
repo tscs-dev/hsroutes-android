@@ -17,6 +17,7 @@ import me.zincbox.tscs.core.storage.HmmsimInstaller
 import me.zincbox.tscs.core.storage.LegacyInstaller
 import me.zincbox.tscs.core.storage.ParsedLocalFile
 import me.zincbox.tscs.core.storage.PlatformInstaller
+import me.zincbox.tscs.core.network.RedirectCookieJar
 import me.zincbox.tscs.data.repository.DownloadRepository
 import me.zincbox.tscs.data.repository.TelemetryRepository
 import me.zincbox.tscs.data.repository.UgcRepository
@@ -51,6 +52,7 @@ sealed class TransferResult {
 @Singleton
 class PackTransferExecutor @Inject constructor(
     @DownloadHttpClient private val httpClient: OkHttpClient,
+    private val redirectCookieJar: RedirectCookieJar,
     private val downloadRepo: DownloadRepository,
     @HmmsimInstaller private val hmmsimInstaller: PlatformInstaller,
     @LegacyInstaller private val legacyInstaller: PlatformInstaller,
@@ -82,6 +84,8 @@ class PackTransferExecutor @Inject constructor(
         withContext(Dispatchers.IO) {
             val task = downloadRepo.getByKey(packId, platform)
                 ?: return@withContext TransferResult.Failed("Task not found in database")
+
+            redirectCookieJar.clear()
 
             val notifId = notificationManager.notificationIdFor(packId, platform)
             val startTimeMs = System.currentTimeMillis()
@@ -198,7 +202,9 @@ class PackTransferExecutor @Inject constructor(
                     existingBytes = 0L
                     val retryRequest = buildDownloadRequest(task, 0L)
                     val retryResponse = httpClient.newCall(retryRequest).execute()
-                    return streamResponseToFile(task, retryResponse, partFile, 0L, notifId)
+                    return retryResponse.use {
+                        streamResponseToFile(task, it, partFile, 0L, notifId)
+                    }
                 }
                 else -> {
                     throw RuntimeException("HTTP ${resp.code}: ${resp.message}")
@@ -299,6 +305,11 @@ class PackTransferExecutor @Inject constructor(
         builder.header("X-BCS-CHECKSUM", ChecksumSigner.signDownload(
             task.packId, task.authorEmail, uuid,
         ))
+
+        // Cookie from WebView interception (source selection / guided download)
+        if (!task.cookie.isNullOrBlank()) {
+            builder.header("Cookie", task.cookie)
+        }
 
         // Custom referer if specified by the pack
         if (task.referer.isNotBlank()) {

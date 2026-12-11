@@ -144,6 +144,7 @@ class ResolveDownloadActionUseCase @Inject constructor(
         platform: GamePlatform,
         isUpdate: Boolean,
         autoOpen: Boolean,
+        homepage: String = "",
     ): PreDownloadAction {
         // Run base checks first (permission, version conflict)
         if (!permissionHelper.hasPermission()) {
@@ -179,7 +180,7 @@ class ResolveDownloadActionUseCase @Inject constructor(
 
         // noFile
         if (file.noFile) {
-            return PreDownloadAction.BrowseOnly(pack.resolveHomepage(file))
+            return PreDownloadAction.BrowseOnly(homepage.ifBlank { file.fileUrl })
         }
 
         // sourceChoose
@@ -196,7 +197,7 @@ class ResolveDownloadActionUseCase @Inject constructor(
         // guidedDownload
         if (file.guidedDownload) {
             return PreDownloadAction.ShowWebSheet(
-                url = file.fileUrl.ifBlank { pack.resolveHomepage(file) },
+                url = file.fileUrl.ifBlank { homepage },
                 mode = WebSheetMode.GUIDED_DOWNLOAD,
                 params = params,
                 showContinueButton = false,
@@ -206,7 +207,7 @@ class ResolveDownloadActionUseCase @Inject constructor(
         // autoOpen + forceView
         if (autoOpen && file.forceView) {
             return PreDownloadAction.ShowWebSheet(
-                url = pack.resolveHomepage(file).ifBlank { file.fileUrl },
+                url = homepage.ifBlank { file.fileUrl },
                 mode = WebSheetMode.FORCE_VIEW,
                 params = params,
                 showContinueButton = false,
@@ -216,7 +217,7 @@ class ResolveDownloadActionUseCase @Inject constructor(
         // autoOpen only
         if (autoOpen) {
             return PreDownloadAction.ShowWebSheet(
-                url = pack.resolveHomepage(file).ifBlank { file.fileUrl },
+                url = homepage.ifBlank { file.fileUrl },
                 mode = WebSheetMode.AUTO_OPEN,
                 params = params,
                 showContinueButton = true,

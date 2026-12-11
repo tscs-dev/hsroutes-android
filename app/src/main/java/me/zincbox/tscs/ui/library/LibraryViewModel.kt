@@ -1,0 +1,180 @@
+package me.zincbox.tscs.ui.library
+
+import android.content.Context
+import android.content.pm.PackageManager
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import me.zincbox.tscs.core.common.GamePlatform
+import me.zincbox.tscs.core.database.DownloadStatus
+import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
+import me.zincbox.tscs.core.storage.GameEnvironmentDetector
+import me.zincbox.tscs.core.storage.HmmsimInventoryManager
+import me.zincbox.tscs.core.storage.ParsedLocalFile
+import me.zincbox.tscs.data.repository.CatalogRepository
+import me.zincbox.tscs.data.repository.DownloadRepository
+import me.zincbox.tscs.data.repository.TelemetryRepository
+import me.zincbox.tscs.data.transfer.DownloadScheduler
+import me.zincbox.tscs.domain.model.DelistedPackInfo
+import me.zincbox.tscs.domain.model.DownloadTaskState
+import me.zincbox.tscs.domain.model.PackPlatformKey
+import me.zincbox.tscs.domain.model.RichPack
+import me.zincbox.tscs.domain.model.toDomainState
+import me.zincbox.tscs.domain.usecase.ObserveRichCatalogUseCase
+import java.io.File
+import javax.inject.Inject
+
+data class LibraryUiState(
+    val platformFilter: GamePlatform? = null,
+    val activeTasks: List<DownloadTaskState> = emptyList(),
+    val matchedPacks: List<RichPack> = emptyList(),
+    val delistedPacks: List<DelistedPackInfo> = emptyList(),
+    val orphanedSwitched: List<ParsedLocalFile.SwitchedRoute> = emptyList(),
+    val unmanagedFiles: List<ParsedLocalFile.UnmanagedExternal> = emptyList(),
+    val totalUpdatable: Int = 0,
+    val hasLegacyApp: Boolean = false,
+    val effectivePlatform: GamePlatform? = null,
+    val preferEnglish: Boolean = false,
+)
+
+@HiltViewModel
+class LibraryViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
+    private val observeRichCatalog: ObserveRichCatalogUseCase,
+    private val inventoryManager: HmmsimInventoryManager,
+    private val downloadRepo: DownloadRepository,
+    private val catalogRepo: CatalogRepository,
+    private val downloadScheduler: DownloadScheduler,
+    private val telemetryRepo: TelemetryRepository,
+    private val gameDetector: GameEnvironmentDetector,
+    private val prefs: AppPreferencesDataSource,
+) : ViewModel() {
+
+    private val platformFilter = MutableStateFlow<GamePlatform?>(null)
+
+    @Suppress("UNCHECKED_CAST")
+    val state: StateFlow<LibraryUiState> = combine(
+        observeRichCatalog(),
+        inventoryManager.inventory,
+        downloadRepo.observeAll(),
+        gameDetector.effectivePlatform,
+        prefs.preferEnglish,
+        platformFilter,
+    ) { args ->
+        val richPacks = args[0] as List<RichPack>
+        val inventory = args[1] as me.zincbox.tscs.domain.model.LocalInventory
+        val tasks = args[2] as List<me.zincbox.tscs.core.database.DownloadTaskEntity>
+        val effective = args[3] as GamePlatform?
+        val english = args[4] as Boolean
+        val pf = args[5] as GamePlatform?
+
+        val taskStates = tasks.map { it.toDomainState() }
+        val activeTasks = taskStates.filter {
+            it.status in setOf(
+                DownloadStatus.PENDING, DownloadStatus.RUNNING,
+                DownloadStatus.PAUSED, DownloadStatus.VERIFYING, DownloadStatus.FAILED,
+            )
+        }
+
+        val catalogIds = catalogRepo.state.value.packages.keys
+
+        // Packs with local files AND matching remote entry
+        val matched = richPacks.filter { rp ->
+            rp.platformStates.values.any { ps -> ps.localFiles.isNotEmpty() }
+        }
+
+        // Delisted: local BCS packs not in remote catalog
+        val allLocalBcsKeys = inventory.bcsGrouped.keys
+        val delisted = allLocalBcsKeys
+            .filter { key -> key.packId !in catalogIds }
+            .flatMap { key ->
+                inventory.bcsGrouped[key]?.map { bcs ->
+                    DelistedPackInfo(
+                        packId = bcs.packId, platform = bcs.platform,
+                        version = bcs.version, sizeBytes = bcs.sizeBytes,
+                        lastModifiedMillis = bcs.lastModifiedMillis, file = bcs.file,
+                    )
+                } ?: emptyList()
+            }
+
+        // Orphaned train-switched packs (parent not installed locally)
+        val installedParentIds = inventory.activeVersions.keys.map { k -> k.packId }.toSet()
+        val orphaned = inventory.switchedRoutes.filter { sr -> sr.parentPackId !in installedParentIds }
+
+        val unmanaged = inventory.unmanagedFiles
+
+        val totalUpdatable = richPacks.sumOf { rp ->
+            rp.platformStates.values.count { ps -> ps.hasUpdate }
+        }
+
+        val hasLegacy = try {
+            @Suppress("DEPRECATION")
+            appContext.packageManager.getPackageInfo("tk.zbx1425.bvecontentservice", 0)
+            true
+        } catch (_: PackageManager.NameNotFoundException) { false }
+
+        // Apply platform filter
+        val filteredMatched = if (pf == null) matched else matched.filter { rp ->
+            rp.platformStates.containsKey(pf) &&
+                rp.platformStates[pf]!!.localFiles.isNotEmpty()
+        }
+        val filteredDelisted = if (pf == null) delisted else delisted.filter { d -> d.platform == pf }
+        val filteredOrphaned = if (pf == null) orphaned else orphaned.filter { o -> o.platform == pf }
+        val filteredUnmanaged = if (pf == null) unmanaged else unmanaged.filter { u -> u.platform == pf }
+        val filteredTasks = if (pf == null) activeTasks else activeTasks.filter { t -> t.platform == pf }
+
+        LibraryUiState(
+            platformFilter = pf,
+            activeTasks = filteredTasks,
+            matchedPacks = filteredMatched,
+            delistedPacks = filteredDelisted,
+            orphanedSwitched = filteredOrphaned,
+            unmanagedFiles = filteredUnmanaged,
+            totalUpdatable = totalUpdatable,
+            hasLegacyApp = hasLegacy,
+            effectivePlatform = effective,
+            preferEnglish = english,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LibraryUiState())
+
+    fun setPlatformFilter(p: GamePlatform?) { platformFilter.value = p }
+
+    fun refreshInventory() {
+        viewModelScope.launch { inventoryManager.refresh() }
+    }
+
+    fun cancelTask(packId: String, platform: GamePlatform) {
+        downloadScheduler.cancel(packId, platform.apiName)
+        viewModelScope.launch { downloadRepo.deleteByKey(packId, platform.apiName) }
+    }
+
+    fun uninstallPack(packId: String, platform: GamePlatform) {
+        viewModelScope.launch {
+            val key = PackPlatformKey(packId, platform)
+            val files = inventoryManager.inventory.value.bcsGrouped[key] ?: return@launch
+            for (bcs in files) {
+                bcs.file.delete()
+            }
+            // Also delete any switched routes for this pack
+            inventoryManager.inventory.value.switchedRoutes
+                .filter { it.parentPackId == packId && it.platform == platform }
+                .forEach { it.file.delete() }
+            inventoryManager.refresh()
+            telemetryRepo.reportPackageRemove("${packId}_${files.firstOrNull()?.version ?: "?"}")
+        }
+    }
+
+    fun deleteFile(file: File) {
+        viewModelScope.launch {
+            file.delete()
+            inventoryManager.refresh()
+        }
+    }
+}
