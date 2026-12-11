@@ -3,6 +3,7 @@ package me.zincbox.tscs.ui.explore
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,29 +15,31 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SearchBar
-import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,15 +51,23 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.ui.component.PackCard
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExploreScreen(
+    searchQuery: String,
     onPackClick: (String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ExploreViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
-    var searchActive by rememberSaveable { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(searchQuery) { viewModel.setSearchQuery(searchQuery) }
+
+    // Scroll to top when filters change
+    LaunchedEffect(state.platformFilter, state.installFilter, state.sortByPop, state.searchQuery) {
+        listState.scrollToItem(0)
+    }
 
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
@@ -64,37 +75,7 @@ fun ExploreScreen(
         modifier = modifier.fillMaxSize(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // ── Fixed top: Search bar ──────────────────────────────
-            SearchBar(
-                inputField = {
-                    SearchBarDefaults.InputField(
-                        query = state.searchQuery,
-                        onQueryChange = viewModel::setSearchQuery,
-                        onSearch = { searchActive = false },
-                        expanded = false,
-                        onExpandedChange = { },
-                        placeholder = { Text(stringResource(R.string.search_placeholder)) },
-                        leadingIcon = { Icon(Icons.Default.Search, null) },
-                        trailingIcon = {
-                            IconButton(onClick = { viewModel.setPreferEnglish(!state.preferEnglish) }) {
-                                Icon(
-                                    Icons.Default.Translate,
-                                    contentDescription = stringResource(R.string.settings_prefer_english),
-                                    tint = if (state.preferEnglish) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        },
-                    )
-                },
-                expanded = false,
-                onExpandedChange = { },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-            ) { }
-
-            // ── Fixed top: Filter chips (horizontally scrollable) ──
+            // ── Filter chips row ─────────────────────────────────────
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -102,7 +83,7 @@ fun ExploreScreen(
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 4.dp),
             ) {
-                // Sort — leftmost
+                // Sort toggle chip
                 FilterChip(
                     selected = state.sortByPop,
                     onClick = { viewModel.togglePopSort() },
@@ -111,54 +92,24 @@ fun ExploreScreen(
 
                 Spacer(Modifier.width(6.dp))
 
-                // Install status filter
-                for (f in InstallFilter.entries) {
-                    val label = when (f) {
-                        InstallFilter.ALL -> stringResource(R.string.filter_all)
-                        InstallFilter.UPDATABLE -> stringResource(R.string.filter_updatable)
-                        InstallFilter.NOT_INSTALLED -> stringResource(R.string.filter_not_installed)
-                        InstallFilter.INSTALLED -> stringResource(R.string.filter_installed)
-                    }
-                    FilterChip(
-                        selected = state.installFilter == f,
-                        onClick = { viewModel.setInstallFilter(f) },
-                        label = { Text(label) },
-                    )
-                    Spacer(Modifier.width(6.dp))
-                }
+                // Platform dropdown chip
+                PlatformDropdownChip(
+                    selected = state.platformFilter,
+                    onSelected = { viewModel.setPlatformFilter(it) },
+                )
 
                 Spacer(Modifier.width(6.dp))
 
-                // Platform filter — rightmost
-                FilterChip(
-                    selected = state.platformFilter == null,
-                    onClick = { viewModel.setPlatformFilter(null) },
-                    label = { Text(stringResource(R.string.filter_all)) },
-                )
-                Spacer(Modifier.width(6.dp))
-                FilterChip(
-                    selected = state.platformFilter == GamePlatform.HMMSIM,
-                    onClick = {
-                        viewModel.setPlatformFilter(
-                            if (state.platformFilter == GamePlatform.HMMSIM) null else GamePlatform.HMMSIM
-                        )
-                    },
-                    label = { Text("H2") },
-                )
-                Spacer(Modifier.width(6.dp))
-                FilterChip(
-                    selected = state.platformFilter == GamePlatform.HMMSIM_LEGACY,
-                    onClick = {
-                        viewModel.setPlatformFilter(
-                            if (state.platformFilter == GamePlatform.HMMSIM_LEGACY) null else GamePlatform.HMMSIM_LEGACY
-                        )
-                    },
-                    label = { Text("HL") },
+                // Install status dropdown chip
+                InstallStatusDropdownChip(
+                    selected = state.installFilter,
+                    onSelected = { viewModel.setInstallFilter(it) },
                 )
             }
 
             // ── Scrollable content ─────────────────────────────────
             LazyColumn(
+                state = listState,
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxSize(),
@@ -237,6 +188,83 @@ fun ExploreScreen(
         }
     }
 }
+
+// ── Filter Dropdown Chips ───────────────────────────────────────────
+
+@Composable
+private fun PlatformDropdownChip(
+    selected: GamePlatform?,
+    onSelected: (GamePlatform?) -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val label = when (selected) {
+        null -> stringResource(R.string.filter_label_platform)
+        GamePlatform.HMMSIM -> "H2"
+        GamePlatform.HMMSIM_LEGACY -> "HL"
+    }
+
+    Box {
+        FilterChip(
+            selected = selected != null,
+            onClick = { expanded = true },
+            label = { Text(label) },
+            trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) },
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.filter_all)) },
+                onClick = { onSelected(null); expanded = false },
+            )
+            DropdownMenuItem(
+                text = { Text("H2") },
+                onClick = { onSelected(GamePlatform.HMMSIM); expanded = false },
+            )
+            DropdownMenuItem(
+                text = { Text("HL") },
+                onClick = { onSelected(GamePlatform.HMMSIM_LEGACY); expanded = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun InstallStatusDropdownChip(
+    selected: InstallFilter,
+    onSelected: (InstallFilter) -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val label = when (selected) {
+        InstallFilter.ALL -> stringResource(R.string.filter_label_status)
+        InstallFilter.UPDATABLE -> stringResource(R.string.filter_updatable)
+        InstallFilter.NOT_INSTALLED -> stringResource(R.string.filter_not_installed)
+        InstallFilter.INSTALLED -> stringResource(R.string.filter_installed)
+    }
+
+    Box {
+        FilterChip(
+            selected = selected != InstallFilter.ALL,
+            onClick = { expanded = true },
+            label = { Text(label) },
+            trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) },
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            InstallFilter.entries.forEach { f ->
+                val text = when (f) {
+                    InstallFilter.ALL -> stringResource(R.string.filter_all)
+                    InstallFilter.UPDATABLE -> stringResource(R.string.filter_updatable)
+                    InstallFilter.NOT_INSTALLED -> stringResource(R.string.filter_not_installed)
+                    InstallFilter.INSTALLED -> stringResource(R.string.filter_installed)
+                }
+                DropdownMenuItem(
+                    text = { Text(text) },
+                    onClick = { onSelected(f); expanded = false },
+                )
+            }
+        }
+    }
+}
+
+// ── Dev Notice ────────────────────────────────────────────────────
 
 @Composable
 private fun DevNoticeCard(notice: String) {

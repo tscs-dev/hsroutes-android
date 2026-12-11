@@ -94,7 +94,7 @@ fun SplashChecklistScreen(
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            text = "Hmmsim Routes",
+            text = stringResource(R.string.app_title),
             style = MaterialTheme.typography.headlineMedium,
         )
 

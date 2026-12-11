@@ -6,14 +6,16 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -21,9 +23,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import me.zincbox.tscs.core.common.GamePlatform
@@ -52,25 +55,20 @@ fun PackCard(
 
     ElevatedCard(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().height(packCardHeight()),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(12.dp),
         ) {
             AsyncImage(
                 model = pack.catalog.thumbnail,
                 contentDescription = name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .width(120.dp)
-                    .height(68.dp)
-                    .clip(MaterialTheme.shapes.small),
+                    .aspectRatio(4f / 3f),
             )
 
-            Spacer(Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text(
                     text = name,
                     style = MaterialTheme.typography.titleSmall,
@@ -88,65 +86,62 @@ fun PackCard(
 
                 Spacer(Modifier.height(4.dp))
 
-                // Badges + version + UGC stats in one row
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    for ((platform, pState) in pack.platformStates) {
-                        PlatformBadge(
-                            platform = platform,
-                            status = pState.toBadgeStatus(),
-                            isEffective = platform == effectivePlatform,
-                        )
-                    }
-                    val latestVersion = pack.platformStates.values
-                        .firstOrNull()?.latestRemoteVersion
-                    if (latestVersion != null) {
-                        Text(
-                            text = "v$latestVersion",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.align(Alignment.CenterVertically),
-                        )
-                    }
-                    if (pack.ugcPop != null) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.align(Alignment.CenterVertically),
-                        ) {
-                            Icon(
-                                Icons.Filled.Visibility,
-                                contentDescription = null,
-                                modifier = Modifier.size(12.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = "${pack.ugcPop.view}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 2.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Icon(
-                                Icons.Filled.Download,
-                                contentDescription = null,
-                                modifier = Modifier.size(12.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = "${pack.ugcPop.download}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 2.dp),
+                    // Badges + version on the left
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .wrapContentWidth(unbounded = true, align = Alignment.Start),
+                    ) {
+                        for ((platform, pState) in pack.platformStates) {
+                            PlatformBadge(
+                                platform = platform,
+                                status = pState.toBadgeStatus(),
+                                isEffective = platform == effectivePlatform,
                             )
                         }
+                        val latestVersion = pack.platformStates.values
+                            .firstOrNull()?.latestRemoteVersion
+                        if (latestVersion != null) {
+                            Text(
+                                text = "v$latestVersion",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.align(Alignment.CenterVertically),
+                            )
+                        }
+                    }
+                    // Download count right-aligned
+                    val dlCount = pack.ugcPop?.download ?: 0
+                    if (dlCount > 0) {
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            Icons.Filled.Download,
+                            contentDescription = null,
+                            modifier = Modifier.size(12.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = formatCompactCount(dlCount),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 2.dp),
+                        )
                     }
                 }
             }
         }
     }
+}
+
+internal fun formatCompactCount(count: Int): String = when {
+    count >= 1000 -> "%.1fk".format(count / 1000.0)
+    else -> "$count"
 }
 
 internal fun PlatformLocalState.toBadgeStatus(): BadgeStatus = when {
@@ -156,4 +151,27 @@ internal fun PlatformLocalState.toBadgeStatus(): BadgeStatus = when {
     hasUpdate -> BadgeStatus.HAS_UPDATE
     installedVersion != null -> BadgeStatus.INSTALLED_LATEST
     else -> BadgeStatus.NOT_INSTALLED
+}
+
+@Composable
+internal fun packCardHeight(anyDownloading: Boolean = false): Dp {
+    val density = LocalDensity.current
+    val typography = MaterialTheme.typography
+
+    return with(density) {
+        val titleLine = typography.titleSmall.lineHeight.toDp()
+        val bodyLine = typography.bodySmall.lineHeight.toDp()
+        val labelLine = typography.labelSmall.lineHeight.toDp()
+
+        val badgeContent = if (anyDownloading) {
+            maxOf(labelLine, 10.dp)
+        } else {
+            labelLine
+        }
+        val badgeH = badgeContent + 4.dp
+        val bottomH = maxOf(badgeH, bodyLine, 12.dp)
+
+        // 8 top + title*2 + body + 4 spacer + bottom + 8 bottom
+        20.dp + titleLine * 2 + bodyLine + bottomH
+    }
 }

@@ -57,8 +57,8 @@ fun PlatformActionCard(
 ) {
     val context = LocalContext.current
     val platformName = when (platform) {
-        GamePlatform.HMMSIM -> "H2 · Hmmsim 2"
-        GamePlatform.HMMSIM_LEGACY -> "HL · Hmmsim Legacy"
+        GamePlatform.HMMSIM -> "Hmmsim 2"
+        GamePlatform.HMMSIM_LEGACY -> "Hmmsim Legacy"
     }
 
     ElevatedCard(modifier = modifier.fillMaxWidth()) {
@@ -163,13 +163,13 @@ fun PlatformActionCard(
                             }
                         }
                     }
-                }
-            }
 
-            // History versions button
-            if (state.allFiles.size > 1) {
-                TextButton(onClick = onVersionPicker) {
-                    Text(stringResource(R.string.btn_history_versions, state.allFiles.size))
+                    // History versions button
+                    if (state.allFiles.size > 1) {
+                        TextButton(onClick = onVersionPicker) {
+                            Text(stringResource(R.string.btn_history_versions, state.allFiles.size))
+                        }
+                    }
                 }
             }
         }

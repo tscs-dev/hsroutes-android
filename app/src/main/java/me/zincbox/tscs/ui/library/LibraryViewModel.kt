@@ -58,6 +58,9 @@ class LibraryViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val platformFilter = MutableStateFlow<GamePlatform?>(null)
+    private val searchQuery = MutableStateFlow("")
+
+    fun setSearchQuery(query: String) { searchQuery.value = query }
 
     @Suppress("UNCHECKED_CAST")
     val state: StateFlow<LibraryUiState> = combine(
@@ -67,6 +70,7 @@ class LibraryViewModel @Inject constructor(
         gameDetector.effectivePlatform,
         prefs.preferEnglish,
         platformFilter,
+        searchQuery,
     ) { args ->
         val richPacks = args[0] as List<RichPack>
         val inventory = args[1] as me.zincbox.tscs.domain.model.LocalInventory
@@ -74,6 +78,7 @@ class LibraryViewModel @Inject constructor(
         val effective = args[3] as GamePlatform?
         val english = args[4] as Boolean
         val pf = args[5] as GamePlatform?
+        val query = args[6] as String
 
         val taskStates = tasks.map { it.toDomainState() }
         val activeTasks = taskStates.filter {
@@ -85,12 +90,10 @@ class LibraryViewModel @Inject constructor(
 
         val catalogIds = catalogRepo.state.value.packages.keys
 
-        // Packs with local files AND matching remote entry
         val matched = richPacks.filter { rp ->
             rp.platformStates.values.any { ps -> ps.localFiles.isNotEmpty() }
         }
 
-        // Delisted: local BCS packs not in remote catalog
         val allLocalBcsKeys = inventory.bcsGrouped.keys
         val delisted = allLocalBcsKeys
             .filter { key -> key.packId !in catalogIds }
@@ -104,7 +107,6 @@ class LibraryViewModel @Inject constructor(
                 } ?: emptyList()
             }
 
-        // Orphaned train-switched packs (parent not installed locally)
         val installedParentIds = inventory.activeVersions.keys.map { k -> k.packId }.toSet()
         val orphaned = inventory.switchedRoutes.filter { sr -> sr.parentPackId !in installedParentIds }
 
@@ -121,14 +123,34 @@ class LibraryViewModel @Inject constructor(
         } catch (_: PackageManager.NameNotFoundException) { false }
 
         // Apply platform filter
-        val filteredMatched = if (pf == null) matched else matched.filter { rp ->
+        val pfMatched = if (pf == null) matched else matched.filter { rp ->
             rp.platformStates.containsKey(pf) &&
                 rp.platformStates[pf]!!.localFiles.isNotEmpty()
         }
-        val filteredDelisted = if (pf == null) delisted else delisted.filter { d -> d.platform == pf }
-        val filteredOrphaned = if (pf == null) orphaned else orphaned.filter { o -> o.platform == pf }
-        val filteredUnmanaged = if (pf == null) unmanaged else unmanaged.filter { u -> u.platform == pf }
-        val filteredTasks = if (pf == null) activeTasks else activeTasks.filter { t -> t.platform == pf }
+        val pfDelisted = if (pf == null) delisted else delisted.filter { d -> d.platform == pf }
+        val pfOrphaned = if (pf == null) orphaned else orphaned.filter { o -> o.platform == pf }
+        val pfUnmanaged = if (pf == null) unmanaged else unmanaged.filter { u -> u.platform == pf }
+        val pfTasks = if (pf == null) activeTasks else activeTasks.filter { t -> t.platform == pf }
+
+        // Apply search filter
+        val q = query.lowercase().trim()
+        val filteredMatched = if (q.isBlank()) pfMatched else pfMatched.filter { rp ->
+            val name = if (english && rp.catalog.nameEn.isNotBlank()) rp.catalog.nameEn else rp.catalog.nameLo
+            name.lowercase().contains(q) || rp.catalog.identifier.lowercase().contains(q) ||
+                rp.catalog.nameSa.lowercase().contains(q)
+        }
+        val filteredDelisted = if (q.isBlank()) pfDelisted else pfDelisted.filter { d ->
+            d.packId.lowercase().contains(q)
+        }
+        val filteredOrphaned = if (q.isBlank()) pfOrphaned else pfOrphaned.filter { sr ->
+            sr.trainSummary.lowercase().contains(q) || sr.parentPackId.lowercase().contains(q)
+        }
+        val filteredUnmanaged = if (q.isBlank()) pfUnmanaged else pfUnmanaged.filter { uf ->
+            uf.displayName.lowercase().contains(q)
+        }
+        val filteredTasks = if (q.isBlank()) pfTasks else pfTasks.filter { t ->
+            t.titleLo.lowercase().contains(q) || t.packId.lowercase().contains(q)
+        }
 
         LibraryUiState(
             platformFilter = pf,
@@ -162,7 +184,6 @@ class LibraryViewModel @Inject constructor(
             for (bcs in files) {
                 bcs.file.delete()
             }
-            // Also delete any switched routes for this pack
             inventoryManager.inventory.value.switchedRoutes
                 .filter { it.parentPackId == packId && it.platform == platform }
                 .forEach { it.file.delete() }

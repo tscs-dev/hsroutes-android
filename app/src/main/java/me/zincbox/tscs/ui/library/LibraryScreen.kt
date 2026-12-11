@@ -3,6 +3,7 @@ package me.zincbox.tscs.ui.library
 import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,9 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
@@ -24,16 +27,21 @@ import androidx.compose.material.icons.filled.SystemUpdateAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,10 +65,10 @@ import me.zincbox.tscs.ui.component.LegacyAppBanner
 import me.zincbox.tscs.ui.component.PlatformBadge
 import me.zincbox.tscs.ui.component.BadgeStatus
 import me.zincbox.tscs.core.storage.ParsedLocalFile
-import java.io.File
 
 @Composable
 fun LibraryScreen(
+    searchQuery: String,
     onPackClick: (String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: LibraryViewModel = hiltViewModel(),
@@ -68,8 +76,15 @@ fun LibraryScreen(
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
     var deleteTarget by remember { mutableStateOf<DeleteTarget?>(null) }
+    val listState = rememberLazyListState()
 
-    // Delete confirmation dialog
+    LaunchedEffect(searchQuery) { viewModel.setSearchQuery(searchQuery) }
+
+    // Scroll to top when filters change
+    LaunchedEffect(state.platformFilter, searchQuery) {
+        listState.scrollToItem(0)
+    }
+
     deleteTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
@@ -87,110 +102,98 @@ fun LibraryScreen(
         )
     }
 
-    LazyColumn(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier.fillMaxSize(),
-    ) {
-        // Top actions
-        item(key = "actions") {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilledTonalButton(onClick = {
-                    Toast.makeText(context, context.getString(R.string.toast_zip_import_next_version), Toast.LENGTH_SHORT).show()
-                }) {
-                    Icon(Icons.Default.Add, null)
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.btn_import_zip))
-                }
-                FilledTonalButton(onClick = {
-                    Toast.makeText(context, context.getString(R.string.toast_workshop_next_version), Toast.LENGTH_SHORT).show()
-                }) {
-                    Icon(Icons.Default.Build, null)
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.btn_workshop))
-                }
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = { viewModel.refreshInventory() }) {
-                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.cd_refresh))
-                }
+    Column(modifier = modifier.fillMaxSize()) {
+        // ── Pinned filter row (outside LazyColumn) ───────────────────
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+        ) {
+            LibraryPlatformDropdownChip(
+                selected = state.platformFilter,
+                onSelected = { viewModel.setPlatformFilter(it) },
+            )
+        }
+
+        // ── Scrollable content ───────────────────────────────────────
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            // Legacy app banner (above action buttons)
+            if (state.hasLegacyApp) {
+                item(key = "legacy") { LegacyAppBanner() }
             }
-        }
 
-        // Legacy app banner
-        if (state.hasLegacyApp) {
-            item(key = "legacy") { LegacyAppBanner() }
-        }
-
-        // Update banner
-        if (state.totalUpdatable > 0) {
-            item(key = "update_banner") {
-                ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(16.dp),
-                    ) {
-                        Icon(
-                            Icons.Default.SystemUpdateAlt,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            stringResource(R.string.update_banner, state.totalUpdatable),
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.weight(1f),
-                        )
-                        FilledTonalButton(onClick = {
-                            Toast.makeText(context, context.getString(R.string.toast_batch_update_wip), Toast.LENGTH_SHORT).show()
-                        }) { Text(stringResource(R.string.btn_update_all)) }
+            // Update banner (above action buttons)
+            if (state.totalUpdatable > 0) {
+                item(key = "update_banner") {
+                    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(16.dp),
+                        ) {
+                            Icon(
+                                Icons.Default.SystemUpdateAlt,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                stringResource(R.string.update_banner, state.totalUpdatable),
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.weight(1f),
+                            )
+                            FilledTonalButton(onClick = {
+                                Toast.makeText(context, context.getString(R.string.toast_batch_update_wip), Toast.LENGTH_SHORT).show()
+                            }) { Text(stringResource(R.string.btn_update_all)) }
+                        }
                     }
                 }
             }
-        }
 
-        // Platform filter
-        item(key = "platform_filter") {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-            ) {
-                FilterChip(
-                    selected = state.platformFilter == null,
-                    onClick = { viewModel.setPlatformFilter(null) },
-                    label = { Text(stringResource(R.string.filter_all)) },
-                )
-                FilterChip(
-                    selected = state.platformFilter == GamePlatform.HMMSIM,
-                    onClick = { viewModel.setPlatformFilter(
-                        if (state.platformFilter == GamePlatform.HMMSIM) null else GamePlatform.HMMSIM
-                    ) },
-                    label = { Text("H2") },
-                )
-                FilterChip(
-                    selected = state.platformFilter == GamePlatform.HMMSIM_LEGACY,
-                    onClick = { viewModel.setPlatformFilter(
-                        if (state.platformFilter == GamePlatform.HMMSIM_LEGACY) null else GamePlatform.HMMSIM_LEGACY
-                    ) },
-                    label = { Text("HL") },
-                )
+            // Actions row
+            item(key = "actions") {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilledTonalButton(onClick = {
+                        Toast.makeText(context, context.getString(R.string.toast_zip_import_next_version), Toast.LENGTH_SHORT).show()
+                    }) {
+                        Icon(Icons.Default.Add, null)
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.btn_import_zip))
+                    }
+                    FilledTonalButton(onClick = {
+                        Toast.makeText(context, context.getString(R.string.toast_workshop_next_version), Toast.LENGTH_SHORT).show()
+                    }) {
+                        Icon(Icons.Default.Build, null)
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.btn_workshop))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { viewModel.refreshInventory() }) {
+                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.cd_refresh))
+                    }
+                }
             }
-        }
 
-        // Active downloads
-        if (state.activeTasks.isNotEmpty()) {
-            item(key = "dl_header") { SectionHeader(stringResource(R.string.section_download_queue)) }
-            items(state.activeTasks, key = { "${it.packId}_${it.platform}" }) { task ->
-                DownloadTaskRow(task = task, viewModel = viewModel)
+            // Active downloads
+            if (state.activeTasks.isNotEmpty()) {
+                item(key = "dl_header") { SectionHeader(stringResource(R.string.section_download_queue)) }
+                items(state.activeTasks, key = { "dl_${it.packId}_${it.platform}" }) { task ->
+                    DownloadTaskRow(task = task, viewModel = viewModel)
+                }
             }
-        }
 
-        // Installed packs (matched to remote)
-        if (state.matchedPacks.isNotEmpty()) {
-            item(key = "installed_header") { SectionHeader(stringResource(R.string.section_installed)) }
-            items(state.matchedPacks, key = { it.catalog.identifier }) { pack ->
+            // ── Flat list: installed → delisted → orphaned → unmanaged ──
+
+            items(state.matchedPacks, key = { "m_${it.catalog.identifier}" }) { pack ->
                 InstalledPackCard(
                     pack = pack,
                     preferEnglish = state.preferEnglish,
@@ -204,12 +207,8 @@ fun LibraryScreen(
                     },
                 )
             }
-        }
 
-        // Delisted packs
-        if (state.delistedPacks.isNotEmpty()) {
-            item(key = "delisted_header") { SectionHeader(stringResource(R.string.section_delisted)) }
-            items(state.delistedPacks, key = { "${it.packId}_${it.platform}" }) { pack ->
+            items(state.delistedPacks, key = { "d_${it.packId}_${it.platform}" }) { pack ->
                 DelistedPackRow(
                     info = pack,
                     onDelete = {
@@ -220,12 +219,8 @@ fun LibraryScreen(
                     },
                 )
             }
-        }
 
-        // Orphaned train-switch packs
-        if (state.orphanedSwitched.isNotEmpty()) {
-            item(key = "orphan_header") { SectionHeader(stringResource(R.string.section_orphan_switched)) }
-            items(state.orphanedSwitched, key = { it.file.absolutePath }) { sr ->
+            items(state.orphanedSwitched, key = { "o_${it.file.absolutePath}" }) { sr ->
                 OrphanedSwitchedRow(
                     route = sr,
                     onDelete = {
@@ -236,12 +231,8 @@ fun LibraryScreen(
                     },
                 )
             }
-        }
 
-        // Unmanaged files
-        if (state.unmanagedFiles.isNotEmpty()) {
-            item(key = "unmanaged_header") { SectionHeader(stringResource(R.string.section_unmanaged)) }
-            items(state.unmanagedFiles, key = { it.file.absolutePath }) { uf ->
+            items(state.unmanagedFiles, key = { "u_${it.file.absolutePath}" }) { uf ->
                 UnmanagedFileRow(
                     file = uf,
                     onDelete = {
@@ -252,30 +243,67 @@ fun LibraryScreen(
                     },
                 )
             }
-        }
 
-        // Empty state
-        if (state.matchedPacks.isEmpty() && state.delistedPacks.isEmpty() &&
-            state.unmanagedFiles.isEmpty() && state.orphanedSwitched.isEmpty() &&
-            state.activeTasks.isEmpty()
-        ) {
-            item(key = "empty") {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        stringResource(R.string.library_empty_title),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        stringResource(R.string.library_empty_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            // Empty state
+            if (state.matchedPacks.isEmpty() && state.delistedPacks.isEmpty() &&
+                state.unmanagedFiles.isEmpty() && state.orphanedSwitched.isEmpty() &&
+                state.activeTasks.isEmpty()
+            ) {
+                item(key = "empty") {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            stringResource(R.string.library_empty_title),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            stringResource(R.string.library_empty_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+// ── Platform dropdown chip for Library ──────────────────────────────
+
+@Composable
+private fun LibraryPlatformDropdownChip(
+    selected: GamePlatform?,
+    onSelected: (GamePlatform?) -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val label = when (selected) {
+        null -> stringResource(R.string.filter_label_platform)
+        GamePlatform.HMMSIM -> "H2"
+        GamePlatform.HMMSIM_LEGACY -> "HL"
+    }
+    Box {
+        FilterChip(
+            selected = selected != null,
+            onClick = { expanded = true },
+            label = { Text(label) },
+            trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) },
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.filter_all)) },
+                onClick = { onSelected(null); expanded = false },
+            )
+            DropdownMenuItem(
+                text = { Text("H2") },
+                onClick = { onSelected(GamePlatform.HMMSIM); expanded = false },
+            )
+            DropdownMenuItem(
+                text = { Text("HL") },
+                onClick = { onSelected(GamePlatform.HMMSIM_LEGACY); expanded = false },
+            )
         }
     }
 }
@@ -330,6 +358,11 @@ private fun DownloadTaskRow(task: DownloadTaskState, viewModel: LibraryViewModel
     }
 }
 
+/**
+ * Installed pack card with two layouts:
+ * - Single platform: compact card with actions vertically centred in the card.
+ * - Multi platform: title row + divider-separated platform rows.
+ */
 @Composable
 private fun InstalledPackCard(
     pack: RichPack,
@@ -341,35 +374,91 @@ private fun InstalledPackCard(
     val name = if (preferEnglish && pack.catalog.nameEn.isNotBlank())
         pack.catalog.nameEn else pack.catalog.nameLo
 
+    val platformsWithFiles = pack.platformStates.filter { (_, ps) -> ps.localFiles.isNotEmpty() }
+
     ElevatedCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(4.dp))
-            for ((platform, pState) in pack.platformStates) {
-                if (pState.localFiles.isEmpty()) continue
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PlatformBadge(
-                        platform = platform,
-                        status = if (pState.hasUpdate) BadgeStatus.HAS_UPDATE else BadgeStatus.INSTALLED_LATEST,
-                        isEffective = platform == effectivePlatform,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    val vText = "v${pState.installedVersion}"
-                    Text(vText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                    if (platform == GamePlatform.HMMSIM_LEGACY) {
-                        Text(
-                            stringResource(R.string.hl_needs_import),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        if (platformsWithFiles.size <= 1) {
+            // ── Single-platform compact layout: actions vertically centred ──
+            val (platform, pState) = platformsWithFiles.entries.first()
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(12.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PlatformBadge(
+                            platform = platform,
+                            status = if (pState.hasUpdate) BadgeStatus.HAS_UPDATE else BadgeStatus.INSTALLED_LATEST,
+                            isEffective = platform == effectivePlatform,
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    IconButton(onClick = { onUninstall(pack.catalog.identifier, platform) }) {
-                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.cd_uninstall), modifier = androidx.compose.ui.Modifier.padding(0.dp))
+                    Spacer(Modifier.height(4.dp))
+                    val statusText = buildLocalStatusText(platform, pState)
+                    Text(statusText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (pState.hasUpdate) {
+                    OutlinedButton(onClick = { }) {
+                        Text(stringResource(R.string.btn_update))
+                    }
+                    Spacer(Modifier.width(4.dp))
+                }
+                IconButton(onClick = { onUninstall(pack.catalog.identifier, platform) }) {
+                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.cd_uninstall))
+                }
+            }
+        } else {
+            // ── Multi-platform layout: title + divider-separated rows ──
+            Column(modifier = Modifier.padding(12.dp)) {
+                Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                for ((_, entry) in platformsWithFiles.entries.withIndex()) {
+                    val (platform, pState) = entry
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PlatformBadge(
+                            platform = platform,
+                            status = if (pState.hasUpdate) BadgeStatus.HAS_UPDATE else BadgeStatus.INSTALLED_LATEST,
+                            isEffective = platform == effectivePlatform,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            val statusText = buildLocalStatusText(platform, pState)
+                            Text(statusText, style = MaterialTheme.typography.bodySmall)
+                            if (platform == GamePlatform.HMMSIM_LEGACY) {
+                                Text(
+                                    stringResource(R.string.hl_needs_import),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        if (pState.hasUpdate) {
+                            OutlinedButton(onClick = { }) {
+                                Text(stringResource(R.string.btn_update))
+                            }
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        IconButton(onClick = { onUninstall(pack.catalog.identifier, platform) }) {
+                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.cd_uninstall))
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun buildLocalStatusText(
+    platform: GamePlatform,
+    pState: me.zincbox.tscs.domain.model.PlatformLocalState,
+): String {
+    val version = pState.installedVersion ?: return stringResource(R.string.detail_not_installed)
+    return when {
+        pState.hasUpdate -> stringResource(R.string.detail_has_update, pState.latestRemoteVersion ?: "")
+        platform == GamePlatform.HMMSIM_LEGACY -> stringResource(R.string.detail_downloaded_hl, version)
+        else -> stringResource(R.string.detail_installed, version)
     }
 }
 

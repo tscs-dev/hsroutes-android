@@ -3,6 +3,7 @@ package me.zincbox.tscs.ui
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import me.zincbox.tscs.core.common.AppLogger
+import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
 import me.zincbox.tscs.core.webview.WebViewConfigurator
 import me.zincbox.tscs.data.repository.CatalogRepository
@@ -20,4 +21,5 @@ class MainViewModel @Inject constructor(
     val catalogRepository: CatalogRepository,
     val configurator: WebViewConfigurator,
     val logger: AppLogger,
+    val prefs: AppPreferencesDataSource,
 ) : ViewModel()

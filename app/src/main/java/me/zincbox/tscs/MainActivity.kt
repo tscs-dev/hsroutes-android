@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
                             catalogRepository = mainVm.catalogRepository,
                             configurator = mainVm.configurator,
                             logger = mainVm.logger,
+                            prefs = mainVm.prefs,
                         )
                     }
                 }

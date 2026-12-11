@@ -3,7 +3,9 @@ package me.zincbox.tscs.ui.detail
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +22,7 @@ import me.zincbox.tscs.core.storage.HmmsimInventoryManager
 import me.zincbox.tscs.data.dto.CatalogPackageDto
 import me.zincbox.tscs.data.dto.PackDetailResponse
 import me.zincbox.tscs.data.dto.PackFileDto
-import me.zincbox.tscs.data.dto.UgcQueryResult
+import me.zincbox.tscs.data.dto.UgcPopEntry
 import me.zincbox.tscs.data.dto.UploaderDto
 import me.zincbox.tscs.data.repository.CatalogRepository
 import me.zincbox.tscs.data.repository.ContentRepository
@@ -52,7 +54,7 @@ data class PackDetailUiState(
     val isDetailLoading: Boolean = true,
     val detailError: String? = null,
     val descriptionHtml: String? = null,
-    val ugcStats: UgcQueryResult? = null,
+    val ugcPop: UgcPopEntry? = null,
     val ugcWebUrl: String? = null,
     val platformStates: Map<GamePlatform, DetailPlatformState> = emptyMap(),
     val effectivePlatform: GamePlatform? = null,
@@ -79,7 +81,6 @@ class PackDetailViewModel @Inject constructor(
     private val _identifier = MutableStateFlow("")
     private val _detailResponse = MutableStateFlow<PackDetailResponse?>(null)
     private val _descriptionHtml = MutableStateFlow<String?>(null)
-    private val _ugcStats = MutableStateFlow<UgcQueryResult?>(null)
     private val _isDetailLoading = MutableStateFlow(true)
     private val _detailError = MutableStateFlow<String?>(null)
 
@@ -88,7 +89,6 @@ class PackDetailViewModel @Inject constructor(
         catalogRepo.state,
         _detailResponse,
         _descriptionHtml,
-        _ugcStats,
         _isDetailLoading,
         _detailError,
         downloadRepo.observeAll(),
@@ -101,18 +101,20 @@ class PackDetailViewModel @Inject constructor(
         val catalog = args[1] as me.zincbox.tscs.data.repository.CatalogState
         val detail = args[2] as PackDetailResponse?
         val html = args[3] as String?
-        val ugc = args[4] as UgcQueryResult?
-        val loading = args[5] as Boolean
-        val error = args[6] as String?
-        val tasks = args[7] as List<me.zincbox.tscs.core.database.DownloadTaskEntity>
-        val inventory = args[8] as me.zincbox.tscs.domain.model.LocalInventory
-        val effective = args[9] as GamePlatform?
-        val english = args[10] as Boolean
+        val loading = args[4] as Boolean
+        val error = args[5] as String?
+        val tasks = args[6] as List<me.zincbox.tscs.core.database.DownloadTaskEntity>
+        val inventory = args[7] as me.zincbox.tscs.domain.model.LocalInventory
+        val effective = args[8] as GamePlatform?
+        val english = args[9] as Boolean
 
         val pack = catalog.packages[id]
         val uploader = pack?.let { catalog.uploaders[it.uploader] }
 
         val platformStates = buildPlatformStates(id, detail, inventory, tasks)
+
+        // Reuse UGC pop data from the catalog instead of a separate query
+        val ugcPop = catalog.ugcPopMap[id]
 
         val ugcWebUrl = if (pack != null && catalog.endpoints.ugcServer != null) {
             ugcRepo.buildUgcWebUrl(id, pack.latestFiles.values.firstOrNull()?.version ?: "", pack.uploader)
@@ -126,7 +128,7 @@ class PackDetailViewModel @Inject constructor(
             isDetailLoading = loading,
             detailError = error,
             descriptionHtml = html,
-            ugcStats = ugc,
+            ugcPop = ugcPop,
             ugcWebUrl = ugcWebUrl,
             platformStates = platformStates,
             effectivePlatform = effective,
@@ -147,22 +149,22 @@ class PackDetailViewModel @Inject constructor(
             supervisorScope {
                 val detailJob = async { fetchPackDetail(identifier) }
                 val descJob = async { fetchDescription(identifier) }
-                val ugcJob = async { fetchUgcStats(identifier) }
+                // Fire-and-forget view report; no separate stats query needed
+                async { reportView(identifier) }
                 detailJob.await()
                 descJob.await()
-                ugcJob.await()
             }
             _isDetailLoading.value = false
         }
     }
 
-    private suspend fun fetchPackDetail(identifier: String) {
-        val apiUrl = catalogRepo.state.value.source?.apiUrl ?: return
+    private suspend fun fetchPackDetail(identifier: String) = withContext(Dispatchers.IO) {
+        val apiUrl = catalogRepo.state.value.source?.apiUrl ?: return@withContext
         try {
             val request = Request.Builder().url("$apiUrl/v2/mobile/packages/$identifier").build()
             httpClient.newCall(request).execute().use { response ->
                 if (response.isSuccessful) {
-                    val body = response.body?.string() ?: return
+                    val body = response.body?.string() ?: return@withContext
                     _detailResponse.value = json.decodeFromString<PackDetailResponse>(body)
                 } else {
                     _detailError.value = "HTTP ${response.code}"
@@ -178,14 +180,10 @@ class PackDetailViewModel @Inject constructor(
         result.onSuccess { _descriptionHtml.value = it }
     }
 
-    private suspend fun fetchUgcStats(identifier: String) {
+    private suspend fun reportView(identifier: String) {
         val pack = catalogRepo.state.value.packages[identifier] ?: return
         val version = pack.latestFiles.values.firstOrNull()?.version ?: return
-        // Report view
         ugcRepo.reportView(identifier, version, pack.uploader)
-        // Fetch stats
-        val result = ugcRepo.queryStats(identifier, version, pack.uploader)
-        result.onSuccess { _ugcStats.value = it }
     }
 
     private fun buildPlatformStates(

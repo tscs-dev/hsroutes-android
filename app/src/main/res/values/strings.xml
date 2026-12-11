@@ -1,10 +1,10 @@
 <resources>
     <string name="app_name">HSRoutes</string>
-    <string name="app_title">Hmmsim Routes</string>
+    <string name="app_title">HSRoutes 线路库</string>
 
     <!-- Navigation -->
     <string name="nav_explore">探索</string>
-    <string name="nav_library">车库</string>
+    <string name="nav_library">管理</string>
     <string name="nav_bulletin">公告</string>
     <string name="nav_settings">设置</string>
 
@@ -28,17 +28,17 @@
     <string name="cd_error">失败</string>
 
     <!-- Checklist Tasks -->
-    <string name="task_identity">设备身份 &amp; 游戏环境</string>
-    <string name="task_local_scan">本地线路包扫描</string>
-    <string name="task_source">数据源发现</string>
-    <string name="task_catalog">线路目录同步</string>
-    <string name="task_devspec">设备状态检查</string>
-    <string name="task_ugc_pop">热度数据</string>
+    <string name="task_identity">获取存储权限</string>
+    <string name="task_local_scan">扫描本地内容</string>
+    <string name="task_source">加载索引</string>
+    <string name="task_catalog">加载作品目录</string>
+    <string name="task_devspec">加载设备状态</string>
+    <string name="task_ugc_pop">加载用户交互数据</string>
 
     <!-- Explore Screen -->
-    <string name="search_placeholder">搜索线路包…</string>
+    <string name="search_placeholder">搜索作品…</string>
     <string name="cd_sync_log">同步日志</string>
-    <string name="offline_banner">离线模式 — 显示的是上次同步的缓存数据</string>
+    <string name="offline_banner">离线模式。现在显示的是上次同步的缓存数据</string>
     <string name="btn_reconnect">重新连接</string>
     <string name="filter_all">全部</string>
     <string name="filter_sort_pop">按热度</string>
@@ -46,9 +46,11 @@
     <string name="filter_updatable">可更新</string>
     <string name="filter_not_installed">未安装</string>
     <string name="filter_installed">已安装</string>
-    <string name="empty_no_match">未找到匹配的线路包</string>
-    <string name="empty_no_data">暂无线路包数据</string>
-    <string name="dev_notice_title">源公告</string>
+    <string name="filter_label_platform">平台</string>
+    <string name="filter_label_status">状态</string>
+    <string name="empty_no_match">未找到匹配的作品</string>
+    <string name="empty_no_data">暂无作品数据</string>
+    <string name="dev_notice_title">站点公告</string>
     <string name="cd_collapse">收起</string>
     <string name="cd_expand">展开</string>
 
@@ -74,7 +76,7 @@
     <string name="section_unmanaged">本地外部包</string>
     <string name="confirm_delete_file">确定删除 %s 吗？</string>
     <string name="library_empty_title">车库是空的</string>
-    <string name="library_empty_subtitle">前往探索页下载线路包</string>
+    <string name="library_empty_subtitle">前往探索页下载作品</string>
     <string name="download_status_pending">等待中</string>
     <string name="download_status_paused">已暂停</string>
     <string name="download_status_verifying">校验中</string>
@@ -85,10 +87,10 @@
     <string name="hl_needs_import">需在游戏内导入</string>
     <string name="delisted_version_info">v%1$s · 远程已下架</string>
     <string name="switched_route_label">→ 换车: %s</string>
-    <string name="switched_route_parent">父线路: %s</string>
+    <string name="switched_route_parent">亲代作品: %s</string>
 
     <!-- Pack Detail Pane -->
-    <string name="detail_not_found">未找到线路包</string>
+    <string name="detail_not_found">未找到作品</string>
     <string name="detail_meta_updated">更新: %s</string>
     <string name="detail_meta_uploader">上传者: %s</string>
     <string name="detail_meta_origin">原作者: %s</string>
@@ -96,9 +98,10 @@
     <string name="detail_label_updated">更新</string>
     <string name="detail_label_uploader">上传者</string>
     <string name="detail_label_origin">原作者</string>
-    <string name="tab_description">线路简介</string>
+    <string name="tab_description">作品简介</string>
     <string name="tab_comments">玩家评论</string>
     <string name="comments_unavailable">评论功能不可用</string>
+    <string name="comments_title">用户评论 — %s</string>
 
     <!-- Platform Action Card -->
     <string name="chip_current_game">当前游戏</string>
@@ -124,6 +127,8 @@
 
     <!-- Zoom Media Dialog -->
     <string name="cd_close">关闭</string>
+    <string name="cd_back">返回</string>
+    <string name="cd_clear_search">清除搜索</string>
 
     <!-- Pre-download Web Sheet -->
     <string name="btn_continue_download">继续下载</string>
@@ -134,7 +139,7 @@
     <!-- Settings Screen -->
     <string name="settings_section_display">显示</string>
     <string name="settings_prefer_english">优先显示英文名称</string>
-    <string name="settings_prefer_english_desc">线路包名、原作者名将优先使用英文</string>
+    <string name="settings_prefer_english_desc">作品名、原作者名将优先使用英文</string>
     <string name="settings_pop_sort">默认按热度排序</string>
     <string name="settings_pop_sort_desc">探索页默认排序方式</string>
     <string name="settings_section_game">游戏</string>
@@ -151,9 +156,9 @@
     <string name="settings_choose_source">启用多源选择页</string>
     <string name="settings_choose_source_desc">下载时是否展示源选择页面</string>
     <string name="settings_source_config">源服务器配置</string>
-    <string name="settings_using_index">使用索引服务器</string>
-    <string name="settings_using_direct">使用直连源</string>
-    <string name="settings_section_about">诊断与关于</string>
+    <string name="settings_using_index">索引模式</string>
+    <string name="settings_using_direct">直连模式 (不建议!)</string>
+    <string name="settings_section_about">关于</string>
     <string name="settings_device_uuid">设备 UUID</string>
     <string name="settings_uuid_generating">正在生成…</string>
     <string name="toast_uuid_copied">已复制 UUID</string>
@@ -196,16 +201,16 @@
 
     <!-- Storage Permission Gate -->
     <string name="permission_title">需要存储权限</string>
-    <string name="permission_desc">Hmmsim Routes 需要访问外部存储来管理游戏线路包文件。</string>
+    <string name="permission_desc">Hmmsim Routes 需要访问外部存储来管理游戏内容文件。</string>
     <string name="btn_grant_permission">授予存储权限</string>
 
     <!-- Legacy App Banner -->
-    <string name="legacy_banner_text">检测到旧版 Hmmsim 线路库，本地线路包与设备 ID 已自动继承。建议卸载旧版以避免冲突。</string>
-    <string name="btn_uninstall_legacy">卸载旧版</string>
+    <string name="legacy_banner_text">此设备上之前安装了旧版 Hmmsim 线路库软件。建议卸载旧版以避免冲突。</string>
+    <string name="btn_uninstall_legacy">卸载旧版软件</string>
 
     <!-- Download / Transfer -->
-    <string name="notification_channel_name">线路包下载</string>
-    <string name="notification_channel_desc">线路包下载进度与完成通知</string>
+    <string name="notification_channel_name">作品下载</string>
+    <string name="notification_channel_desc">作品下载进度与完成通知</string>
     <string name="download_complete">下载完成</string>
     <string name="download_complete_hl">已下载至 HSRoutesDownload，请在游戏内选择导入</string>
     <string name="download_failed_default">下载失败</string>
