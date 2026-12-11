@@ -97,15 +97,7 @@ fun SplashChecklistScreen(
             text = stringResource(R.string.app_title),
             style = MaterialTheme.typography.headlineMedium,
         )
-
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.splash_subtitle),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(32.dp))
 
         Card(
             modifier = Modifier.fillMaxWidth(),

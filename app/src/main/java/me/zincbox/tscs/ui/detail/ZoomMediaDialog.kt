@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import me.zincbox.tscs.R
+import me.zincbox.tscs.core.webview.enforceLightContent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -127,6 +128,7 @@ private fun ReadOnlyWebView(url: String) {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT,
                 )
+                enforceLightContent()
                 settings.apply {
                     javaScriptEnabled = false
                     builtInZoomControls = true

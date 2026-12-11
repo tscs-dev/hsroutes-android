@@ -1,5 +1,6 @@
 package me.zincbox.tscs.core.webview
 
+import android.graphics.Color
 import android.net.http.SslError
 import android.os.Build
 import android.webkit.CookieManager
@@ -11,6 +12,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import me.zincbox.tscs.BuildConfig
 import me.zincbox.tscs.core.crypto.ChecksumSigner
 import me.zincbox.tscs.core.identity.DeviceIdentityManager
@@ -108,6 +111,7 @@ class WebViewConfigurator @Inject constructor(
     // ── Baseline (all scenarios) ───────────────────────────────────
 
     private fun applySecurityBaseline(webView: WebView) {
+        webView.enforceLightContent()
         webView.settings.apply {
             allowFileAccess = false
             allowContentAccess = false
@@ -299,5 +303,29 @@ class WebViewConfigurator @Inject constructor(
     private fun isBcsHost(url: String): Boolean {
         val host = android.net.Uri.parse(url).host ?: return false
         return host.endsWith("zbx1425.cn") || host.endsWith("bvecs.zbx1425.cn")
+    }
+}
+
+/**
+ * Keeps a WebView on the light scheme. The app theme disables Force Dark, and
+ * this repeats that on the view: a parent that still allows Force Dark would
+ * otherwise darken the page, and [WebSettingsCompat.setAlgorithmicDarkeningAllowed]
+ * is ignored while Force Dark is active.
+ *
+ * An empty document — the gap before the first byte, and every hop of a 302 —
+ * otherwise clears to black when the device night mode is on. [setBackgroundColor]
+ * is the color Chromium uses until the page paints its own background.
+ *
+ * Safe to call before [WebSettings] are customised, and again from
+ * `onPageStarted`. Pages that do not go through [WebViewConfigurator] must
+ * call this themselves.
+ */
+fun WebView.enforceLightContent() {
+    setBackgroundColor(Color.WHITE)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        isForceDarkAllowed = false
+    }
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+        WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, false)
     }
 }

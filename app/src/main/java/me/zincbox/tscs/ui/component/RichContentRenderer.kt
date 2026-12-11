@@ -2,7 +2,6 @@ package me.zincbox.tscs.ui.component
 
 import android.view.ViewGroup
 import android.webkit.WebView
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
@@ -37,13 +36,12 @@ fun RichContentRenderer(
 ) {
     if (html.isNullOrBlank()) return
 
-    val isDark = isSystemInDarkTheme()
     val bgColor = MaterialTheme.colorScheme.surface
     val textColor = MaterialTheme.colorScheme.onSurface
     val linkColor = MaterialTheme.colorScheme.primary
     val density = LocalDensity.current
 
-    val cssBlock = remember(isDark) {
+    val cssBlock = remember(bgColor, textColor, linkColor) {
         val bg = colorToHex(bgColor.toArgb())
         val fg = colorToHex(textColor.toArgb())
         val lk = colorToHex(linkColor.toArgb())

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -165,6 +166,41 @@ fun SettingsScreen(
         // ── Section: 诊断与关于 ──────────────────────────────────
         SectionHeader(stringResource(R.string.settings_section_about))
 
+        // Check update
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = !state.isCheckingUpdate) { viewModel.checkForUpdate() }
+                .padding(vertical = 12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.settings_check_update), style = MaterialTheme.typography.bodyMedium)
+                if (state.updateError != null) {
+                    Text(
+                        state.updateError!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Text(
+                        stringResource(R.string.settings_version, state.appVersion),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (state.isCheckingUpdate) {
+                CircularProgressIndicator(Modifier.size(24.dp).padding(end = 8.dp))
+            }
+        }
+
+        ClickableItem(
+            title = stringResource(R.string.settings_diag_log),
+            subtitle = stringResource(R.string.settings_diag_log_desc),
+            onClick = onShowSyncLog,
+        )
+
         // UUID
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -188,43 +224,8 @@ fun SettingsScreen(
             }
         }
 
-        ClickableItem(
-            title = stringResource(R.string.settings_diag_log),
-            subtitle = stringResource(R.string.settings_diag_log_desc),
-            onClick = onShowSyncLog,
-        )
-
-        // Check update
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(enabled = !state.isCheckingUpdate) { viewModel.checkForUpdate() }
-                .padding(vertical = 12.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_check_update), style = MaterialTheme.typography.bodyMedium)
-                if (state.updateError != null) {
-                    Text(
-                        state.updateError!!,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (state.isCheckingUpdate) {
-                CircularProgressIndicator(Modifier.padding(end = 8.dp))
-            }
-        }
-
         Spacer(Modifier.height(8.dp))
 
-        Text(
-            stringResource(R.string.settings_version, state.appVersion),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(4.dp))
         Text(
             stringResource(R.string.settings_license),
             style = MaterialTheme.typography.bodySmall,

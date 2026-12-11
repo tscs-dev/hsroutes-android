@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!--
+      Theme.Material.Light enables Force Dark by default. On a night-mode
+      device that darkens every WebView (prefers-color-scheme: dark, or
+      algorithmic darkening) while Compose stays on the light scheme.
+      isLightTheme is what WebView reads to choose prefers-color-scheme.
+    -->
+    <style name="Theme.HSRoutes" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:isLightTheme">true</item>
+    </style>
+</resources>

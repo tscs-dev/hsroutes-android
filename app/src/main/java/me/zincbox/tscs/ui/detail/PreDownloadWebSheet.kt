@@ -3,6 +3,7 @@ package me.zincbox.tscs.ui.detail
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -31,6 +33,7 @@ import me.zincbox.tscs.R
 import androidx.compose.ui.viewinterop.AndroidView
 import me.zincbox.tscs.core.webview.OnDownloadIntercepted
 import me.zincbox.tscs.core.webview.WebViewConfigurator
+import me.zincbox.tscs.core.webview.enforceLightContent
 import me.zincbox.tscs.core.webview.WebViewScenario
 import me.zincbox.tscs.domain.model.EnqueueParams
 import me.zincbox.tscs.domain.model.WebSheetMode
@@ -85,7 +88,8 @@ fun PreDownloadWebSheet(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface),
             ) {
                 val extraHeaders = remember { configurator.buildExtraHeaders() }
 
@@ -127,6 +131,9 @@ fun PreDownloadWebSheet(
                                     pageUrl: String?,
                                     favicon: android.graphics.Bitmap?,
                                 ) {
+                                    // A 302 hop replaces the document and Chromium
+                                    // clears back to black while the next URL loads.
+                                    view.enforceLightContent()
                                     isLoading = true
                                 }
 
@@ -136,6 +143,10 @@ fun PreDownloadWebSheet(
                             }
 
                             loadUrl(url, extraHeaders)
+                            // Factory runs before the view is attached. Chromium
+                            // applies the night-mode clear color on attach, so
+                            // set the light color again once it is on screen.
+                            post { enforceLightContent() }
                             webView = this
                         }
                     },
