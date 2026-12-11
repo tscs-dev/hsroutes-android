@@ -1,3 +1,213 @@
 <resources>
     <string name="app_name">HSRoutes</string>
+    <string name="app_title">Hmmsim Routes</string>
+
+    <!-- Navigation -->
+    <string name="nav_explore">探索</string>
+    <string name="nav_library">车库</string>
+    <string name="nav_bulletin">公告</string>
+    <string name="nav_settings">设置</string>
+
+    <!-- Game Launch FAB -->
+    <string name="fab_launch_hmmsim2">启动 Hmmsim 2</string>
+    <string name="fab_launch_hmmsim_legacy">启动 Hmmsim Legacy</string>
+    <string name="fab_launch_hmmsim1">启动 Hmmsim</string>
+    <string name="fab_launch_game">启动游戏</string>
+    <string name="toast_no_game_installed">未检测到已安装的 Hmmsim 游戏</string>
+    <string name="launch_intent_failed">无法获取 %s 的启动 Intent</string>
+    <string name="launch_failed">启动失败: %s</string>
+
+    <!-- Splash Checklist -->
+    <string name="splash_subtitle">启动检查</string>
+    <string name="splash_grant_storage">授予存储权限</string>
+    <string name="splash_retry_failed">重试失败项</string>
+    <string name="splash_enter_offline">离线进入</string>
+    <string name="splash_copy_error">复制错误日志</string>
+    <string name="cd_success">成功</string>
+    <string name="cd_warning">警告</string>
+    <string name="cd_error">失败</string>
+
+    <!-- Checklist Tasks -->
+    <string name="task_identity">设备身份 &amp; 游戏环境</string>
+    <string name="task_local_scan">本地线路包扫描</string>
+    <string name="task_source">数据源发现</string>
+    <string name="task_catalog">线路目录同步</string>
+    <string name="task_devspec">设备状态检查</string>
+    <string name="task_ugc_pop">热度数据</string>
+
+    <!-- Explore Screen -->
+    <string name="search_placeholder">搜索线路包…</string>
+    <string name="cd_sync_log">同步日志</string>
+    <string name="offline_banner">离线模式 — 显示的是上次同步的缓存数据</string>
+    <string name="btn_reconnect">重新连接</string>
+    <string name="filter_all">全部</string>
+    <string name="filter_sort_pop">按热度</string>
+    <string name="filter_sort_time">按时间</string>
+    <string name="filter_updatable">可更新</string>
+    <string name="filter_not_installed">未安装</string>
+    <string name="filter_installed">已安装</string>
+    <string name="empty_no_match">未找到匹配的线路包</string>
+    <string name="empty_no_data">暂无线路包数据</string>
+    <string name="dev_notice_title">源公告</string>
+    <string name="cd_collapse">收起</string>
+    <string name="cd_expand">展开</string>
+
+    <!-- Library Screen -->
+    <string name="dialog_confirm_delete">确认删除</string>
+    <string name="btn_delete">删除</string>
+    <string name="btn_cancel">取消</string>
+    <string name="toast_zip_import_next_version">ZIP 导入将在下一版本实现</string>
+    <string name="btn_import_zip">导入 ZIP</string>
+    <string name="toast_workshop_next_version">换车工坊将在下一版本实现</string>
+    <string name="btn_workshop">换车工坊</string>
+    <string name="cd_refresh">刷新</string>
+    <string name="update_banner">发现 %d 个更新</string>
+    <string name="toast_batch_update_wip">全部更新功能开发中</string>
+    <string name="btn_update_all">全部更新</string>
+    <string name="section_download_queue">下载队列</string>
+    <string name="section_installed">已安装</string>
+    <string name="confirm_uninstall_pack">确定卸载 %1$s (%2$s) 吗？</string>
+    <string name="section_delisted">已下架 / 仅本地</string>
+    <string name="confirm_delete_pack">确定删除 %1$s (%2$s) v%3$s 吗？</string>
+    <string name="section_orphan_switched">本地换车包</string>
+    <string name="confirm_delete_switched">确定删除换车包 %s 吗？</string>
+    <string name="section_unmanaged">本地外部包</string>
+    <string name="confirm_delete_file">确定删除 %s 吗？</string>
+    <string name="library_empty_title">车库是空的</string>
+    <string name="library_empty_subtitle">前往探索页下载线路包</string>
+    <string name="download_status_pending">等待中</string>
+    <string name="download_status_paused">已暂停</string>
+    <string name="download_status_verifying">校验中</string>
+    <string name="download_status_failed">失败: %s</string>
+    <string name="download_status_unknown_error">未知错误</string>
+    <string name="cd_uninstall">卸载</string>
+    <string name="cd_delete">删除</string>
+    <string name="hl_needs_import">需在游戏内导入</string>
+    <string name="delisted_version_info">v%1$s · 远程已下架</string>
+    <string name="switched_route_label">→ 换车: %s</string>
+    <string name="switched_route_parent">父线路: %s</string>
+
+    <!-- Pack Detail Pane -->
+    <string name="detail_not_found">未找到线路包</string>
+    <string name="detail_meta_updated">更新: %s</string>
+    <string name="detail_meta_uploader">上传者: %s</string>
+    <string name="detail_meta_origin">原作者: %s</string>
+    <string name="detail_label_id">ID</string>
+    <string name="detail_label_updated">更新</string>
+    <string name="detail_label_uploader">上传者</string>
+    <string name="detail_label_origin">原作者</string>
+    <string name="tab_description">线路简介</string>
+    <string name="tab_comments">玩家评论</string>
+    <string name="comments_unavailable">评论功能不可用</string>
+
+    <!-- Platform Action Card -->
+    <string name="chip_current_game">当前游戏</string>
+    <string name="detail_latest_version">最新 v%1$s · %2$s</string>
+    <string name="detail_has_update">可更新至 v%s</string>
+    <string name="detail_downloaded_hl">已下载至 HSRoutesDownload v%s</string>
+    <string name="detail_installed">已安装 v%s</string>
+    <string name="detail_not_installed">未安装</string>
+    <string name="detail_hl_needs_import">需在游戏内选择导入</string>
+    <string name="detail_verifying">校验中…</string>
+    <string name="detail_pending">排队中…</string>
+    <string name="cd_cancel">取消</string>
+    <string name="btn_update">更新</string>
+    <string name="btn_uninstall">卸载</string>
+    <string name="btn_delete_file">删除文件</string>
+    <string name="btn_switch_train">换车</string>
+    <string name="btn_download">下载 %s</string>
+    <string name="btn_history_versions">历史版本 (%d)</string>
+
+    <!-- Version Picker Sheet -->
+    <string name="version_picker_title">选择版本 — %s</string>
+    <string name="cd_installed">已安装</string>
+
+    <!-- Zoom Media Dialog -->
+    <string name="cd_close">关闭</string>
+
+    <!-- Pre-download Web Sheet -->
+    <string name="btn_continue_download">继续下载</string>
+
+    <!-- Bulletin Screen -->
+    <string name="bulletin_empty">暂无公告</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_section_display">显示</string>
+    <string name="settings_prefer_english">优先显示英文名称</string>
+    <string name="settings_prefer_english_desc">线路包名、原作者名将优先使用英文</string>
+    <string name="settings_pop_sort">默认按热度排序</string>
+    <string name="settings_pop_sort_desc">探索页默认排序方式</string>
+    <string name="settings_section_game">游戏</string>
+    <string name="settings_game_mode_auto">自动检测</string>
+    <string name="settings_game_mode">目标游戏模式</string>
+    <string name="settings_game_mode_desc">%1$s（检测到: %2$s）</string>
+    <string name="settings_close_after_launch">启动游戏后关闭客户端</string>
+    <string name="settings_hmm_dir">Hmmsim 2 目录</string>
+    <string name="toast_long_press_edit">长按可编辑自定义路径</string>
+    <string name="settings_hl_dir_readonly">Hmmsim Legacy 下载目录: /storage/emulated/0/HSRoutesDownload (只读)</string>
+    <string name="settings_section_network">网络</string>
+    <string name="settings_ugc_source">启用评论与热度统计</string>
+    <string name="settings_ugc_source_desc">关闭后不显示 UGC 数据</string>
+    <string name="settings_choose_source">启用多源选择页</string>
+    <string name="settings_choose_source_desc">下载时是否展示源选择页面</string>
+    <string name="settings_source_config">源服务器配置</string>
+    <string name="settings_using_index">使用索引服务器</string>
+    <string name="settings_using_direct">使用直连源</string>
+    <string name="settings_section_about">诊断与关于</string>
+    <string name="settings_device_uuid">设备 UUID</string>
+    <string name="settings_uuid_generating">正在生成…</string>
+    <string name="toast_uuid_copied">已复制 UUID</string>
+    <string name="cd_copy_uuid">复制 UUID</string>
+    <string name="settings_diag_log">诊断日志</string>
+    <string name="settings_diag_log_desc">查看启动与同步诊断日志</string>
+    <string name="settings_check_update">检查应用更新</string>
+    <string name="settings_version">版本 %s</string>
+    <string name="settings_license">本软件以 GNU General Public License v3 授权开放源代码</string>
+    <string name="settings_source_dialog_title">源服务器配置</string>
+    <string name="settings_use_index">使用索引服务器</string>
+    <string name="settings_index_servers_label">索引服务器 (逗号分隔主备)</string>
+    <string name="settings_direct_server_label">直连源服务器</string>
+    <string name="settings_single_source_note">单源体系仅最后一个 Source 生效</string>
+    <string name="settings_source_mode_index">索引模式</string>
+    <string name="settings_source_mode_direct">直连模式</string>
+    <string name="settings_source_empty_default">留空使用默认值</string>
+    <string name="btn_save">保存</string>
+
+    <!-- Settings ViewModel -->
+    <string name="detected_game_hmmsim2">Hmmsim 2</string>
+    <string name="detected_game_hmmsim_legacy">Hmmsim Legacy</string>
+    <string name="detected_game_hmmsim1">Hmmsim (Original)</string>
+    <string name="detected_game_none">未安装</string>
+    <string name="detected_game_default">未检测</string>
+    <string name="update_already_latest">当前已是最新版本 (%s)</string>
+    <string name="update_no_info">未获取到更新信息</string>
+    <string name="update_check_failed">检查失败: %s</string>
+
+    <!-- App Update Dialog -->
+    <string name="update_new_version">发现新版本 v%s</string>
+    <string name="btn_go_download">前往下载</string>
+    <string name="btn_later">稍后再说</string>
+
+    <!-- Sync Log Bottom Sheet -->
+    <string name="sync_log_title">诊断日志</string>
+    <string name="sync_log_empty">暂无日志</string>
+    <string name="btn_copy_all">复制全部</string>
+    <string name="btn_clear">清除</string>
+
+    <!-- Storage Permission Gate -->
+    <string name="permission_title">需要存储权限</string>
+    <string name="permission_desc">Hmmsim Routes 需要访问外部存储来管理游戏线路包文件。</string>
+    <string name="btn_grant_permission">授予存储权限</string>
+
+    <!-- Legacy App Banner -->
+    <string name="legacy_banner_text">检测到旧版 Hmmsim 线路库，本地线路包与设备 ID 已自动继承。建议卸载旧版以避免冲突。</string>
+    <string name="btn_uninstall_legacy">卸载旧版</string>
+
+    <!-- Download / Transfer -->
+    <string name="notification_channel_name">线路包下载</string>
+    <string name="notification_channel_desc">线路包下载进度与完成通知</string>
+    <string name="download_complete">下载完成</string>
+    <string name="download_complete_hl">已下载至 HSRoutesDownload，请在游戏内选择导入</string>
+    <string name="download_failed_default">下载失败</string>
+    <string name="zip_signature_invalid">ZIP 签名校验失败：文件不是有效的 ZIP 包</string>
 </resources>

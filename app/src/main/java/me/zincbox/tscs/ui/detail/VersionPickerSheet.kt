@@ -21,7 +21,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.Version
 import me.zincbox.tscs.data.dto.PackFileDto
@@ -47,7 +49,7 @@ fun VersionPickerSheet(
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {
             Text(
-                "选择版本 — ${platform.badge}",
+                stringResource(R.string.version_picker_title, platform.badge),
                 style = MaterialTheme.typography.titleMedium,
             )
             Spacer(Modifier.height(12.dp))
@@ -76,7 +78,7 @@ fun VersionPickerSheet(
                                 )
                                 Text(
                                     file.size,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -84,7 +86,7 @@ fun VersionPickerSheet(
                                 Spacer(Modifier.width(8.dp))
                                 Icon(
                                     Icons.Default.CheckCircle,
-                                    contentDescription = "已安装",
+                                    contentDescription = stringResource(R.string.cd_installed),
                                     tint = MaterialTheme.colorScheme.primary,
                                 )
                             }

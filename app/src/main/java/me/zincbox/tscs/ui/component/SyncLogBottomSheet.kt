@@ -22,7 +22,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.AppLogger
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -45,7 +47,7 @@ fun SyncLogBottomSheet(
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {
             Text(
-                "诊断日志",
+                stringResource(R.string.sync_log_title),
                 style = MaterialTheme.typography.titleMedium,
             )
             Spacer(Modifier.height(8.dp))
@@ -58,7 +60,7 @@ fun SyncLogBottomSheet(
                 if (entries.isEmpty()) {
                     item {
                         Text(
-                            "暂无日志",
+                            stringResource(R.string.sync_log_empty),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -94,13 +96,13 @@ fun SyncLogBottomSheet(
                     }
                     clipboard.setText(AnnotatedString(text))
                 }) {
-                    Text("复制全部")
+                    Text(stringResource(R.string.btn_copy_all))
                 }
                 OutlinedButton(onClick = {
                     logger.clear()
                     onDismiss()
                 }) {
-                    Text("清除")
+                    Text(stringResource(R.string.btn_clear))
                 }
             }
             Spacer(Modifier.height(16.dp))

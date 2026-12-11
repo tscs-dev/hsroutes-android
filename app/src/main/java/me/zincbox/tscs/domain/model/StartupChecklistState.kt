@@ -1,5 +1,8 @@
 package me.zincbox.tscs.domain.model
 
+import androidx.annotation.StringRes
+import me.zincbox.tscs.R
+
 enum class TaskStatus { PENDING, RUNNING, SUCCESS, WARNING, FAILED }
 
 enum class ChecklistPhase {
@@ -14,7 +17,7 @@ enum class ChecklistPhase {
 
 data class ChecklistTask(
     val id: String,
-    val label: String,
+    @StringRes val labelRes: Int,
     val status: TaskStatus = TaskStatus.PENDING,
     val durationMs: Long? = null,
     val errorDetail: String? = null,
@@ -28,12 +31,12 @@ data class StartupChecklistState(
 )
 
 fun defaultTasks(): List<ChecklistTask> = listOf(
-    ChecklistTask(id = TASK_IDENTITY, label = "设备身份 & 游戏环境"),
-    ChecklistTask(id = TASK_LOCAL_SCAN, label = "本地线路包扫描"),
-    ChecklistTask(id = TASK_SOURCE, label = "数据源发现"),
-    ChecklistTask(id = TASK_CATALOG, label = "线路目录同步"),
-    ChecklistTask(id = TASK_DEVSPEC, label = "设备状态检查"),
-    ChecklistTask(id = TASK_UGC_POP, label = "热度数据"),
+    ChecklistTask(id = TASK_IDENTITY, labelRes = R.string.task_identity),
+    ChecklistTask(id = TASK_LOCAL_SCAN, labelRes = R.string.task_local_scan),
+    ChecklistTask(id = TASK_SOURCE, labelRes = R.string.task_source),
+    ChecklistTask(id = TASK_CATALOG, labelRes = R.string.task_catalog),
+    ChecklistTask(id = TASK_DEVSPEC, labelRes = R.string.task_devspec),
+    ChecklistTask(id = TASK_UGC_POP, labelRes = R.string.task_ugc_pop),
 )
 
 const val TASK_IDENTITY = "identity"

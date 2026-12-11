@@ -62,9 +62,9 @@ class DownloadNotificationManager @Inject constructor(
     /** Builds a "download complete" notification. For HL adds an import hint. */
     fun buildCompletedNotification(task: DownloadTaskEntity): Notification {
         val subtitle = if (task.platform == "hmmsimlegacy") {
-            "已下载至 HSRoutesDownload，请在游戏内选择导入"
+            context.getString(R.string.download_complete_hl)
         } else {
-            "下载完成"
+            context.getString(R.string.download_complete)
         }
 
         return NotificationCompat.Builder(context, CHANNEL_ID)
@@ -78,7 +78,7 @@ class DownloadNotificationManager @Inject constructor(
 
     /** Builds a "download failed" notification with the error message. */
     fun buildFailedNotification(task: DownloadTaskEntity): Notification {
-        val errorText = task.errorMessage ?: "下载失败"
+        val errorText = task.errorMessage ?: context.getString(R.string.download_failed_default)
 
         return NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_error)
@@ -117,10 +117,10 @@ class DownloadNotificationManager @Inject constructor(
         fun createNotificationChannel(context: Context) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "线路包下载",
+                context.getString(R.string.notification_channel_name),
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "线路包下载进度与完成通知"
+                description = context.getString(R.string.notification_channel_desc)
                 setShowBadge(false)
             }
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

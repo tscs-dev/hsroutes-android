@@ -2,6 +2,8 @@ package me.zincbox.tscs.ui.navigation
 
 import android.app.Activity
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,7 +15,7 @@ import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -29,9 +31,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.window.core.layout.WindowWidthSizeClass
 import kotlinx.coroutines.launch
+import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.AppLogger
 import me.zincbox.tscs.core.storage.DetectedGame
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
@@ -45,19 +50,13 @@ import me.zincbox.tscs.ui.explore.ExploreScreen
 import me.zincbox.tscs.ui.library.LibraryScreen
 import me.zincbox.tscs.ui.settings.SettingsScreen
 
-enum class TopDestination(val label: String, val icon: @Composable () -> Unit) {
-    EXPLORE("探索", { Icon(Icons.Default.Explore, contentDescription = "探索") }),
-    LIBRARY("车库", { Icon(Icons.Default.Inbox, contentDescription = "车库") }),
-    BULLETIN("公告", { Icon(Icons.Default.Newspaper, contentDescription = "公告") }),
-    SETTINGS("设置", { Icon(Icons.Default.Settings, contentDescription = "设置") }),
+enum class TopDestination(@StringRes val labelRes: Int, val icon: ImageVector) {
+    EXPLORE(R.string.nav_explore, Icons.Default.Explore),
+    LIBRARY(R.string.nav_library, Icons.Default.Inbox),
+    BULLETIN(R.string.nav_bulletin, Icons.Default.Newspaper),
+    SETTINGS(R.string.nav_settings, Icons.Default.Settings),
 }
 
-/**
- * Root navigation shell using Material 3 Adaptive `NavigationSuiteScaffold`.
- *
- * - Compact: BottomNavigationBar + Game Launch FAB
- * - Medium/Expanded: NavigationRail; Explore/Library use ListDetailPaneScaffold (detail pane shows PackDetailPane)
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TscsAppShell(
@@ -77,27 +76,46 @@ fun TscsAppShell(
     var selectedPackId by remember { mutableStateOf<String?>(null) }
     var showSyncLog by remember { mutableStateOf(false) }
 
-    // Sync log bottom sheet
     if (showSyncLog) {
         SyncLogBottomSheet(logger = logger, onDismiss = { showSyncLog = false })
     }
 
-    // FAB label driven by detected game
-    val fabLabel = when (detectedGame) {
-        DetectedGame.HMMSIM2 -> "启动 Hmmsim 2"
-        DetectedGame.HMMSIM_LEGACY -> "启动 Hmmsim Legacy"
-        DetectedGame.HMMSIM1 -> "启动 Hmmsim"
-        DetectedGame.NONE -> "启动游戏"
+    val noGameMsg = stringResource(R.string.toast_no_game_installed)
+    val fabContentDesc = when (detectedGame) {
+        DetectedGame.HMMSIM2 -> stringResource(R.string.fab_launch_hmmsim2)
+        DetectedGame.HMMSIM_LEGACY -> stringResource(R.string.fab_launch_hmmsim_legacy)
+        DetectedGame.HMMSIM1 -> stringResource(R.string.fab_launch_hmmsim1)
+        DetectedGame.NONE -> stringResource(R.string.fab_launch_game)
     }
 
+    // ── Compact full-screen detail ─────────────────────────────────
+    if (isCompact && selectedPackId != null) {
+        BackHandler { selectedPackId = null }
+        Scaffold { innerPadding ->
+            PackDetailPane(
+                identifier = selectedPackId!!,
+                configurator = configurator,
+                onExternalUrl = { url -> openExternalUrl(context, url) },
+                modifier = Modifier.padding(innerPadding),
+            )
+        }
+        return
+    }
+
+    // ── Normal scaffold with navigation ────────────────────────────
     NavigationSuiteScaffold(
         navigationSuiteItems = {
             TopDestination.entries.forEach { dest ->
                 item(
                     selected = selectedDestination == dest,
-                    onClick = { selectedDestination = dest },
-                    icon = dest.icon,
-                    label = { Text(dest.label) },
+                    onClick = {
+                        if (selectedDestination != dest) {
+                            selectedPackId = null
+                        }
+                        selectedDestination = dest
+                    },
+                    icon = { Icon(dest.icon, contentDescription = null) },
+                    label = { Text(stringResource(dest.labelRes)) },
                 )
             }
         },
@@ -106,27 +124,26 @@ fun TscsAppShell(
         Scaffold(
             floatingActionButton = {
                 if (selectedDestination in setOf(TopDestination.EXPLORE, TopDestination.LIBRARY)) {
-                    ExtendedFloatingActionButton(
+                    FloatingActionButton(
                         onClick = {
                             if (detectedGame == DetectedGame.NONE) {
-                                Toast.makeText(context, "未检测到已安装的 Hmmsim 游戏", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, noGameMsg, Toast.LENGTH_SHORT).show()
                             } else {
                                 scope.launch {
                                     val activity = context as? Activity ?: return@launch
                                     when (val result = launchGameUseCase.launch(activity)) {
                                         is LaunchGameUseCase.Result.Launched -> { }
                                         is LaunchGameUseCase.Result.NoGameInstalled ->
-                                            Toast.makeText(context, "未检测到已安装的 Hmmsim 游戏", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, noGameMsg, Toast.LENGTH_SHORT).show()
                                         is LaunchGameUseCase.Result.LaunchFailed ->
                                             Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             }
                         },
-                        icon = { Icon(Icons.Default.PlayArrow, contentDescription = null) },
-                        text = { Text(fabLabel) },
-                        expanded = isCompact,
-                    )
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = fabContentDesc)
+                    }
                 }
             },
         ) { innerPadding ->
@@ -136,7 +153,6 @@ fun TscsAppShell(
                         DualPaneLayout(
                             listContent = {
                                 ExploreScreen(
-                                    logger = logger,
                                     onPackClick = { selectedPackId = it },
                                     modifier = Modifier.padding(innerPadding),
                                 )
@@ -151,10 +167,7 @@ fun TscsAppShell(
                         )
                     } else {
                         ExploreScreen(
-                            logger = logger,
-                            onPackClick = { packId ->
-                                selectedPackId = packId
-                            },
+                            onPackClick = { selectedPackId = it },
                             modifier = Modifier.padding(innerPadding),
                         )
                     }

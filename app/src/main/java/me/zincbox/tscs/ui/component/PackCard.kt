@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -55,14 +54,17 @@ fun PackCard(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
     ) {
-        Row(modifier = Modifier.padding(12.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(12.dp),
+        ) {
             AsyncImage(
                 model = pack.catalog.thumbnail,
                 contentDescription = name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .width(120.dp)
-                    .aspectRatio(16f / 9f)
+                    .height(68.dp)
                     .clip(MaterialTheme.shapes.small),
             )
 
@@ -72,7 +74,8 @@ fun PackCard(
                 Text(
                     text = name,
                     style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
+                    minLines = 2,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
@@ -85,9 +88,11 @@ fun PackCard(
 
                 Spacer(Modifier.height(4.dp))
 
+                // Badges + version + UGC stats in one row
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     for ((platform, pState) in pack.platformStates) {
                         PlatformBadge(
@@ -96,11 +101,6 @@ fun PackCard(
                             isEffective = platform == effectivePlatform,
                         )
                     }
-                }
-
-                Spacer(Modifier.height(4.dp))
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
                     val latestVersion = pack.platformStates.values
                         .firstOrNull()?.latestRemoteVersion
                     if (latestVersion != null) {
@@ -108,36 +108,40 @@ fun PackCard(
                             text = "v$latestVersion",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.CenterVertically),
                         )
                     }
-
                     if (pack.ugcPop != null) {
-                        Spacer(Modifier.width(8.dp))
-                        Icon(
-                            Icons.Filled.Visibility,
-                            contentDescription = null,
-                            modifier = Modifier.size(12.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "${pack.ugcPop.view}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 2.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Icon(
-                            Icons.Filled.Download,
-                            contentDescription = null,
-                            modifier = Modifier.size(12.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "${pack.ugcPop.download}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 2.dp),
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.align(Alignment.CenterVertically),
+                        ) {
+                            Icon(
+                                Icons.Filled.Visibility,
+                                contentDescription = null,
+                                modifier = Modifier.size(12.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "${pack.ugcPop.view}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 2.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                Icons.Filled.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(12.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "${pack.ugcPop.download}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 2.dp),
+                            )
+                        }
                     }
                 }
             }

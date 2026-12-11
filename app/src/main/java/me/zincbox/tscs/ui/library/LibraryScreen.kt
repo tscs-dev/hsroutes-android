@@ -42,6 +42,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import me.zincbox.tscs.R
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,16 +73,16 @@ fun LibraryScreen(
     deleteTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text("确认删除") },
+            title = { Text(stringResource(R.string.dialog_confirm_delete)) },
             text = { Text(target.message) },
             confirmButton = {
                 TextButton(onClick = {
                     target.onConfirm()
                     deleteTarget = null
-                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.btn_delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text("取消") }
+                TextButton(onClick = { deleteTarget = null }) { Text(stringResource(R.string.btn_cancel)) }
             },
         )
     }
@@ -97,22 +99,22 @@ fun LibraryScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 FilledTonalButton(onClick = {
-                    Toast.makeText(context, "ZIP 导入将在下一版本实现", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.toast_zip_import_next_version), Toast.LENGTH_SHORT).show()
                 }) {
                     Icon(Icons.Default.Add, null)
                     Spacer(Modifier.width(4.dp))
-                    Text("导入 ZIP")
+                    Text(stringResource(R.string.btn_import_zip))
                 }
                 FilledTonalButton(onClick = {
-                    Toast.makeText(context, "换车工坊将在下一版本实现", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.toast_workshop_next_version), Toast.LENGTH_SHORT).show()
                 }) {
                     Icon(Icons.Default.Build, null)
                     Spacer(Modifier.width(4.dp))
-                    Text("换车工坊")
+                    Text(stringResource(R.string.btn_workshop))
                 }
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = { viewModel.refreshInventory() }) {
-                    Icon(Icons.Default.Refresh, contentDescription = "刷新")
+                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.cd_refresh))
                 }
             }
         }
@@ -137,13 +139,13 @@ fun LibraryScreen(
                         )
                         Spacer(Modifier.width(12.dp))
                         Text(
-                            "发现 ${state.totalUpdatable} 个更新",
+                            stringResource(R.string.update_banner, state.totalUpdatable),
                             style = MaterialTheme.typography.titleSmall,
                             modifier = Modifier.weight(1f),
                         )
                         FilledTonalButton(onClick = {
-                            Toast.makeText(context, "全部更新功能开发中", Toast.LENGTH_SHORT).show()
-                        }) { Text("全部更新") }
+                            Toast.makeText(context, context.getString(R.string.toast_batch_update_wip), Toast.LENGTH_SHORT).show()
+                        }) { Text(stringResource(R.string.btn_update_all)) }
                     }
                 }
             }
@@ -158,7 +160,7 @@ fun LibraryScreen(
                 FilterChip(
                     selected = state.platformFilter == null,
                     onClick = { viewModel.setPlatformFilter(null) },
-                    label = { Text("全部") },
+                    label = { Text(stringResource(R.string.filter_all)) },
                 )
                 FilterChip(
                     selected = state.platformFilter == GamePlatform.HMMSIM,
@@ -179,7 +181,7 @@ fun LibraryScreen(
 
         // Active downloads
         if (state.activeTasks.isNotEmpty()) {
-            item(key = "dl_header") { SectionHeader("下载队列") }
+            item(key = "dl_header") { SectionHeader(stringResource(R.string.section_download_queue)) }
             items(state.activeTasks, key = { "${it.packId}_${it.platform}" }) { task ->
                 DownloadTaskRow(task = task, viewModel = viewModel)
             }
@@ -187,7 +189,7 @@ fun LibraryScreen(
 
         // Installed packs (matched to remote)
         if (state.matchedPacks.isNotEmpty()) {
-            item(key = "installed_header") { SectionHeader("已安装") }
+            item(key = "installed_header") { SectionHeader(stringResource(R.string.section_installed)) }
             items(state.matchedPacks, key = { it.catalog.identifier }) { pack ->
                 InstalledPackCard(
                     pack = pack,
@@ -196,7 +198,7 @@ fun LibraryScreen(
                     onClick = { onPackClick(pack.catalog.identifier) },
                     onUninstall = { packId, platform ->
                         deleteTarget = DeleteTarget(
-                            message = "确定卸载 ${pack.catalog.nameLo} ($platform) 吗？",
+                            message = context.getString(R.string.confirm_uninstall_pack, pack.catalog.nameLo, platform),
                             onConfirm = { viewModel.uninstallPack(packId, platform) },
                         )
                     },
@@ -206,13 +208,13 @@ fun LibraryScreen(
 
         // Delisted packs
         if (state.delistedPacks.isNotEmpty()) {
-            item(key = "delisted_header") { SectionHeader("已下架 / 仅本地") }
+            item(key = "delisted_header") { SectionHeader(stringResource(R.string.section_delisted)) }
             items(state.delistedPacks, key = { "${it.packId}_${it.platform}" }) { pack ->
                 DelistedPackRow(
                     info = pack,
                     onDelete = {
                         deleteTarget = DeleteTarget(
-                            message = "确定删除 ${pack.packId} (${pack.platform.badge}) v${pack.version} 吗？",
+                            message = context.getString(R.string.confirm_delete_pack, pack.packId, pack.platform.badge, pack.version),
                             onConfirm = { viewModel.deleteFile(pack.file) },
                         )
                     },
@@ -222,13 +224,13 @@ fun LibraryScreen(
 
         // Orphaned train-switch packs
         if (state.orphanedSwitched.isNotEmpty()) {
-            item(key = "orphan_header") { SectionHeader("本地换车包") }
+            item(key = "orphan_header") { SectionHeader(stringResource(R.string.section_orphan_switched)) }
             items(state.orphanedSwitched, key = { it.file.absolutePath }) { sr ->
                 OrphanedSwitchedRow(
                     route = sr,
                     onDelete = {
                         deleteTarget = DeleteTarget(
-                            message = "确定删除换车包 ${sr.trainSummary} 吗？",
+                            message = context.getString(R.string.confirm_delete_switched, sr.trainSummary),
                             onConfirm = { viewModel.deleteFile(sr.file) },
                         )
                     },
@@ -238,13 +240,13 @@ fun LibraryScreen(
 
         // Unmanaged files
         if (state.unmanagedFiles.isNotEmpty()) {
-            item(key = "unmanaged_header") { SectionHeader("本地外部包") }
+            item(key = "unmanaged_header") { SectionHeader(stringResource(R.string.section_unmanaged)) }
             items(state.unmanagedFiles, key = { it.file.absolutePath }) { uf ->
                 UnmanagedFileRow(
                     file = uf,
                     onDelete = {
                         deleteTarget = DeleteTarget(
-                            message = "确定删除 ${uf.displayName} 吗？",
+                            message = context.getString(R.string.confirm_delete_file, uf.displayName),
                             onConfirm = { viewModel.deleteFile(uf.file) },
                         )
                     },
@@ -263,12 +265,12 @@ fun LibraryScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        "车库是空的",
+                        stringResource(R.string.library_empty_title),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        "前往探索页下载线路包",
+                        stringResource(R.string.library_empty_subtitle),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -302,7 +304,7 @@ private fun DownloadTaskRow(task: DownloadTaskState, viewModel: LibraryViewModel
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                Text("v${task.targetVersion}", style = MaterialTheme.typography.labelSmall)
+                Text("v${task.targetVersion}", style = MaterialTheme.typography.bodySmall)
             }
             Spacer(Modifier.height(4.dp))
             LinearProgressIndicator(
@@ -312,16 +314,16 @@ private fun DownloadTaskRow(task: DownloadTaskState, viewModel: LibraryViewModel
             Spacer(Modifier.height(2.dp))
             Row {
                 val statusText = when (task.status) {
-                    DownloadStatus.PENDING -> "等待中"
+                    DownloadStatus.PENDING -> stringResource(R.string.download_status_pending)
                     DownloadStatus.RUNNING -> formatSpeed(task.speedBytesPerSec)
-                    DownloadStatus.PAUSED -> "已暂停"
-                    DownloadStatus.VERIFYING -> "校验中"
-                    DownloadStatus.FAILED -> "失败: ${task.errorMessage ?: "未知错误"}"
+                    DownloadStatus.PAUSED -> stringResource(R.string.download_status_paused)
+                    DownloadStatus.VERIFYING -> stringResource(R.string.download_status_verifying)
+                    DownloadStatus.FAILED -> stringResource(R.string.download_status_failed, task.errorMessage ?: stringResource(R.string.download_status_unknown_error))
                     else -> ""
                 }
-                Text(statusText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                Text(statusText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                 TextButton(onClick = { viewModel.cancelTask(task.packId, task.platform) }) {
-                    Text("取消", style = MaterialTheme.typography.labelSmall)
+                    Text(stringResource(R.string.btn_cancel), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -356,14 +358,14 @@ private fun InstalledPackCard(
                     Text(vText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                     if (platform == GamePlatform.HMMSIM_LEGACY) {
                         Text(
-                            "需在游戏内导入",
-                            style = MaterialTheme.typography.labelSmall,
+                            stringResource(R.string.hl_needs_import),
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.width(4.dp))
                     }
                     IconButton(onClick = { onUninstall(pack.catalog.identifier, platform) }) {
-                        Icon(Icons.Default.Delete, contentDescription = "卸载", modifier = androidx.compose.ui.Modifier.padding(0.dp))
+                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.cd_uninstall), modifier = androidx.compose.ui.Modifier.padding(0.dp))
                     }
                 }
             }
@@ -383,13 +385,13 @@ private fun DelistedPackRow(info: DelistedPackInfo, onDelete: () -> Unit) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(info.packId, style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    "v${info.version} · 远程已下架",
-                    style = MaterialTheme.typography.labelSmall,
+                    stringResource(R.string.delisted_version_info, info.version),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
             }
             IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = "删除")
+                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.cd_delete))
             }
         }
     }
@@ -405,15 +407,15 @@ private fun OrphanedSwitchedRow(route: ParsedLocalFile.SwitchedRoute, onDelete: 
             PlatformBadge(platform = route.platform, status = BadgeStatus.INSTALLED_LATEST)
             Spacer(Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text("→ 换车: ${route.trainSummary}", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.switched_route_label, route.trainSummary), style = MaterialTheme.typography.bodySmall)
                 Text(
-                    "父线路: ${route.parentPackId}",
-                    style = MaterialTheme.typography.labelSmall,
+                    stringResource(R.string.switched_route_parent, route.parentPackId),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = "删除")
+                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.cd_delete))
             }
         }
     }
@@ -430,10 +432,10 @@ private fun UnmanagedFileRow(file: ParsedLocalFile.UnmanagedExternal, onDelete: 
             Spacer(Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(file.displayName, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(formatSize(file.sizeBytes), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(formatSize(file.sizeBytes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = "删除")
+                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.cd_delete))
             }
         }
     }

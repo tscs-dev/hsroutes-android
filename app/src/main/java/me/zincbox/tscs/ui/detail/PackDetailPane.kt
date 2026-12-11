@@ -44,9 +44,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import me.zincbox.tscs.R
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil3.compose.AsyncImage
 import me.zincbox.tscs.core.common.GamePlatform
@@ -67,6 +70,7 @@ fun PackDetailPane(
     identifier: String,
     configurator: WebViewConfigurator,
     onExternalUrl: (String) -> Unit,
+    modifier: Modifier = Modifier,
     viewModel: PackDetailViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(identifier) { viewModel.loadPack(identifier) }
@@ -100,11 +104,11 @@ fun PackDetailPane(
     }
     val pack = currentState.catalogPack
     if (pack == null) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (currentState.isDetailLoading) {
                 CircularProgressIndicator()
             } else {
-                Text("未找到线路包", style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.detail_not_found), style = MaterialTheme.typography.bodyLarge)
             }
         }
         return
@@ -115,7 +119,7 @@ fun PackDetailPane(
     val name = if (currentState.preferEnglish && pack.nameEn.isNotBlank()) pack.nameEn else pack.nameLo
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
@@ -126,8 +130,7 @@ fun PackDetailPane(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .clip(MaterialTheme.shapes.medium),
+                .aspectRatio(16f / 9f),
         )
 
         Column(modifier = Modifier.padding(16.dp)) {
@@ -165,21 +168,21 @@ fun PackDetailPane(
                 }
             }
 
-            // Metadata
+            // Metadata table
             Spacer(Modifier.height(8.dp))
-            Text("ID: ${pack.identifier}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            MetadataRow(stringResource(R.string.detail_label_id), pack.identifier)
             if (pack.timestamp > 0) {
                 val date = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(pack.timestamp * 1000))
-                Text("更新: $date", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                MetadataRow(stringResource(R.string.detail_label_updated), date)
             }
             if (uploader != null) {
                 val uName = if (currentState.preferEnglish && uploader.nameEn.isNotBlank())
                     uploader.nameEn else uploader.nameLo
-                Text("上传者: $uName", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                MetadataRow(stringResource(R.string.detail_label_uploader), uName)
             }
             if (pack.originLo.isNotBlank() || pack.originEn.isNotBlank()) {
                 val origin = if (currentState.preferEnglish && pack.originEn.isNotBlank()) pack.originEn else pack.originLo
-                Text("原作者: $origin", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                MetadataRow(stringResource(R.string.detail_label_origin), origin)
             }
 
             Spacer(Modifier.height(16.dp))
@@ -209,8 +212,8 @@ fun PackDetailPane(
 
             // Tabs: Description / Comments
             PrimaryTabRow(selectedTabIndex = selectedTab) {
-                Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("线路简介") })
-                Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("玩家评论") })
+                Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text(stringResource(R.string.tab_description)) })
+                Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text(stringResource(R.string.tab_comments)) })
             }
 
             Spacer(Modifier.height(8.dp))
@@ -239,12 +242,30 @@ fun PackDetailPane(
                         )
                     } else {
                         Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
-                            Text("评论功能不可用", style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.comments_unavailable), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MetadataRow(label: String, value: String) {
+    Row(modifier = Modifier.padding(vertical = 2.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(72.dp),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 

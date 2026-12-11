@@ -2,6 +2,7 @@ package me.zincbox.tscs.ui.settings
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,7 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -23,7 +24,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,9 +42,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import me.zincbox.tscs.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,17 +89,17 @@ fun SettingsScreen(
             .padding(16.dp),
     ) {
         // ── Section: 显示 ──────────────────────────────────────
-        SectionHeader("显示")
+        SectionHeader(stringResource(R.string.settings_section_display))
 
         SwitchItem(
-            title = "优先显示英文名称",
-            subtitle = "线路包名、原作者名将优先使用英文",
+            title = stringResource(R.string.settings_prefer_english),
+            subtitle = stringResource(R.string.settings_prefer_english_desc),
             checked = state.preferEnglish,
             onCheckedChange = viewModel::setPreferEnglish,
         )
         SwitchItem(
-            title = "默认按热度排序",
-            subtitle = "探索页默认排序方式",
+            title = stringResource(R.string.settings_pop_sort),
+            subtitle = stringResource(R.string.settings_pop_sort_desc),
             checked = state.popSort,
             onCheckedChange = viewModel::setPopSort,
         )
@@ -100,25 +107,25 @@ fun SettingsScreen(
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
 
         // ── Section: 游戏 ──────────────────────────────────────
-        SectionHeader("游戏")
+        SectionHeader(stringResource(R.string.settings_section_game))
 
         // Target game mode dropdown
         var gameModeExpanded by remember { mutableStateOf(false) }
         val gameModeLabel = when (state.targetGameMode) {
             "FORCE_HMMSIM2" -> "Hmmsim 2"
             "FORCE_HMMSIM_LEGACY" -> "Hmmsim Legacy"
-            else -> "自动检测"
+            else -> stringResource(R.string.settings_game_mode_auto)
         }
         ClickableItem(
-            title = "目标游戏模式",
-            subtitle = "$gameModeLabel（检测到: ${state.detectedGameLabel}）",
+            title = stringResource(R.string.settings_game_mode),
+            subtitle = stringResource(R.string.settings_game_mode_desc, gameModeLabel, state.detectedGameLabel),
             onClick = { gameModeExpanded = true },
         ) {
             DropdownMenu(
                 expanded = gameModeExpanded,
                 onDismissRequest = { gameModeExpanded = false },
             ) {
-                DropdownMenuItem(text = { Text("自动检测") }, onClick = {
+                DropdownMenuItem(text = { Text(stringResource(R.string.settings_game_mode_auto)) }, onClick = {
                     viewModel.setTargetGameMode("AUTO"); gameModeExpanded = false
                 })
                 DropdownMenuItem(text = { Text("Hmmsim 2") }, onClick = {
@@ -131,52 +138,32 @@ fun SettingsScreen(
         }
 
         SwitchItem(
-            title = "启动游戏后关闭客户端",
+            title = stringResource(R.string.settings_close_after_launch),
             checked = state.closeAfterLaunch,
             onCheckedChange = viewModel::setCloseAfterLaunch,
-        )
-
-        ClickableItem(
-            title = "Hmmsim 2 目录",
-            subtitle = state.customHmmDir,
-            onClick = {
-                Toast.makeText(context, "长按可编辑自定义路径", Toast.LENGTH_SHORT).show()
-            },
-        )
-        Text(
-            "Hmmsim Legacy 下载目录: /storage/emulated/0/HSRoutesDownload (只读)",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
         )
 
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
 
         // ── Section: 网络 ──────────────────────────────────────
-        SectionHeader("网络")
+        SectionHeader(stringResource(R.string.settings_section_network))
 
         SwitchItem(
-            title = "启用评论与热度统计",
-            subtitle = "关闭后不显示 UGC 数据",
+            title = stringResource(R.string.settings_ugc_source),
+            subtitle = stringResource(R.string.settings_ugc_source_desc),
             checked = state.useUgcSource,
             onCheckedChange = viewModel::setUseUgcSource,
         )
-        SwitchItem(
-            title = "启用多源选择页",
-            subtitle = "下载时是否展示源选择页面",
-            checked = state.chooseSource,
-            onCheckedChange = viewModel::setChooseSource,
-        )
         ClickableItem(
-            title = "源服务器配置",
-            subtitle = if (state.useIndexServer) "使用索引服务器" else "使用直连源",
+            title = stringResource(R.string.settings_source_config),
+            subtitle = if (state.useIndexServer) stringResource(R.string.settings_using_index) else stringResource(R.string.settings_using_direct),
             onClick = { showSourceDialog = true },
         )
 
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
 
         // ── Section: 诊断与关于 ──────────────────────────────────
-        SectionHeader("诊断与关于")
+        SectionHeader(stringResource(R.string.settings_section_about))
 
         // UUID
         Row(
@@ -186,24 +173,24 @@ fun SettingsScreen(
                 .padding(vertical = 8.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                Text("设备 UUID", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.settings_device_uuid), style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    state.uuid.ifBlank { "正在生成..." },
-                    style = MaterialTheme.typography.labelSmall,
+                    state.uuid.ifBlank { stringResource(R.string.settings_uuid_generating) },
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             IconButton(onClick = {
                 clipboardManager.setText(AnnotatedString(state.uuid))
-                Toast.makeText(context, "已复制 UUID", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.toast_uuid_copied), Toast.LENGTH_SHORT).show()
             }) {
-                Icon(Icons.Default.ContentCopy, contentDescription = "复制 UUID")
+                Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.cd_copy_uuid))
             }
         }
 
         ClickableItem(
-            title = "诊断日志",
-            subtitle = "查看启动与同步诊断日志",
+            title = stringResource(R.string.settings_diag_log),
+            subtitle = stringResource(R.string.settings_diag_log_desc),
             onClick = onShowSyncLog,
         )
 
@@ -216,11 +203,11 @@ fun SettingsScreen(
                 .padding(vertical = 12.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                Text("检查应用更新", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.settings_check_update), style = MaterialTheme.typography.bodyMedium)
                 if (state.updateError != null) {
                     Text(
                         state.updateError!!,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -233,14 +220,14 @@ fun SettingsScreen(
         Spacer(Modifier.height(8.dp))
 
         Text(
-            "版本 ${state.appVersion}",
-            style = MaterialTheme.typography.labelSmall,
+            stringResource(R.string.settings_version, state.appVersion),
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            "本软件以 GNU General Public License v3 授权开放源代码",
-            style = MaterialTheme.typography.labelSmall,
+            stringResource(R.string.settings_license),
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
@@ -277,7 +264,7 @@ private fun SwitchItem(
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyMedium)
             if (subtitle != null) {
-                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Spacer(Modifier.width(12.dp))
@@ -300,7 +287,7 @@ private fun ClickableItem(
     ) {
         Text(title, style = MaterialTheme.typography.bodyMedium)
         if (subtitle != null) {
-            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         trailingContent?.invoke()
     }
@@ -308,6 +295,7 @@ private fun ClickableItem(
 
 // ── Source server edit dialog ─────────────────────────────────────
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SourceServerDialog(
     useIndexServer: Boolean,
@@ -322,56 +310,79 @@ private fun SourceServerDialog(
     var localIndexServers by remember { mutableStateOf(indexServers) }
     var localSourceServer by remember { mutableStateOf(sourceServer) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("源服务器配置") },
-        text = {
-            Column {
-                SwitchItem(
-                    title = "使用索引服务器",
-                    checked = localUseIndex,
-                    onCheckedChange = { localUseIndex = it },
-                )
-                Spacer(Modifier.height(8.dp))
-                if (localUseIndex) {
-                    OutlinedTextField(
-                        value = localIndexServers,
-                        onValueChange = { localIndexServers = it },
-                        label = { Text("索引服务器 (逗号分隔主备)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = false,
-                        maxLines = 3,
-                    )
-                } else {
-                    OutlinedTextField(
-                        value = localSourceServer,
-                        onValueChange = { localSourceServer = it },
-                        label = { Text("直连源服务器") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "单源体系仅最后一个 Source 生效",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+    val defaultIndex = me.zincbox.tscs.data.repository.SourceDiscoveryService.DEFAULT_INDEX_SERVERS
+    val defaultDirect = me.zincbox.tscs.data.repository.SourceDiscoveryService.DEFAULT_SOURCE_SERVER
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 32.dp),
+        ) {
+            Text(
+                stringResource(R.string.settings_source_dialog_title),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(Modifier.height(16.dp))
+
+            // Mode toggle: SegmentedButton row
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = localUseIndex,
+                    onClick = { localUseIndex = true },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                ) { Text(stringResource(R.string.settings_source_mode_index)) }
+                SegmentedButton(
+                    selected = !localUseIndex,
+                    onClick = { localUseIndex = false },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                ) { Text(stringResource(R.string.settings_source_mode_direct)) }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                onUseIndexChanged(localUseIndex)
-                if (localUseIndex) {
-                    onIndexServersChanged(localIndexServers)
-                } else {
-                    onSourceServerChanged(localSourceServer)
-                }
-                onDismiss()
-            }) { Text("保存") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
-        },
-    )
+
+            Spacer(Modifier.height(16.dp))
+
+            if (localUseIndex) {
+                OutlinedTextField(
+                    value = localIndexServers,
+                    onValueChange = { localIndexServers = it },
+                    label = { Text(stringResource(R.string.settings_index_servers_label)) },
+                    placeholder = { Text(defaultIndex, maxLines = 1) },
+                    supportingText = { Text(stringResource(R.string.settings_source_empty_default)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = false,
+                    maxLines = 3,
+                )
+            } else {
+                OutlinedTextField(
+                    value = localSourceServer,
+                    onValueChange = { localSourceServer = it },
+                    label = { Text(stringResource(R.string.settings_direct_server_label)) },
+                    placeholder = { Text(defaultDirect) },
+                    supportingText = { Text(stringResource(R.string.settings_source_empty_default)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.End,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.btn_cancel)) }
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = {
+                    onUseIndexChanged(localUseIndex)
+                    if (localUseIndex) {
+                        onIndexServersChanged(localIndexServers)
+                    } else {
+                        onSourceServerChanged(localSourceServer)
+                    }
+                    onDismiss()
+                }) { Text(stringResource(R.string.btn_save)) }
+            }
+        }
+    }
 }

@@ -93,6 +93,7 @@ class WebViewConfigurator @Inject constructor(
 
         return mapOf(
             "User-Agent" to uaProvider.getFullUserAgent(),
+            "X-Requested-With" to "me.zincbox.tscs",
             "Referer" to ClientMetadataInterceptor.DEFAULT_REFERER,
             "X-BCS-UUID" to uuid,
             "X-BCS-VERSION" to BuildConfig.VERSION_NAME,

@@ -29,7 +29,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import me.zincbox.tscs.R
 
 /**
  * Gate that checks for external storage permission and shows a prompt
@@ -82,12 +84,12 @@ fun StoragePermissionGate(
                 )
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    "需要存储权限",
+                    stringResource(R.string.permission_title),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Hmmsim Routes 需要访问外部存储来管理游戏线路包文件。",
+                    stringResource(R.string.permission_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -109,7 +111,7 @@ fun StoragePermissionGate(
                         )
                     }
                 }) {
-                    Text("授予存储权限")
+                    Text(stringResource(R.string.btn_grant_permission))
                 }
             }
         }

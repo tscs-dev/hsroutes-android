@@ -1,10 +1,13 @@
 package me.zincbox.tscs.data.transfer
 
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
+import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.AppLogger
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.crypto.ChecksumSigner
@@ -51,6 +54,7 @@ sealed class TransferResult {
  */
 @Singleton
 class PackTransferExecutor @Inject constructor(
+    @ApplicationContext private val context: Context,
     @DownloadHttpClient private val httpClient: OkHttpClient,
     private val redirectCookieJar: RedirectCookieJar,
     private val downloadRepo: DownloadRepository,
@@ -109,7 +113,7 @@ class PackTransferExecutor @Inject constructor(
                 updateStatus(task, DownloadStatus.VERIFYING)
                 if (!verifyZipSignature(partFile)) {
                     partFile.delete()
-                    return@withContext fail(task, notifId, startTimeMs, "ZIP 签名校验失败：文件不是有效的 ZIP 包")
+                    return@withContext fail(task, notifId, startTimeMs, context.getString(R.string.zip_signature_invalid))
                 }
 
                 // ── Step 5: Atomic deployment to platform directory ──────

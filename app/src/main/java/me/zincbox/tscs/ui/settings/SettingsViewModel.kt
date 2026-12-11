@@ -1,5 +1,6 @@
 package me.zincbox.tscs.ui.settings
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -17,22 +18,22 @@ import me.zincbox.tscs.core.common.Version
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.identity.DeviceIdentityManager
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
+import me.zincbox.tscs.R
 import me.zincbox.tscs.data.dto.UpdateClientInfo
 import me.zincbox.tscs.data.repository.UpdateRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 
 data class SettingsUiState(
     val preferEnglish: Boolean = false,
     val popSort: Boolean = false,
     val useUgcSource: Boolean = true,
-    val chooseSource: Boolean = true,
     val useIndexServer: Boolean = true,
     val indexServers: String = "",
     val sourceServer: String = "",
     val targetGameMode: String = "AUTO",
-    val customHmmDir: String = "",
     val closeAfterLaunch: Boolean = false,
-    val detectedGameLabel: String = "未检测",
+    val detectedGameLabel: String = "",
     val uuid: String = "",
     val appVersion: String = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
     val isCheckingUpdate: Boolean = false,
@@ -42,6 +43,7 @@ data class SettingsUiState(
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val prefs: AppPreferencesDataSource,
     private val identityManager: DeviceIdentityManager,
     private val gameDetector: GameEnvironmentDetector,
@@ -57,12 +59,10 @@ class SettingsViewModel @Inject constructor(
         prefs.preferEnglish,
         prefs.popSort,
         prefs.useUgcSource,
-        prefs.chooseSource,
         prefs.useIndexServer,
         prefs.indexServers,
         prefs.sourceServer,
         prefs.targetGameMode,
-        prefs.customHmmDir,
         prefs.closeAfterLaunch,
         identityManager.currentUuid,
         gameDetector.detectedGame,
@@ -74,36 +74,32 @@ class SettingsViewModel @Inject constructor(
         val english = args[0] as Boolean
         val popSort = args[1] as Boolean
         val useUgc = args[2] as Boolean
-        val chooseSource = args[3] as Boolean
-        val useIndex = args[4] as Boolean
-        val indexServers = args[5] as String?
-        val sourceServer = args[6] as String?
-        val gameMode = args[7] as String
-        val customDir = args[8] as String?
-        val closeAfter = args[9] as Boolean
-        val uuid = args[10] as String
-        val detected = args[11] as me.zincbox.tscs.core.storage.DetectedGame
-        val checking = args[12] as Boolean
-        val update = args[13] as UpdateClientInfo?
-        val error = args[14] as String?
+        val useIndex = args[3] as Boolean
+        val indexServers = args[4] as String?
+        val sourceServer = args[5] as String?
+        val gameMode = args[6] as String
+        val closeAfter = args[7] as Boolean
+        val uuid = args[8] as String
+        val detected = args[9] as me.zincbox.tscs.core.storage.DetectedGame
+        val checking = args[10] as Boolean
+        val update = args[11] as UpdateClientInfo?
+        val error = args[12] as String?
 
         val detectedLabel = when (detected) {
-            me.zincbox.tscs.core.storage.DetectedGame.HMMSIM2 -> "Hmmsim 2"
-            me.zincbox.tscs.core.storage.DetectedGame.HMMSIM_LEGACY -> "Hmmsim Legacy"
-            me.zincbox.tscs.core.storage.DetectedGame.HMMSIM1 -> "Hmmsim (Original)"
-            me.zincbox.tscs.core.storage.DetectedGame.NONE -> "未安装"
+            me.zincbox.tscs.core.storage.DetectedGame.HMMSIM2 -> context.getString(R.string.detected_game_hmmsim2)
+            me.zincbox.tscs.core.storage.DetectedGame.HMMSIM_LEGACY -> context.getString(R.string.detected_game_hmmsim_legacy)
+            me.zincbox.tscs.core.storage.DetectedGame.HMMSIM1 -> context.getString(R.string.detected_game_hmmsim1)
+            me.zincbox.tscs.core.storage.DetectedGame.NONE -> context.getString(R.string.detected_game_none)
         }
 
         SettingsUiState(
             preferEnglish = english,
             popSort = popSort,
             useUgcSource = useUgc,
-            chooseSource = chooseSource,
             useIndexServer = useIndex,
             indexServers = indexServers ?: "",
             sourceServer = sourceServer ?: "",
             targetGameMode = gameMode,
-            customHmmDir = customDir ?: "/storage/emulated/0/Hmmsim",
             closeAfterLaunch = closeAfter,
             detectedGameLabel = detectedLabel,
             uuid = uuid,
@@ -118,12 +114,10 @@ class SettingsViewModel @Inject constructor(
     fun setPreferEnglish(v: Boolean) = viewModelScope.launch { prefs.setPreferEnglish(v) }
     fun setPopSort(v: Boolean) = viewModelScope.launch { prefs.setPopSort(v) }
     fun setUseUgcSource(v: Boolean) = viewModelScope.launch { prefs.setUseUgcSource(v) }
-    fun setChooseSource(v: Boolean) = viewModelScope.launch { prefs.setChooseSource(v) }
     fun setUseIndexServer(v: Boolean) = viewModelScope.launch { prefs.setUseIndexServer(v) }
     fun setIndexServers(v: String) = viewModelScope.launch { prefs.setIndexServers(v) }
     fun setSourceServer(v: String) = viewModelScope.launch { prefs.setSourceServer(v) }
     fun setTargetGameMode(v: String) = viewModelScope.launch { prefs.setTargetGameMode(v) }
-    fun setCustomHmmDir(v: String?) = viewModelScope.launch { prefs.setCustomHmmDir(v) }
     fun setCloseAfterLaunch(v: Boolean) = viewModelScope.launch { prefs.setCloseAfterLaunch(v) }
 
     // ── Update check ────────────────────────────────────────────
@@ -141,13 +135,13 @@ class SettingsViewModel @Inject constructor(
                     if (remoteVer != null && localVer != null && remoteVer > localVer) {
                         _updateInfo.value = info
                     } else {
-                        _updateError.value = "当前已是最新版本 (${BuildConfig.VERSION_NAME})"
+                        _updateError.value = context.getString(R.string.update_already_latest, BuildConfig.VERSION_NAME)
                     }
                 } else {
-                    _updateError.value = "未获取到更新信息"
+                    _updateError.value = context.getString(R.string.update_no_info)
                 }
             }.onFailure {
-                _updateError.value = "检查失败: ${it.message}"
+                _updateError.value = context.getString(R.string.update_check_failed, it.message ?: "")
             }
             _isCheckingUpdate.value = false
         }

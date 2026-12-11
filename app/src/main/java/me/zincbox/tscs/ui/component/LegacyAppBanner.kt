@@ -26,7 +26,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import me.zincbox.tscs.R
 
 /**
  * Non-blocking banner shown when the legacy `tk.zbx1425.bvecontentservice`
@@ -57,7 +59,7 @@ fun LegacyAppBanner(modifier: Modifier = Modifier) {
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "检测到旧版 Hmmsim 线路库，本地线路包与设备 ID 已自动继承。建议卸载旧版以避免冲突。",
+                    text = stringResource(R.string.legacy_banner_text),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
@@ -67,11 +69,11 @@ fun LegacyAppBanner(modifier: Modifier = Modifier) {
                     }
                     context.startActivity(intent)
                 }) {
-                    Text("卸载旧版")
+                    Text(stringResource(R.string.btn_uninstall_legacy))
                 }
             }
             IconButton(onClick = { dismissed = true }) {
-                Icon(Icons.Default.Close, contentDescription = "关闭")
+                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cd_close))
             }
         }
     }

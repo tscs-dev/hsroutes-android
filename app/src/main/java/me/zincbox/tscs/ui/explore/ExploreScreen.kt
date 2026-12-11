@@ -19,7 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -37,197 +37,200 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import me.zincbox.tscs.R
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import me.zincbox.tscs.core.common.AppLogger
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.ui.component.PackCard
-import me.zincbox.tscs.ui.component.SyncLogBottomSheet
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExploreScreen(
-    logger: AppLogger,
     onPackClick: (String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ExploreViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
-    var showSyncLog by rememberSaveable { mutableStateOf(false) }
     var searchActive by rememberSaveable { mutableStateOf(false) }
-
-    if (showSyncLog) {
-        SyncLogBottomSheet(logger = logger, onDismiss = { showSyncLog = false })
-    }
 
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
         onRefresh = { viewModel.refresh() },
         modifier = modifier.fillMaxSize(),
     ) {
-        LazyColumn(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            // Search bar
-            item(key = "search") {
-                SearchBar(
-                    inputField = {
-                        SearchBarDefaults.InputField(
-                            query = state.searchQuery,
-                            onQueryChange = viewModel::setSearchQuery,
-                            onSearch = { searchActive = false },
-                            expanded = false,
-                            onExpandedChange = { },
-                            placeholder = { Text("搜索线路包...") },
-                            leadingIcon = { Icon(Icons.Default.Search, null) },
-                            trailingIcon = {
-                                IconButton(onClick = { showSyncLog = true }) {
-                                    Icon(Icons.Default.Sync, contentDescription = "同步日志")
-                                }
-                            },
+        Column(modifier = Modifier.fillMaxSize()) {
+            // ── Fixed top: Search bar ──────────────────────────────
+            SearchBar(
+                inputField = {
+                    SearchBarDefaults.InputField(
+                        query = state.searchQuery,
+                        onQueryChange = viewModel::setSearchQuery,
+                        onSearch = { searchActive = false },
+                        expanded = false,
+                        onExpandedChange = { },
+                        placeholder = { Text(stringResource(R.string.search_placeholder)) },
+                        leadingIcon = { Icon(Icons.Default.Search, null) },
+                        trailingIcon = {
+                            IconButton(onClick = { viewModel.setPreferEnglish(!state.preferEnglish) }) {
+                                Icon(
+                                    Icons.Default.Translate,
+                                    contentDescription = stringResource(R.string.settings_prefer_english),
+                                    tint = if (state.preferEnglish) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                    )
+                },
+                expanded = false,
+                onExpandedChange = { },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+            ) { }
+
+            // ── Fixed top: Filter chips (horizontally scrollable) ──
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                // Sort — leftmost
+                FilterChip(
+                    selected = state.sortByPop,
+                    onClick = { viewModel.togglePopSort() },
+                    label = { Text(stringResource(if (state.sortByPop) R.string.filter_sort_pop else R.string.filter_sort_time)) },
+                )
+
+                Spacer(Modifier.width(6.dp))
+
+                // Install status filter
+                for (f in InstallFilter.entries) {
+                    val label = when (f) {
+                        InstallFilter.ALL -> stringResource(R.string.filter_all)
+                        InstallFilter.UPDATABLE -> stringResource(R.string.filter_updatable)
+                        InstallFilter.NOT_INSTALLED -> stringResource(R.string.filter_not_installed)
+                        InstallFilter.INSTALLED -> stringResource(R.string.filter_installed)
+                    }
+                    FilterChip(
+                        selected = state.installFilter == f,
+                        onClick = { viewModel.setInstallFilter(f) },
+                        label = { Text(label) },
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+
+                Spacer(Modifier.width(6.dp))
+
+                // Platform filter — rightmost
+                FilterChip(
+                    selected = state.platformFilter == null,
+                    onClick = { viewModel.setPlatformFilter(null) },
+                    label = { Text(stringResource(R.string.filter_all)) },
+                )
+                Spacer(Modifier.width(6.dp))
+                FilterChip(
+                    selected = state.platformFilter == GamePlatform.HMMSIM,
+                    onClick = {
+                        viewModel.setPlatformFilter(
+                            if (state.platformFilter == GamePlatform.HMMSIM) null else GamePlatform.HMMSIM
                         )
                     },
-                    expanded = false,
-                    onExpandedChange = { },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { }
+                    label = { Text("H2") },
+                )
+                Spacer(Modifier.width(6.dp))
+                FilterChip(
+                    selected = state.platformFilter == GamePlatform.HMMSIM_LEGACY,
+                    onClick = {
+                        viewModel.setPlatformFilter(
+                            if (state.platformFilter == GamePlatform.HMMSIM_LEGACY) null else GamePlatform.HMMSIM_LEGACY
+                        )
+                    },
+                    label = { Text("HL") },
+                )
             }
 
-            // Offline banner
-            if (state.isOffline) {
-                item(key = "offline") {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(12.dp),
+            // ── Scrollable content ─────────────────────────────────
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                // Offline banner
+                if (state.isOffline) {
+                    item(key = "offline", contentType = "banner") {
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Icon(
-                                Icons.Default.WifiOff,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onErrorContainer,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                "离线模式 — 显示的是上次同步的缓存数据",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(onClick = { viewModel.refresh() }) {
-                                Text("重新连接")
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(12.dp),
+                            ) {
+                                Icon(
+                                    Icons.Default.WifiOff,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    stringResource(R.string.offline_banner),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = { viewModel.refresh() }) {
+                                    Text(stringResource(R.string.btn_reconnect))
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            // Filter chips
-            item(key = "filters") {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                ) {
-                    // Platform filter
-                    FilterChip(
-                        selected = state.platformFilter == null,
-                        onClick = { viewModel.setPlatformFilter(null) },
-                        label = { Text("全部") },
-                    )
-                    FilterChip(
-                        selected = state.platformFilter == GamePlatform.HMMSIM,
-                        onClick = {
-                            viewModel.setPlatformFilter(
-                                if (state.platformFilter == GamePlatform.HMMSIM) null else GamePlatform.HMMSIM
-                            )
-                        },
-                        label = { Text("H2") },
-                    )
-                    FilterChip(
-                        selected = state.platformFilter == GamePlatform.HMMSIM_LEGACY,
-                        onClick = {
-                            viewModel.setPlatformFilter(
-                                if (state.platformFilter == GamePlatform.HMMSIM_LEGACY) null else GamePlatform.HMMSIM_LEGACY
-                            )
-                        },
-                        label = { Text("HL") },
-                    )
-
-                    Spacer(Modifier.width(4.dp))
-
-                    // Sort
-                    FilterChip(
-                        selected = state.sortByPop,
-                        onClick = { /* toggle handled by prefs */ },
-                        label = { Text(if (state.sortByPop) "按热度" else "按时间") },
-                    )
-
-                    Spacer(Modifier.width(4.dp))
-
-                    // Install status filter
-                    for (f in InstallFilter.entries) {
-                        val label = when (f) {
-                            InstallFilter.ALL -> "全部"
-                            InstallFilter.UPDATABLE -> "可更新"
-                            InstallFilter.NOT_INSTALLED -> "未安装"
-                            InstallFilter.INSTALLED -> "已安装"
-                        }
-                        FilterChip(
-                            selected = state.installFilter == f,
-                            onClick = { viewModel.setInstallFilter(f) },
-                            label = { Text(label) },
-                        )
+                // Dev notice
+                if (!state.devNotice.isNullOrBlank()) {
+                    item(key = "notice", contentType = "notice") {
+                        DevNoticeCard(notice = state.devNotice!!)
                     }
                 }
-            }
 
-            // Dev notice
-            if (!state.devNotice.isNullOrBlank()) {
-                item(key = "notice") {
-                    DevNoticeCard(notice = state.devNotice!!)
+                // Pack list
+                items(
+                    items = state.filteredPacks,
+                    key = { it.catalog.identifier },
+                    contentType = { "pack" },
+                ) { pack ->
+                    PackCard(
+                        pack = pack,
+                        effectivePlatform = state.effectivePlatform,
+                        preferEnglish = state.preferEnglish,
+                        onClick = { onPackClick(pack.catalog.identifier) },
+                    )
                 }
-            }
 
-            // Pack list
-            items(
-                items = state.filteredPacks,
-                key = { it.catalog.identifier },
-            ) { pack ->
-                PackCard(
-                    pack = pack,
-                    effectivePlatform = state.effectivePlatform,
-                    preferEnglish = state.preferEnglish,
-                    onClick = { onPackClick(pack.catalog.identifier) },
-                )
-            }
-
-            if (state.filteredPacks.isEmpty()) {
-                item(key = "empty") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 48.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = if (state.searchQuery.isNotBlank()) "未找到匹配的线路包"
-                            else "暂无线路包数据",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                if (state.filteredPacks.isEmpty()) {
+                    item(key = "empty", contentType = "empty") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = stringResource(if (state.searchQuery.isNotBlank()) R.string.empty_no_match else R.string.empty_no_data),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
@@ -248,7 +251,7 @@ private fun DevNoticeCard(notice: String) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "源公告",
+                    text = stringResource(R.string.dev_notice_title),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                     modifier = Modifier.weight(1f),
@@ -256,7 +259,7 @@ private fun DevNoticeCard(notice: String) {
                 IconButton(onClick = { expanded = !expanded }) {
                     Icon(
                         if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = if (expanded) "收起" else "展开",
+                        contentDescription = stringResource(if (expanded) R.string.cd_collapse else R.string.cd_expand),
                     )
                 }
             }

@@ -28,7 +28,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.ui.component.PlatformBadge
@@ -73,7 +75,7 @@ fun PlatformActionCard(
                 Spacer(Modifier.width(8.dp))
                 Text(platformName, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 if (isEffective) {
-                    AssistChip(onClick = {}, label = { Text("当前游戏", style = MaterialTheme.typography.labelSmall) })
+                    AssistChip(onClick = {}, label = { Text(stringResource(R.string.chip_current_game), style = MaterialTheme.typography.bodySmall) })
                 }
             }
 
@@ -82,7 +84,7 @@ fun PlatformActionCard(
             // Version + size
             if (state.latestFile != null) {
                 Text(
-                    "最新 v${state.latestFile.version} · ${state.latestFile.size}",
+                    stringResource(R.string.detail_latest_version, state.latestFile.version, state.latestFile.size),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -90,11 +92,11 @@ fun PlatformActionCard(
 
             // Local state
             val localText = when {
-                state.hasUpdate -> "可更新至 v${state.latestFile?.version}"
+                state.hasUpdate -> stringResource(R.string.detail_has_update, state.latestFile?.version ?: "")
                 state.installedVersion != null && platform == GamePlatform.HMMSIM_LEGACY ->
-                    "已下载至 HSRoutesDownload v${state.installedVersion}"
-                state.installedVersion != null -> "已安装 v${state.installedVersion}"
-                else -> "未安装"
+                    stringResource(R.string.detail_downloaded_hl, state.installedVersion)
+                state.installedVersion != null -> stringResource(R.string.detail_installed, state.installedVersion)
+                else -> stringResource(R.string.detail_not_installed)
             }
             val localColor = when {
                 state.hasUpdate -> MaterialTheme.colorScheme.tertiary
@@ -105,8 +107,8 @@ fun PlatformActionCard(
 
             if (platform == GamePlatform.HMMSIM_LEGACY && state.installedVersion != null) {
                 Text(
-                    "需在游戏内选择导入",
-                    style = MaterialTheme.typography.labelSmall,
+                    stringResource(R.string.detail_hl_needs_import),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -123,15 +125,15 @@ fun PlatformActionCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         when (task.status) {
-                            DownloadStatus.VERIFYING -> "校验中..."
-                            DownloadStatus.PENDING -> "排队中..."
+                            DownloadStatus.VERIFYING -> stringResource(R.string.detail_verifying)
+                            DownloadStatus.PENDING -> stringResource(R.string.detail_pending)
                             else -> formatSpeed(task.speedBytesPerSec)
                         },
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f),
                     )
                     IconButton(onClick = onCancel) {
-                        Icon(Icons.Default.Cancel, contentDescription = "取消")
+                        Icon(Icons.Default.Cancel, contentDescription = stringResource(R.string.cd_cancel))
                     }
                 }
             } else {
@@ -142,22 +144,22 @@ fun PlatformActionCard(
                 ) {
                     when {
                         state.hasUpdate -> {
-                            Button(onClick = onUpdate) { Text("更新") }
-                            OutlinedButton(onClick = onUninstall) { Text("卸载") }
+                            Button(onClick = onUpdate) { Text(stringResource(R.string.btn_update)) }
+                            OutlinedButton(onClick = onUninstall) { Text(stringResource(R.string.btn_uninstall)) }
                         }
                         state.installedVersion != null -> {
                             OutlinedButton(onClick = onUninstall) {
-                                Text(if (platform == GamePlatform.HMMSIM_LEGACY) "删除文件" else "卸载")
+                                Text(if (platform == GamePlatform.HMMSIM_LEGACY) stringResource(R.string.btn_delete_file) else stringResource(R.string.btn_uninstall))
                             }
                             if (state.canSwitchTrain && !disallowSwitchTrain) {
                                 FilledTonalButton(onClick = {
-                                    Toast.makeText(context, "换车工坊将在下一版本实现", Toast.LENGTH_SHORT).show()
-                                }) { Text("换车") }
+                                    Toast.makeText(context, context.getString(R.string.toast_workshop_next_version), Toast.LENGTH_SHORT).show()
+                                }) { Text(stringResource(R.string.btn_switch_train)) }
                             }
                         }
                         state.latestFile != null -> {
                             Button(onClick = onDownload) {
-                                Text("下载 ${state.latestFile.size}")
+                                Text(stringResource(R.string.btn_download, state.latestFile.size))
                             }
                         }
                     }
@@ -167,7 +169,7 @@ fun PlatformActionCard(
             // History versions button
             if (state.allFiles.size > 1) {
                 TextButton(onClick = onVersionPicker) {
-                    Text("历史版本 (${state.allFiles.size})")
+                    Text(stringResource(R.string.btn_history_versions, state.allFiles.size))
                 }
             }
         }

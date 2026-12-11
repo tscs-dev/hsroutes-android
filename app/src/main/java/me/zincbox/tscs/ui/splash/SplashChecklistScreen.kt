@@ -37,6 +37,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.res.stringResource
+import me.zincbox.tscs.R
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -98,7 +100,7 @@ fun SplashChecklistScreen(
 
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "启动检查",
+            text = stringResource(R.string.splash_subtitle),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -137,17 +139,17 @@ fun SplashChecklistScreen(
                         )
                     }
                 }) {
-                    Text("授予存储权限")
+                    Text(stringResource(R.string.splash_grant_storage))
                 }
             }
             ChecklistPhase.FAILED -> {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button(onClick = { viewModel.onRetryFailed() }) {
-                        Text("重试失败项")
+                        Text(stringResource(R.string.splash_retry_failed))
                     }
                     if (state.hasOfflineSnapshot) {
                         OutlinedButton(onClick = { viewModel.onEnterOffline() }) {
-                            Text("离线进入")
+                            Text(stringResource(R.string.splash_enter_offline))
                         }
                     }
                 }
@@ -184,7 +186,7 @@ private fun TaskRow(task: ChecklistTask) {
                 TaskStatus.SUCCESS -> {
                     Icon(
                         Icons.Filled.CheckCircle,
-                        contentDescription = "成功",
+                        contentDescription = stringResource(R.string.cd_success),
                         modifier = Modifier.size(20.dp),
                         tint = MaterialTheme.colorScheme.primary,
                     )
@@ -192,7 +194,7 @@ private fun TaskRow(task: ChecklistTask) {
                 TaskStatus.WARNING -> {
                     Icon(
                         Icons.Filled.Warning,
-                        contentDescription = "警告",
+                        contentDescription = stringResource(R.string.cd_warning),
                         modifier = Modifier.size(20.dp),
                         tint = MaterialTheme.colorScheme.tertiary,
                     )
@@ -200,7 +202,7 @@ private fun TaskRow(task: ChecklistTask) {
                 TaskStatus.FAILED -> {
                     Icon(
                         Icons.Filled.Error,
-                        contentDescription = "失败",
+                        contentDescription = stringResource(R.string.cd_error),
                         modifier = Modifier.size(20.dp),
                         tint = MaterialTheme.colorScheme.error,
                     )
@@ -210,7 +212,7 @@ private fun TaskRow(task: ChecklistTask) {
             Spacer(Modifier.width(12.dp))
 
             Text(
-                text = task.label,
+                text = stringResource(task.labelRes),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
@@ -247,7 +249,7 @@ private fun TaskRow(task: ChecklistTask) {
                     },
                     modifier = Modifier.padding(top = 4.dp),
                 ) {
-                    Text("复制错误日志", style = MaterialTheme.typography.labelSmall)
+                    Text(stringResource(R.string.splash_copy_error), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

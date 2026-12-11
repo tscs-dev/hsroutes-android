@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
+import me.zincbox.tscs.R
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.storage.DetectedGame
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
@@ -37,13 +38,13 @@ class LaunchGameUseCase @Inject constructor(
         }
 
         val intent = context.packageManager.getLaunchIntentForPackage(packageName)
-            ?: return Result.LaunchFailed("无法获取 $packageName 的启动 Intent")
+            ?: return Result.LaunchFailed(context.getString(R.string.launch_intent_failed, packageName))
 
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
             context.startActivity(intent)
         } catch (e: Exception) {
-            return Result.LaunchFailed("启动失败: ${e.message}")
+            return Result.LaunchFailed(context.getString(R.string.launch_failed, e.message))
         }
 
         if (prefs.closeAfterLaunch.first()) {

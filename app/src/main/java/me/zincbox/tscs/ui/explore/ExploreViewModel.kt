@@ -108,6 +108,8 @@ class ExploreViewModel @Inject constructor(
     fun setPlatformFilter(p: GamePlatform?) { platformFilter.value = p }
     fun setInstallFilter(f: InstallFilter) { installFilter.value = f }
     fun setUploaderFilter(email: String?) { uploaderFilter.value = email }
+    fun togglePopSort() { viewModelScope.launch { prefs.setPopSort(!state.value.sortByPop) } }
+    fun setPreferEnglish(v: Boolean) { viewModelScope.launch { prefs.setPreferEnglish(v) } }
 
     fun refresh() {
         viewModelScope.launch {
