@@ -64,9 +64,16 @@ fun ExploreScreen(
 
     LaunchedEffect(searchQuery) { viewModel.setSearchQuery(searchQuery) }
 
-    // Scroll to top when filters change
-    LaunchedEffect(state.platformFilter, state.installFilter, state.sortByPop, state.searchQuery) {
-        listState.scrollToItem(0)
+    // Scroll to top only when filters actually change (not on initial composition)
+    var prevFilterKey by rememberSaveable {
+        mutableStateOf("${state.platformFilter}|${state.installFilter}|${state.sortByPop}|${state.searchQuery}")
+    }
+    val currentFilterKey = "${state.platformFilter}|${state.installFilter}|${state.sortByPop}|${state.searchQuery}"
+    LaunchedEffect(currentFilterKey) {
+        if (currentFilterKey != prevFilterKey) {
+            prevFilterKey = currentFilterKey
+            listState.scrollToItem(0)
+        }
     }
 
     PullToRefreshBox(

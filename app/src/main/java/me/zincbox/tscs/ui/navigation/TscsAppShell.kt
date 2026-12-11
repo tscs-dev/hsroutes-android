@@ -16,6 +16,8 @@ import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -90,6 +92,7 @@ fun TscsAppShell(
     configurator: WebViewConfigurator,
     logger: AppLogger,
     prefs: AppPreferencesDataSource,
+    totalUpdatable: Int,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -149,6 +152,7 @@ fun TscsAppShell(
             catalogRepository = catalogRepository,
             configurator = configurator,
             onShowSyncLog = { showSyncLog = true },
+            totalUpdatable = totalUpdatable,
         )
     } else {
         WideShell(
@@ -166,6 +170,7 @@ fun TscsAppShell(
             catalogRepository = catalogRepository,
             configurator = configurator,
             onShowSyncLog = { showSyncLog = true },
+            totalUpdatable = totalUpdatable,
         )
     }
 }
@@ -189,6 +194,7 @@ private fun CompactShell(
     catalogRepository: CatalogRepository,
     configurator: WebViewConfigurator,
     onShowSyncLog: () -> Unit,
+    totalUpdatable: Int,
 ) {
     val context = LocalContext.current
     val navController = rememberNavController()
@@ -225,6 +231,8 @@ private fun CompactShell(
                             onLibrarySearchQueryChange = onLibrarySearchQueryChange,
                             preferEnglish = preferEnglish,
                             onToggleEnglish = onToggleEnglish,
+                            totalUpdatable = totalUpdatable,
+                            onNavigateToLibrary = { onDestinationChange(TopDestination.LIBRARY) },
                         )
                     },
                     floatingActionButton = {
@@ -257,16 +265,13 @@ private fun CompactShell(
             arguments = listOf(navArgument("packId") { type = NavType.StringType }),
         ) { entry ->
             val packId = entry.arguments?.getString("packId") ?: return@composable
-            Scaffold { innerPadding ->
-                PackDetailPane(
-                    identifier = packId,
-                    configurator = configurator,
-                    onExternalUrl = { url -> openExternalUrl(context, url) },
-                    onNavigateBack = { navController.popBackStack() },
-                    onPackClick = { id -> navController.navigate("pack/$id") },
-                    modifier = Modifier.padding(innerPadding),
-                )
-            }
+            PackDetailPane(
+                identifier = packId,
+                configurator = configurator,
+                onExternalUrl = { url -> openExternalUrl(context, url) },
+                onNavigateBack = { navController.popBackStack() },
+                onPackClick = { id -> navController.navigate("pack/$id") },
+            )
         }
 
         // Future: composable("uploader/{email}") { ... }
@@ -292,6 +297,7 @@ private fun WideShell(
     catalogRepository: CatalogRepository,
     configurator: WebViewConfigurator,
     onShowSyncLog: () -> Unit,
+    totalUpdatable: Int,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -332,6 +338,8 @@ private fun WideShell(
                     onLibrarySearchQueryChange = onLibrarySearchQueryChange,
                     preferEnglish = preferEnglish,
                     onToggleEnglish = onToggleEnglish,
+                    totalUpdatable = totalUpdatable,
+                    onNavigateToLibrary = { onDestinationChange(TopDestination.LIBRARY) },
                 )
             },
             floatingActionButton = {
@@ -416,6 +424,8 @@ private fun HomeTopBar(
     onLibrarySearchQueryChange: (String) -> Unit,
     preferEnglish: Boolean,
     onToggleEnglish: () -> Unit,
+    totalUpdatable: Int,
+    onNavigateToLibrary: () -> Unit,
 ) {
     when (selectedDestination) {
         TopDestination.EXPLORE -> TscsTopAppBar(
@@ -442,6 +452,22 @@ private fun HomeTopBar(
         )
         TopDestination.BULLETIN -> TscsTopAppBar(
             title = stringResource(R.string.nav_bulletin),
+            actions = {
+                if (totalUpdatable > 0) {
+                    IconButton(onClick = onNavigateToLibrary) {
+                        BadgedBox(
+                            badge = {
+                                Badge { Text("$totalUpdatable") }
+                            },
+                        ) {
+                            Icon(
+                                Icons.Default.Inbox,
+                                contentDescription = stringResource(R.string.nav_library),
+                            )
+                        }
+                    }
+                }
+            },
         )
         TopDestination.SETTINGS -> TscsTopAppBar(
             title = stringResource(R.string.nav_settings),

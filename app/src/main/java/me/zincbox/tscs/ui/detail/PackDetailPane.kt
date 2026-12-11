@@ -12,16 +12,19 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -34,6 +37,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LeadingIconTab
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -45,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -59,10 +64,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -213,56 +221,96 @@ fun PackDetailPane(
     val coroutineScope = rememberCoroutineScope()
     var downloadSectionY by remember { mutableIntStateOf(0) }
     val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
+    val density = LocalDensity.current
+    val statusBarHeight = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
+    val navBarHeight = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState),
-    ) {
-        // ── Header image with ghost back button ────────────────────
-        Box {
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(pack.thumbnail.ifBlank { null })
-                    .placeholderMemoryCacheKey(pack.thumbnailLq.ifBlank { null })
-                    .crossfade(true)
-                    .build(),
-                contentDescription = name,
-                placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
-                error = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
-                fallback = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
-                contentScale = ContentScale.Crop,
+    val expandedHeight = 220.dp
+    val collapsedHeight = TopAppBarDefaults.LargeAppBarCollapsedHeight
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        rememberTopAppBarState(),
+    )
+
+    Scaffold(
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        topBar = {
+            val fraction = scrollBehavior.state.collapsedFraction
+
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 9f),
-            )
-            if (onNavigateBack != null) {
-                IconButton(
-                    onClick = onNavigateBack,
+                    .background(AppBarTeal),
+            ) {
+                // Image layer — shrinks and fades as the user scrolls
+                AsyncImage(
+                    model = ImageRequest.Builder(LocalContext.current)
+                        .data(pack.thumbnail.ifBlank { null })
+                        .placeholderMemoryCacheKey(pack.thumbnailLq.ifBlank { null })
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = name,
+                    placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    error = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    fallback = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp),
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .background(
-                                color = Color.Black.copy(alpha = 0.4f),
-                                shape = CircleShape,
-                            ),
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.cd_back),
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-            }
-        }
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .height(expandedHeight * (1f - fraction))
+                        .graphicsLayer { alpha = 1f - fraction },
+                )
 
+                // Collapsed title — fades in during the second half of collapse
+                Box(
+                    modifier = Modifier
+                        .statusBarsPadding()
+                        .height(collapsedHeight)
+                        .fillMaxWidth()
+                        .padding(start = 56.dp, end = 16.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        name,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = OnAppBarTeal,
+                        modifier = Modifier.graphicsLayer {
+                            alpha = ((fraction - 0.5f) * 2f).coerceIn(0f, 1f)
+                        },
+                    )
+                }
+
+                // Invisible LargeTopAppBar — drives the scroll behavior
+                LargeTopAppBar(
+                    title = {},
+                    navigationIcon = {
+                        if (onNavigateBack != null) {
+                            IconButton(onClick = onNavigateBack) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(R.string.cd_back),
+                                    tint = OnAppBarTeal,
+                                )
+                            }
+                        }
+                    },
+                    expandedHeight = expandedHeight,
+                    scrollBehavior = scrollBehavior,
+                    colors = TopAppBarDefaults.largeTopAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent,
+                    ),
+                )
+            }
+        },
+    ) { innerPadding ->
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(innerPadding)
+            .verticalScroll(scrollState),
+    ) {
         // ── Title / badges / metadata ──────────────────────────────
         Column(modifier = Modifier.padding(16.dp)) {
             Text(name, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -300,7 +348,7 @@ fun PackDetailPane(
             Spacer(Modifier.height(8.dp))
             MetadataRow(stringResource(R.string.detail_label_id), pack.identifier)
             if (pack.timestamp > 0) {
-                val date = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(pack.timestamp * 1000))
+                val date = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date(pack.timestamp * 1000))
                 MetadataRow(stringResource(R.string.detail_label_updated), date)
             }
             if (uploader != null) {
@@ -357,7 +405,7 @@ fun PackDetailPane(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = screenHeightDp)
+                .defaultMinSize(minHeight = screenHeightDp - collapsedHeight)
                 .onGloballyPositioned { coords ->
                     downloadSectionY = coords.positionInParent().y.toInt()
                 },
@@ -427,6 +475,7 @@ fun PackDetailPane(
             }
         }
     }
+    } // Scaffold content
 }
 
 @Composable

@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -39,6 +41,7 @@ class MainActivity : ComponentActivity() {
                     }
                     composable<NavRoute.Main> {
                         val mainVm: MainViewModel = hiltViewModel()
+                        val totalUpdatable by mainVm.totalUpdatable.collectAsState()
                         TscsAppShell(
                             gameDetector = mainVm.gameDetector,
                             launchGameUseCase = mainVm.launchGameUseCase,
@@ -46,6 +49,7 @@ class MainActivity : ComponentActivity() {
                             configurator = mainVm.configurator,
                             logger = mainVm.logger,
                             prefs = mainVm.prefs,
+                            totalUpdatable = totalUpdatable,
                         )
                     }
                 }
