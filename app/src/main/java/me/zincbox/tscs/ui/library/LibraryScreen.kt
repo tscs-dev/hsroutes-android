@@ -341,6 +341,7 @@ private fun DownloadTaskRow(task: DownloadTaskState, viewModel: LibraryViewModel
             Spacer(Modifier.height(4.dp))
             LinearProgressIndicator(
                 progress = { task.progress },
+                drawStopIndicator = {},
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(2.dp))
@@ -404,7 +405,7 @@ private fun InstalledPackCard(
                     Text(statusText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (pState.hasUpdate) {
-                    OutlinedButton(onClick = { }) {
+                    OutlinedButton(onClick = onClick) {
                         Text(stringResource(R.string.btn_update))
                     }
                     Spacer(Modifier.width(4.dp))
@@ -439,7 +440,7 @@ private fun InstalledPackCard(
                             }
                         }
                         if (pState.hasUpdate) {
-                            OutlinedButton(onClick = { }) {
+                            OutlinedButton(onClick = onClick) {
                                 Text(stringResource(R.string.btn_update))
                             }
                             Spacer(Modifier.width(4.dp))

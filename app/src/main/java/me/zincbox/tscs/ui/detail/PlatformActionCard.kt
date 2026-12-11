@@ -78,6 +78,7 @@ fun PlatformActionCard(
                 if (task.status == DownloadStatus.RUNNING && task.totalBytes > 0) {
                     LinearProgressIndicator(
                         progress = { task.progress },
+                        drawStopIndicator = {},
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(12.dp),

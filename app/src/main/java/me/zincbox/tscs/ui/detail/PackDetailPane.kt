@@ -103,6 +103,7 @@ fun PackDetailPane(
     configurator: WebViewConfigurator,
     onExternalUrl: (String) -> Unit,
     onNavigateBack: (() -> Unit)? = null,
+    onPackClick: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: PackDetailViewModel = hiltViewModel(),
 ) {
@@ -528,7 +529,7 @@ private fun UgcCommentsScreen(
     ) { innerPadding ->
         AndroidView(
             factory = { context ->
-                WebView(context).apply {
+                val webView = WebView(context).apply {
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -538,8 +539,19 @@ private fun UgcCommentsScreen(
                         scenario = WebViewScenario.UGC_COMMENT,
                         ugcChildWindowCallbacks = childCallbacks,
                     )
-                    loadUrl(url, extraHeaders)
                     webViewRef = this
+                }
+                androidx.swiperefreshlayout.widget.SwipeRefreshLayout(context).apply {
+                    webView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+                        isEnabled = scrollY == 0
+                    }
+                    setOnRefreshListener {
+                        webView.reload()
+                        isRefreshing = false
+                    }
+                    addView(webView)
+                }.also {
+                    webView.loadUrl(url, extraHeaders)
                 }
             },
             modifier = Modifier

@@ -7,7 +7,6 @@ import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -20,10 +19,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.webview.WebViewConfigurator
 import me.zincbox.tscs.core.webview.WebViewScenario
@@ -32,7 +30,7 @@ import me.zincbox.tscs.data.repository.CatalogRepository
 /**
  * Bulletin / homepage screen. Loads the source's homepage URL in a Scenario 2
  * WebView (JS + DOM Storage + first-party cookies, no JS Bridge).
- * Supports BackHandler for in-page navigation history.
+ * Supports BackHandler for in-page navigation history and pull-to-refresh.
  */
 @Composable
 fun BulletinScreen(
@@ -40,7 +38,6 @@ fun BulletinScreen(
     configurator: WebViewConfigurator,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     val catalogState by catalogRepository.state.collectAsState()
     val homepageUrl = catalogState.endpoints.homepage
 
@@ -68,7 +65,7 @@ fun BulletinScreen(
 
         AndroidView(
             factory = { ctx ->
-                WebView(ctx).apply {
+                val webView = WebView(ctx).apply {
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -82,7 +79,6 @@ fun BulletinScreen(
                             } catch (_: Exception) { }
                         },
                     )
-                    // Wrap the configurator-set client to track navigation state
                     val configuredClient = webViewClient
                     webViewClient = object : android.webkit.WebViewClient() {
                         override fun shouldOverrideUrlLoading(
@@ -105,8 +101,20 @@ fun BulletinScreen(
                             canGoBack = view.canGoBack()
                         }
                     }
-                    loadUrl(homepageUrl, extraHeaders)
                     webViewRef = this
+                }
+
+                SwipeRefreshLayout(ctx).apply {
+                    webView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+                        isEnabled = scrollY == 0
+                    }
+                    setOnRefreshListener {
+                        webView.reload()
+                        isRefreshing = false
+                    }
+                    addView(webView)
+                }.also {
+                    webView.loadUrl(homepageUrl, extraHeaders)
                 }
             },
             modifier = Modifier.fillMaxSize(),
