@@ -4,6 +4,7 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,6 +77,10 @@ import coil3.request.crossfade
 import androidx.compose.ui.graphics.painter.ColorPainter
 import kotlinx.coroutines.launch
 import me.zincbox.tscs.core.common.GamePlatform
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import me.zincbox.tscs.core.webview.UgcChildWindowCallbacks
 import me.zincbox.tscs.core.webview.WebViewConfigurator
 import me.zincbox.tscs.core.webview.WebViewScenario
 import me.zincbox.tscs.core.database.DownloadStatus
@@ -218,6 +223,7 @@ fun PackDetailPane(
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
                     .data(pack.thumbnail.ifBlank { null })
+                    .placeholderMemoryCacheKey(pack.thumbnailLq.ifBlank { null })
                     .crossfade(true)
                     .build(),
                 contentDescription = name,
@@ -304,6 +310,25 @@ fun PackDetailPane(
             if (pack.originLo.isNotBlank() || pack.originEn.isNotBlank()) {
                 val origin = if (currentState.preferEnglish && pack.originEn.isNotBlank()) pack.originEn else pack.originLo
                 MetadataRow(stringResource(R.string.detail_label_origin), origin)
+            }
+            if (pack.uploader.isNotBlank()) {
+                MetadataRow(stringResource(R.string.detail_label_contact), pack.uploader)
+            }
+            val packHomepage = currentState.homepage
+            val uploaderHomepage = uploader?.homepage ?: ""
+            if (packHomepage.isNotBlank()) {
+                ClickableMetadataRow(
+                    label = stringResource(R.string.detail_label_homepage),
+                    value = packHomepage,
+                    onClick = { onExternalUrl(packHomepage) },
+                )
+            }
+            if (uploaderHomepage.isNotBlank() && uploaderHomepage != packHomepage) {
+                ClickableMetadataRow(
+                    label = stringResource(R.string.detail_label_uploader_homepage),
+                    value = uploaderHomepage,
+                    onClick = { onExternalUrl(uploaderHomepage) },
+                )
             }
         }
 
@@ -421,6 +446,27 @@ private fun MetadataRow(label: String, value: String) {
     }
 }
 
+@Composable
+private fun ClickableMetadataRow(label: String, value: String, onClick: () -> Unit) {
+    Row(modifier = Modifier.padding(vertical = 2.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(72.dp),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.clickable(onClick = onClick),
+        )
+    }
+}
+
 /** Full-screen UGC comments page with two-line AppBar. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -431,7 +477,20 @@ private fun UgcCommentsScreen(
     onBack: () -> Unit,
 ) {
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var oauthChildWebView by remember { mutableStateOf<WebView?>(null) }
     val extraHeaders = remember { configurator.buildExtraHeaders() }
+    val childCallbacks = remember {
+        object : UgcChildWindowCallbacks {
+            override fun onChildWindowCreated(childWebView: WebView) {
+                oauthChildWebView = childWebView
+            }
+            override fun onChildWindowClosed(childWebView: WebView) {
+                oauthChildWebView = null
+                childWebView.stopLoading()
+                childWebView.destroy()
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -474,7 +533,11 @@ private fun UgcCommentsScreen(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT,
                     )
-                    configurator.configure(webView = this, scenario = WebViewScenario.UGC_COMMENT)
+                    configurator.configure(
+                        webView = this,
+                        scenario = WebViewScenario.UGC_COMMENT,
+                        ugcChildWindowCallbacks = childCallbacks,
+                    )
                     loadUrl(url, extraHeaders)
                     webViewRef = this
                 }
@@ -485,9 +548,57 @@ private fun UgcCommentsScreen(
         )
     }
 
+    // OAuth child window dialog
+    val child = oauthChildWebView
+    if (child != null) {
+        OAuthChildDialog(
+            childWebView = child,
+            onDismiss = {
+                oauthChildWebView = null
+                child.stopLoading()
+                child.destroy()
+                webViewRef?.reload()
+            },
+        )
+    }
+
     DisposableEffect(Unit) {
         onDispose {
+            oauthChildWebView?.apply { stopLoading(); destroy() }
             webViewRef?.apply { stopLoading(); destroy() }
+        }
+    }
+}
+
+/** Full-screen dialog hosting the OAuth child WebView (e.g. GitHub login via Utterances). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OAuthChildDialog(
+    childWebView: WebView,
+    onDismiss: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.oauth_dialog_title)) },
+                    navigationIcon = {
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cd_close))
+                        }
+                    },
+                )
+            },
+        ) { innerPadding ->
+            AndroidView(
+                factory = { childWebView },
+                modifier = Modifier
+                    .padding(innerPadding)
+                    .fillMaxSize(),
+            )
         }
     }
 }

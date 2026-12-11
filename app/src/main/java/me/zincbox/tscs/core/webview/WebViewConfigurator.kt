@@ -54,6 +54,17 @@ interface BcsJsBridgeCallbacks {
 }
 
 /**
+ * Callback interface for multi-window management in [UGC_COMMENT] scenarios.
+ * Used for GitHub OAuth popup handling via Utterances.
+ */
+interface UgcChildWindowCallbacks {
+    /** Called when `onCreateWindow` is triggered; [childWebView] is the pre-configured child. */
+    fun onChildWindowCreated(childWebView: WebView)
+    /** Called when `onCloseWindow` is triggered; the child should be removed and destroyed. */
+    fun onChildWindowClosed(childWebView: WebView)
+}
+
+/**
  * Unified WebView initialiser that enforces the §5.3 minimum-privilege security
  * baseline and applies per-scenario configuration (JS, DOM storage, cookies,
  * multi-window, JS bridge).
@@ -82,9 +93,10 @@ class WebViewConfigurator @Inject constructor(
         onDownloadIntercepted: OnDownloadIntercepted? = null,
         onExternalUrl: ((String) -> Unit)? = null,
         jsBridgeCallbacks: BcsJsBridgeCallbacks? = null,
+        ugcChildWindowCallbacks: UgcChildWindowCallbacks? = null,
     ) {
         applySecurityBaseline(webView)
-        applyScenarioSettings(webView, scenario, onDownloadIntercepted, onExternalUrl, jsBridgeCallbacks)
+        applyScenarioSettings(webView, scenario, onDownloadIntercepted, onExternalUrl, jsBridgeCallbacks, ugcChildWindowCallbacks)
     }
 
     /**
@@ -129,12 +141,13 @@ class WebViewConfigurator @Inject constructor(
         onDownloadIntercepted: OnDownloadIntercepted?,
         onExternalUrl: ((String) -> Unit)?,
         jsBridgeCallbacks: BcsJsBridgeCallbacks?,
+        ugcChildWindowCallbacks: UgcChildWindowCallbacks?,
     ) {
         when (scenario) {
             WebViewScenario.RICH_DESCRIPTION -> configureRichDescription(webView, onExternalUrl, jsBridgeCallbacks)
             WebViewScenario.BULLETIN -> configureBulletin(webView, onExternalUrl)
             WebViewScenario.PRE_DOWNLOAD -> configurePreDownload(webView, onDownloadIntercepted, onExternalUrl)
-            WebViewScenario.UGC_COMMENT -> configureUgcComment(webView)
+            WebViewScenario.UGC_COMMENT -> configureUgcComment(webView, ugcChildWindowCallbacks)
         }
     }
 
@@ -270,7 +283,10 @@ class WebViewConfigurator @Inject constructor(
 
     // ── Scenario 4: UGC comment section ───────────────────────────
 
-    private fun configureUgcComment(webView: WebView) {
+    private fun configureUgcComment(
+        webView: WebView,
+        childWindowCallbacks: UgcChildWindowCallbacks?,
+    ) {
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -280,7 +296,6 @@ class WebViewConfigurator @Inject constructor(
 
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
-            // Utterances needs third-party cookies for cross-origin iframe
             setAcceptThirdPartyCookies(webView, true)
         }
 
@@ -289,11 +304,31 @@ class WebViewConfigurator @Inject constructor(
                 view: WebView, isDialog: Boolean,
                 isUserGesture: Boolean, resultMsg: android.os.Message,
             ): Boolean {
-                // The child WebView for GitHub OAuth is handled by the
-                // calling Compose UI (creates a full-screen dialog).
-                // Return false here — the actual onCreateWindow logic is
-                // wired up by the UGC Compose integration in Milestone 5.
-                return false
+                if (childWindowCallbacks == null) return false
+                val child = WebView(view.context).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.javaScriptCanOpenWindowsAutomatically = true
+                    settings.setSupportMultipleWindows(true)
+                    // Use plain system UA for 3rd-party OAuth (§5.3)
+                    settings.userAgentString = uaProvider.getBaseWebUserAgent()
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                    webViewClient = WebViewClient()
+                    webChromeClient = object : WebChromeClient() {
+                        override fun onCloseWindow(window: WebView) {
+                            childWindowCallbacks.onChildWindowClosed(window)
+                        }
+                    }
+                }
+                val transport = resultMsg.obj as WebView.WebViewTransport
+                transport.webView = child
+                resultMsg.sendToTarget()
+                childWindowCallbacks.onChildWindowCreated(child)
+                return true
+            }
+
+            override fun onCloseWindow(window: WebView) {
+                childWindowCallbacks?.onChildWindowClosed(window)
             }
         }
     }

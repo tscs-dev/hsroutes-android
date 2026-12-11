@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -64,6 +65,7 @@ import me.zincbox.tscs.domain.model.RichPack
 import me.zincbox.tscs.ui.component.LegacyAppBanner
 import me.zincbox.tscs.ui.component.PlatformBadge
 import me.zincbox.tscs.ui.component.BadgeStatus
+import androidx.compose.material.icons.filled.SwapHoriz
 import me.zincbox.tscs.core.storage.ParsedLocalFile
 
 @Composable
@@ -129,7 +131,7 @@ fun LibraryScreen(
                 item(key = "legacy") { LegacyAppBanner() }
             }
 
-            // Update banner (above action buttons)
+            // Update reminder banner
             if (state.totalUpdatable > 0) {
                 item(key = "update_banner") {
                     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
@@ -146,11 +148,7 @@ fun LibraryScreen(
                             Text(
                                 stringResource(R.string.update_banner, state.totalUpdatable),
                                 style = MaterialTheme.typography.titleSmall,
-                                modifier = Modifier.weight(1f),
                             )
-                            FilledTonalButton(onClick = {
-                                Toast.makeText(context, context.getString(R.string.toast_batch_update_wip), Toast.LENGTH_SHORT).show()
-                            }) { Text(stringResource(R.string.btn_update_all)) }
                         }
                     }
                 }
@@ -203,6 +201,12 @@ fun LibraryScreen(
                         deleteTarget = DeleteTarget(
                             message = context.getString(R.string.confirm_uninstall_pack, pack.catalog.nameLo, platform),
                             onConfirm = { viewModel.uninstallPack(packId, platform) },
+                        )
+                    },
+                    onDeleteSwitched = { sr ->
+                        deleteTarget = DeleteTarget(
+                            message = context.getString(R.string.confirm_delete_switched, sr.trainSummary),
+                            onConfirm = { viewModel.deleteFile(sr.file) },
                         )
                     },
                 )
@@ -370,6 +374,7 @@ private fun InstalledPackCard(
     effectivePlatform: GamePlatform?,
     onClick: () -> Unit,
     onUninstall: (String, GamePlatform) -> Unit,
+    onDeleteSwitched: (ParsedLocalFile.SwitchedRoute) -> Unit = {},
 ) {
     val name = if (preferEnglish && pack.catalog.nameEn.isNotBlank())
         pack.catalog.nameEn else pack.catalog.nameLo
@@ -441,6 +446,39 @@ private fun InstalledPackCard(
                         }
                         IconButton(onClick = { onUninstall(pack.catalog.identifier, platform) }) {
                             Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.cd_uninstall))
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── Switched route sub-items attached to this pack ──
+        val allSwitched = pack.platformStates.values.flatMap { it.switchedRoutes }
+        if (allSwitched.isNotEmpty()) {
+            HorizontalDivider()
+            Column(modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 4.dp, bottom = 8.dp)) {
+                for (sr in allSwitched) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.SwapHoriz,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = sr.trainSummary,
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        IconButton(
+                            onClick = { onDeleteSwitched(sr) },
+                        ) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = stringResource(R.string.cd_delete),
+                            )
                         }
                     }
                 }

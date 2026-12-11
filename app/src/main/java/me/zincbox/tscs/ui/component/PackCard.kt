@@ -1,6 +1,7 @@
 package me.zincbox.tscs.ui.component
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrokenImage
@@ -36,6 +38,9 @@ import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.domain.model.PlatformLocalState
@@ -67,9 +72,12 @@ fun PackCard(
         Row(
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val lqUrl = pack.catalog.thumbnailLq.ifBlank { null }
+            val fullUrl = pack.catalog.thumbnail.ifBlank { null }
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
-                    .data(pack.catalog.thumbnail.ifBlank { null })
+                    .data(lqUrl ?: fullUrl)
+                    .placeholderMemoryCacheKey(fullUrl)
                     .crossfade(true)
                     .memoryCachePolicy(CachePolicy.ENABLED)
                     .build(),
@@ -132,20 +140,40 @@ fun PackCard(
                     }
                     // Download count right-aligned
                     val dlCount = pack.ugcPop?.download ?: 0
-                    if (dlCount > 0) {
+                    val dateStr = if (pack.catalog.timestamp > 0) {
+                        SimpleDateFormat("yy-MM-dd", Locale.ROOT)
+                            .format(Date(pack.catalog.timestamp * 1000))
+                    } else null
+                    if (dateStr != null) {
                         Spacer(Modifier.width(4.dp))
-                        Icon(
-                            Icons.Filled.Download,
-                            contentDescription = null,
-                            modifier = Modifier.size(12.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                         Text(
-                            text = formatCompactCount(dlCount),
+                            text = dateStr,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 2.dp),
                         )
+                    }
+                    if (dlCount > 0) {
+                        Spacer(Modifier.width(4.dp))
+                        Box(
+                            modifier = Modifier.widthIn(min = 46.dp),
+                            contentAlignment = Alignment.CenterEnd,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Filled.Download,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(12.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = formatCompactCount(dlCount),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 2.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }

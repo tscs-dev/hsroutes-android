@@ -448,7 +448,7 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
 - **版本冲突规则**：
   - **一键更新到最新版**（`isUpdate == true`）：允许直接入队，校验安装完成后自动覆盖删除同平台旧版文件；
   - **手动选择任意历史版本**（`isUpdate == false`）：若 `HmmsimInventoryManager` 显示目标 `platform` 目录下已存在该 `packId` 的任意本地文件，**立即阻断并弹窗提示“该平台已安装 vX，请先卸载后再安装所选版本”**（提供一键卸载快捷按钮）。
-- 随后按以下状态表路由（注：`sourceChoose` 默认 **`true`**，当用户关闭设置项 `chooseSource` 时将其视为 `false`）：
+- 随后按以下状态表路由（注：`sourceChoose` 固定为 **`true`**）：
 
 | 文件/包标志位条件                         | 按钮文案             | 点击后行为                     | 前置 WebView 目标 URL                       | “继续下载”底栏按钮 | 下载任务入队触发条件                                         |
 | :---------------------------------------- | :------------------- | :----------------------------- | :------------------------------------------ | :----------------- | :----------------------------------------------------------- |
@@ -522,9 +522,9 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
 
 ### 9.2 响应式导航外壳 (`TscsAppShell`)
 采用 Material 3 `NavigationSuiteScaffold` 结合 `ListDetailPaneScaffold`：
-- **手机竖屏 (`COMPACT`)**：底部 4 项 `NavigationBar`（**探索**、**车库**、**公告**、**设置**）+ 右下角单一 `ExtendedFloatingActionButton`（滚动时折叠为纯图标）。
-  - FAB 文案与行为由 `GameEnvironmentDetector`（及设置页 `targetGameMode`）自动驱动：检测到 Hmmsim 2 显示「启动 Hmmsim 2」、检测到 Hmmsim Legacy 显示「启动 Hmmsim Legacy」、未安装任何游戏时点击弹窗提示“未检测到已安装的 Hmmsim 游戏”。
-- **平板 / 折叠屏展开态 / 横屏 (`MEDIUM` / `EXPANDED`)**：左侧 `NavigationRail`（底部含启动游戏按钮）；在「探索」与「车库」下启用 `ListDetailPaneScaffold` 左右双栏布局，右栏常驻展示选中包的 `PackDetailPane`。
+- **手机竖屏 (`COMPACT`)**：底部 4 项 `NavigationBar`（**探索**、**车库**、**公告**、**设置**）+ 右下角 `FloatingActionButton`（纯图标，不使用 Extended 变体）。
+  - FAB 只在「探索」 Tab 上可见。行为由 `GameEnvironmentDetector`（及设置页 `targetGameMode`）自动驱动：检测到 Hmmsim 2 显示「启动 Hmmsim 2」、检测到 Hmmsim Legacy 显示「启动 Hmmsim Legacy」、未安装任何游戏时点击弹窗提示“未检测到已安装的 Hmmsim 游戏”。
+- **平板 / 折叠屏展开态 / 横屏 (`MEDIUM` / `EXPANDED`)**：左侧 `NavigationRail` + 右下角 FAB（与 COMPACT 一致）；在「探索」与「车库」下启用 `ListDetailPaneScaffold` 左右双栏布局，右栏常驻展示选中包的 `PackDetailPane`。
 
 ### 9.3 平台徽章与双平台状态视觉规范 (`PlatformBadge`)
 全应用统一使用简洁高辨识度徽章：
@@ -540,21 +540,20 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
 
 1. **探索页 (`ExploreScreen`) —— 全量在线目录（不再与已安装互斥）**：
    - 若处于离线快照模式，顶部显示离线状态横幅及「重新连接」按钮。
-   - 顶部嵌入式 Material 3 `SearchBar`（实时过滤包名、拼音/Tag、原作者名、上传者名与 `identifier`），右侧提供同步状态按钮（点击打开 `SyncLogBottomSheet` 查看诊断日志）。
+   - 顶部嵌入式 Material 3 `SearchBar`（实时过滤包名、拼音/Tag、原作者名、上传者名与 `identifier`）。
    - 筛选 `FilterChip` 行：
      - **平台筛选**：默认选中 **`全部`**（方便玩家跨两款游戏浏览全站作品），可随时切换 `全部` / `H2` / `HL`；
      - **排序切换**：`按时间` / `按热度`（绑定偏好 `popSort`）；
-     - **安装状态筛选**：`全部` / `可更新` / `未安装` / `已安装`；
-     - **上传者筛选**。
+     - **安装状态筛选**：`全部` / `可更新` / `未安装` / `已安装`。
    - 若存在非空 `devNoticeRaw`，在列表上方渲染可展开查看的源公告卡片。
-   - **线路包卡片 (`PackCard`)**：16:9 缩略图（Coil 3 先加载 `thumbnailLq` 占位渐变至 `thumbnail`）、包名、作者/原作者、日期、**`H2` / `HL` 平台支持与本地状态徽章**、以及最新版本号与 UGC 浏览/下载计数。
+   - **线路包卡片 (`PackCard`)**：4:3 缩略图（Coil 3 加载 `thumbnailLq` 低质量图，详情页使用 `placeholderMemoryCacheKey` 利用缓存实现渐进加载至 `thumbnail` 高清图）、包名、作者/原作者、**`H2` / `HL` 平台支持与本地状态徽章**、最新版本号 + 更新时间 (`YYYY-MM-dd`) 及 UGC 下载计数。
 
 2. **车库页 (`LibraryScreen`) —— 双目录统一资产管理**：
    - 顶栏操作：`导入 ZIP` 按钮、`换车工坊` 按钮（当 `H2` 目录为空且当前游戏为 Hmmsim Legacy 时点击提示“换车仅适用于 Hmmsim 2 目录的线路包”）、刷新按钮。
    - 若检测到旧版客户端共存，置顶展示 `LegacyAppBanner`。
-   - **全平台更新横幅**：统计 **`H2` 与 `HL` 两个目录下全部可更新的 `(pack, platform)` 条目**，顶部展示“发现 N 个更新”横幅及「全部更新」按钮。
+   - **全平台更新横幅**：统计 **`H2` 与 `HL` 两个目录下全部可更新的 `(pack, platform)` 条目**，顶部展示“发现 N 个更新”提醒横幅（无全部更新按钮，用户逐个更新）。已安装列表按“可更新优先”排序，确保可更新包始终在列表顶部。
    - 顶部提供本地平台筛选 Chip（默认 **`全部`**，可切 `H2` / `HL`）。
-   - **活动下载队列分组**：展示每个 `(packId, platform)` 下载任务的平台徽章（`H2`/`HL`）、目标版本号、进度条、实时速率与已传/总字节数，支持暂停、继续、重试与取消。
+   - **活动下载队列分组**：展示每个 `(packId, platform)` 下载任务的平台徽章（`H2`/`HL`）、目标版本号、进度条、实时速率与已传/总字节数，支持取消操作。
    - **本地已安装/已下载资产分区（按作品聚合，全面覆盖边界情况）**：
      1. **匹配远程目录的作品**：按作品聚合为单张卡片，卡片内逐行列出该作品在本地存在的平台条目（`H2` 版本/大小/更新或卸载按钮；`HL` 版本/大小/更新或删除按钮，并附轻量提示“位于 `HSRoutesDownload`，需在游戏内选择导入”）。若该作品在 `H2` 目录存在换车派生包，以缩进子项挂于卡片下方（显示 `→ 换车: (列车列表)` 与独立删除按钮）。
      2. **远程已下架的 BCS 包（本地仍存在）**：`ManagedBcs` 编码文件但远程目录中已查无此 `identifier`。归入「已下架 / 仅本地」区块（或带醒目“远程已下架”标签），展示解析出的 `packId`、本地 `version`、平台徽章（`H2`/`HL`）、文件大小与日期，支持卸载（及 `H2` 下合规包的换车）。
@@ -590,9 +589,7 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
      - `englishName`（优先显示英文名称，默认 `false`，同步影响 `X-BCS-LANG` 请求头与服务端 Notice 语言）
      - `popSort`（默认按热度排序，默认 `false`）
      - `useUGCSource`（启用评论与热度统计，默认 `true`）
-     - `chooseSource`（启用多源选择页，默认 `true`）
      - `useIndexServer`（使用索引服务器，默认 `true`）以及单源配置项：`indexServers`（支持逗号分隔主备镜像）或单个 `sourceServer`（带恢复默认值按钮，注明单源体系仅最后一个 `Source` 生效）
-     - `customHmmDir`（自定义 Hmmsim 2 目录路径，默认 `/storage/emulated/0/Hmmsim`；同时只读展示 Hmmsim Legacy 下载目录 `/storage/emulated/0/HSRoutesDownload`）
      - `closeAfterLaunchGame`（启动游戏后关闭本客户端，默认 `false`；开启时使用 `activity.finishAndRemoveTask()`，**禁止**调用 `exitProcess(0)`）
    - 诊断与关于区：显示并复制当前设备 `UUID`、查看启动与同步诊断日志、清理目录快照/图片/ZIP 检查缓存、手动检查应用更新、展示 GPL v3 与开源组件许可说明。
 
@@ -622,7 +619,7 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
    - 实现 `PackTransferExecutor`（`{packId}_{platform}_{ver}.part` 断点续传、`DevSpec` 封禁模拟、`PK\x03\x04` + `PK\x05\x06` 二进制防假包校验、按平台原子部署与同平台旧版清理）、`DownloadScheduler`、`UidtDownloadJobService` 与 `PackDownloadWorker`；
    - 实现 `ResolveDownloadActionUseCase`（`sourceChoose` 默认 `true`、一键更新覆盖 vs 选历史版本先卸载阻断）与 `PreDownloadWebSheet`。
 5. **Milestone 5：Material 3 双平台自适应 UI 全界面开发**
-   - 实现 `TscsAppShell`（自动适配单一启动游戏 FAB）、`LegacyAppBanner`、`PlatformBadge` (`H2`/`HL`)、`ExploreScreen`（全量展示 + 平台/状态筛选）、`LibraryScreen`（双目录聚合 + 全平台更新横幅 + 已下架/孤立换车/外部包分区）、`BulletinScreen`、`SettingsScreen`（含目标游戏模式设置）；
+   - 实现 `TscsAppShell`（`ListDetailPaneScaffold` 双栏 + 全 Tab FAB 启动游戏）、`LegacyAppBanner`、`PlatformBadge` (`H2`/`HL`)、`ExploreScreen`（全量展示 + 平台/状态筛选）、`LibraryScreen`（双目录聚合 + 可更新提醒横幅 + 可更新优先排序 + 换车包子项挂载 + 已下架/孤立换车/外部包分区）、`BulletinScreen`、`SettingsScreen`（含目标游戏模式设置）；
    - 实现 `PackDetailPane`（按需拉取全量版本与服务端 HTML 简介、并列双平台操作卡、当前游戏置顶高亮、`VersionPickerSheet` 任意历史版本选择、Utterances OAuth 评论子窗口）与 `AppUpdateDialog`。
 6. **Milestone 6：流式换车工坊 (`H2`)、标准 `ContentResolver` 导入与全链路收官**
    - 对照旧版 `TrainSwitchManager` 实现仅面向 `H2` 目录的 `ZipFile -> ZipOutputStream` 流式 `TrainSwitchEngine` 与 `TrainWorkshopSheet`；

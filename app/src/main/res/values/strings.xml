@@ -97,6 +97,9 @@
     <string name="detail_label_updated">更新</string>
     <string name="detail_label_uploader">上传者</string>
     <string name="detail_label_origin">原作者</string>
+    <string name="detail_label_contact">联系</string>
+    <string name="detail_label_homepage">主页</string>
+    <string name="detail_label_uploader_homepage">作者主页</string>
     <string name="tab_description">简介</string>
     <string name="tab_download">下载</string>
     <string name="tab_comments">评论</string>
@@ -128,6 +131,7 @@
 
     <!-- Zoom Media Dialog -->
     <string name="cd_close">关闭</string>
+    <string name="oauth_dialog_title">登录</string>
     <string name="cd_back">返回</string>
     <string name="cd_clear_search">清除搜索</string>
 

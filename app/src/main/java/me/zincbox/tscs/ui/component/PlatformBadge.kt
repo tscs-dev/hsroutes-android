@@ -7,7 +7,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,21 +47,22 @@ fun PlatformBadge(
     val shape = RoundedCornerShape(6.dp)
     val colors = MaterialTheme.colorScheme
 
-    val (bgColor, textColor, suffix) = when {
-        status == BadgeStatus.DOWNLOADING -> Triple(
+    val (bgColor, textColor, suffix) = when (status) {
+        BadgeStatus.DOWNLOADING -> Triple(
             if (isEffective) colors.primaryContainer else colors.surfaceVariant,
             if (isEffective) colors.onPrimaryContainer else colors.onSurfaceVariant,
             null,
         )
-        status == BadgeStatus.HAS_UPDATE -> Triple(
+        BadgeStatus.HAS_UPDATE -> Triple(
             if (isEffective) colors.tertiary else colors.tertiaryContainer,
             if (isEffective) colors.onTertiary else colors.onTertiaryContainer,
-            " ↑",
+            Icons.Default.ArrowUpward,
         )
-        status == BadgeStatus.INSTALLED_LATEST -> Triple(
+        BadgeStatus.INSTALLED_LATEST -> Triple(
             if (isEffective) colors.primary else colors.primaryContainer,
             if (isEffective) colors.onPrimary else colors.onPrimaryContainer,
-            " ✓",
+//            Icons.Default.CheckCircleOutline,
+            null, // This seems to look better
         )
         else -> Triple(Color.Transparent, colors.onSurfaceVariant, null)
     }
@@ -77,11 +82,15 @@ fun PlatformBadge(
             .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
         Text(
-            text = platform.badge + (suffix ?: ""),
+            text = platform.badge,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = if (status == BadgeStatus.NOT_INSTALLED) colors.onSurfaceVariant else textColor,
         )
+        if (suffix != null) {
+            Icon(suffix, status.name,
+                    modifier = Modifier.size(10.dp))
+        }
         if (status == BadgeStatus.DOWNLOADING) {
             CircularProgressIndicator(
                 modifier = Modifier.size(10.dp),

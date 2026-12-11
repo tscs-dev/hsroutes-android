@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
-import kotlinx.serialization.json.Json
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.Version
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
@@ -35,15 +34,12 @@ import me.zincbox.tscs.data.repository.DownloadRepository
 import me.zincbox.tscs.data.repository.TelemetryRepository
 import me.zincbox.tscs.data.repository.UgcRepository
 import me.zincbox.tscs.data.transfer.DownloadScheduler
-import me.zincbox.tscs.di.CatalogHttpClient
 import me.zincbox.tscs.domain.model.DownloadTaskState
 import me.zincbox.tscs.domain.model.EnqueueParams
 import me.zincbox.tscs.domain.model.PackPlatformKey
 import me.zincbox.tscs.domain.model.PreDownloadAction
 import me.zincbox.tscs.domain.model.toDomainState
 import me.zincbox.tscs.domain.usecase.ResolveDownloadActionUseCase
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import javax.inject.Inject
 
 data class DetailPlatformState(
@@ -87,8 +83,6 @@ class PackDetailViewModel @Inject constructor(
     private val workspace: ExternalWorkspace,
     private val telemetryRepo: TelemetryRepository,
     private val logger: AppLogger,
-    @CatalogHttpClient private val httpClient: OkHttpClient,
-    private val json: Json,
 ) : ViewModel() {
 
     private val _identifier = MutableStateFlow("")
@@ -181,21 +175,10 @@ class PackDetailViewModel @Inject constructor(
         }
     }
 
-    private suspend fun fetchPackDetail(identifier: String) = withContext(Dispatchers.IO) {
-        val apiUrl = catalogRepo.state.value.source?.apiUrl ?: return@withContext
-        try {
-            val request = Request.Builder().url("$apiUrl/v2/mobile/packages/$identifier").build()
-            httpClient.newCall(request).execute().use { response ->
-                if (response.isSuccessful) {
-                    val body = response.body?.string() ?: return@withContext
-                    _detailResponse.value = json.decodeFromString<PackDetailResponse>(body)
-                } else {
-                    _detailError.value = "HTTP ${response.code}"
-                }
-            }
-        } catch (e: Exception) {
-            _detailError.value = "${e.javaClass.simpleName}: ${e.message}"
-        }
+    private suspend fun fetchPackDetail(identifier: String) {
+        catalogRepo.fetchPackDetail(identifier)
+            .onSuccess { _detailResponse.value = it }
+            .onFailure { _detailError.value = "${it.javaClass.simpleName}: ${it.message}" }
     }
 
     private suspend fun fetchDescription(identifier: String) {
@@ -303,12 +286,11 @@ class PackDetailViewModel @Inject constructor(
     fun cancelDownload(packId: String, platform: GamePlatform) {
         viewModelScope.launch(Dispatchers.IO) {
             downloadScheduler.cancel(packId, platform.apiName)
-            downloadRepo.deleteByKey(packId, platform.apiName)
-            // Clean up .part file
             val task = downloadRepo.getByKey(packId, platform.apiName)
             if (task != null) {
                 try { java.io.File(task.tempFilePath).delete() } catch (_: Exception) {}
             }
+            downloadRepo.deleteByKey(packId, platform.apiName)
             logger.info("Detail", "Cancelled download: $packId (${platform.apiName})")
         }
     }

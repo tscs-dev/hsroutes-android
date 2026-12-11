@@ -134,11 +134,15 @@ class LibraryViewModel @Inject constructor(
 
         // Apply search filter
         val q = query.lowercase().trim()
-        val filteredMatched = if (q.isBlank()) pfMatched else pfMatched.filter { rp ->
+        val searchedMatched = if (q.isBlank()) pfMatched else pfMatched.filter { rp ->
             val name = if (english && rp.catalog.nameEn.isNotBlank()) rp.catalog.nameEn else rp.catalog.nameLo
             name.lowercase().contains(q) || rp.catalog.identifier.lowercase().contains(q) ||
                 rp.catalog.nameSa.lowercase().contains(q)
         }
+        val filteredMatched = searchedMatched.sortedWith(
+            compareByDescending<RichPack> { it.hasAnyUpdate }
+                .thenByDescending { it.catalog.timestamp }
+        )
         val filteredDelisted = if (q.isBlank()) pfDelisted else pfDelisted.filter { d ->
             d.packId.lowercase().contains(q)
         }

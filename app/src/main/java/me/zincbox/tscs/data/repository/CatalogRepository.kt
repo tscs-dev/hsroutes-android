@@ -10,6 +10,7 @@ import kotlinx.serialization.json.Json
 import me.zincbox.tscs.data.cache.CatalogSnapshotCache
 import me.zincbox.tscs.data.dto.CatalogPackageDto
 import me.zincbox.tscs.data.dto.CatalogResponse
+import me.zincbox.tscs.data.dto.PackDetailResponse
 import me.zincbox.tscs.data.dto.UgcPopEntry
 import me.zincbox.tscs.data.dto.UploaderDto
 import me.zincbox.tscs.di.CatalogHttpClient
@@ -137,6 +138,32 @@ class CatalogRepository @Inject constructor(
             SyncResult.Error(msg)
         }
     }
+
+    /**
+     * Fetches full pack detail from `/v2/mobile/packages/:identifier`.
+     * Returns the parsed [PackDetailResponse] or an error.
+     */
+    suspend fun fetchPackDetail(identifier: String): Result<PackDetailResponse> =
+        withContext(Dispatchers.IO) {
+            val apiUrl = _state.value.source?.apiUrl
+                ?: return@withContext Result.failure(IllegalStateException("No active source"))
+            try {
+                val request = Request.Builder()
+                    .url("$apiUrl/v2/mobile/packages/$identifier")
+                    .build()
+                httpClient.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) {
+                        val body = response.body?.string()
+                            ?: return@use Result.failure(RuntimeException("Empty response body"))
+                        Result.success(json.decodeFromString<PackDetailResponse>(body))
+                    } else {
+                        Result.failure(RuntimeException("HTTP ${response.code}"))
+                    }
+                }
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
 
     /** Loads the offline snapshot into memory (for "enter offline" fallback). */
     suspend fun loadOfflineSnapshot(): Boolean {
