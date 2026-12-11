@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,30 +24,44 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Comment
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LeadingIconTab
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SecondaryScrollableTabRow
+import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +71,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import me.zincbox.tscs.R
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import androidx.compose.ui.graphics.painter.ColorPainter
+import kotlinx.coroutines.launch
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.webview.WebViewConfigurator
 import me.zincbox.tscs.core.webview.WebViewScenario
@@ -63,12 +82,16 @@ import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.ui.component.BadgeStatus
 import me.zincbox.tscs.ui.component.PlatformBadge
 import me.zincbox.tscs.ui.component.RichContentRenderer
-import me.zincbox.tscs.ui.component.TscsTopAppBar
+import me.zincbox.tscs.ui.theme.AppBarTeal
+import me.zincbox.tscs.ui.theme.OnAppBarTeal
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalLayoutApi::class)
+private const val TAB_DOWNLOAD = 0
+private const val TAB_COMMENTS = 1
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun PackDetailPane(
     identifier: String,
@@ -80,6 +103,8 @@ fun PackDetailPane(
 ) {
     LaunchedEffect(identifier) { viewModel.loadPack(identifier) }
     val state by viewModel.state.collectAsState()
+    val webSheetAction by viewModel.webSheetAction.collectAsState()
+    val uninstallConfirm by viewModel.uninstallConfirm.collectAsState()
 
     val currentState = state
     var versionPickerPlatform by remember { mutableStateOf<GamePlatform?>(null) }
@@ -89,6 +114,44 @@ fun PackDetailPane(
     // Zoom media dialog
     zoomMediaUrl?.let { url ->
         ZoomMediaDialog(url = url, onDismiss = { zoomMediaUrl = null })
+    }
+
+    // Uninstall confirmation dialog
+    uninstallConfirm?.let { (packId, platform) ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissUninstallConfirm() },
+            title = { Text(stringResource(R.string.dialog_uninstall_title)) },
+            text = {
+                Text(stringResource(R.string.dialog_uninstall_message, packId, platform.badge))
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmUninstall(packId, platform) }) {
+                    Text(stringResource(R.string.btn_confirm_uninstall))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissUninstallConfirm() }) {
+                    Text(stringResource(R.string.btn_cancel))
+                }
+            },
+        )
+    }
+
+    // PreDownload WebView sheet
+    webSheetAction?.let { action ->
+        PreDownloadWebSheet(
+            url = action.url,
+            mode = action.mode,
+            params = action.params,
+            showContinueButton = action.showContinueButton,
+            configurator = configurator,
+            onDownloadIntercepted = { url, cookie, referer, ua ->
+                viewModel.enqueueFromWebIntercept(action.params, url, cookie, referer, ua)
+            },
+            onContinueDownload = { params -> viewModel.enqueueDownload(params) },
+            onDismiss = { viewModel.dismissWebSheet() },
+            onExternalUrl = onExternalUrl,
+        )
     }
 
     // Version picker sheet
@@ -101,6 +164,7 @@ fun PackDetailPane(
                 installedVersion = pState.installedVersion,
                 onVersionSelected = { file ->
                     versionPickerPlatform = null
+                    viewModel.startDownload(platform, file, isUpdate = false)
                 },
                 onDismiss = { versionPickerPlatform = null },
             )
@@ -116,7 +180,7 @@ fun PackDetailPane(
     if (showComments && currentState.ugcWebUrl != null) {
         BackHandler { showComments = false }
         UgcCommentsScreen(
-            title = stringResource(R.string.comments_title, name),
+            packName = name,
             url = currentState.ugcWebUrl!!,
             configurator = configurator,
             onBack = { showComments = false },
@@ -139,16 +203,27 @@ fun PackDetailPane(
     val uploader = currentState.uploader
     val ugcPop = currentState.ugcPop
 
+    val scrollState = rememberScrollState()
+    val coroutineScope = rememberCoroutineScope()
+    var downloadSectionY by remember { mutableIntStateOf(0) }
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(scrollState),
     ) {
-        // Header image with ghost back button
+        // ── Header image with ghost back button ────────────────────
         Box {
             AsyncImage(
-                model = pack.thumbnail,
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(pack.thumbnail.ifBlank { null })
+                    .crossfade(true)
+                    .build(),
                 contentDescription = name,
+                placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
+                error = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
+                fallback = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -181,8 +256,8 @@ fun PackDetailPane(
             }
         }
 
+        // ── Title / badges / metadata ──────────────────────────────
         Column(modifier = Modifier.padding(16.dp)) {
-            // Title + badges
             Text(name, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
 
             Spacer(Modifier.height(8.dp))
@@ -215,7 +290,6 @@ fun PackDetailPane(
                 }
             }
 
-            // Metadata table
             Spacer(Modifier.height(8.dp))
             MetadataRow(stringResource(R.string.detail_label_id), pack.identifier)
             if (pack.timestamp > 0) {
@@ -231,49 +305,12 @@ fun PackDetailPane(
                 val origin = if (currentState.preferEnglish && pack.originEn.isNotBlank()) pack.originEn else pack.originLo
                 MetadataRow(stringResource(R.string.detail_label_origin), origin)
             }
+        }
 
-            Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(8.dp))
 
-            // Platform action cards (effective platform first)
-            val sortedPlatforms = currentState.platformStates.keys.sortedByDescending {
-                if (it == currentState.effectivePlatform) 1 else 0
-            }
-            for (platform in sortedPlatforms) {
-                val pState = currentState.platformStates[platform] ?: continue
-                PlatformActionCard(
-                    platform = platform,
-                    state = pState,
-                    isEffective = platform == currentState.effectivePlatform,
-                    disallowSwitchTrain = currentState.disallowSwitchTrain,
-                    onDownload = { },
-                    onUpdate = { },
-                    onUninstall = { },
-                    onCancel = { },
-                    onVersionPicker = { versionPickerPlatform = platform },
-                    onSwitchTrain = { },
-                )
-                Spacer(Modifier.height(8.dp))
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            // Tabs: Description is inline, Comments opens full-screen
-            PrimaryTabRow(selectedTabIndex = 0) {
-                Tab(selected = true, onClick = {}, text = { Text(stringResource(R.string.tab_description)) })
-                Tab(
-                    selected = false,
-                    onClick = {
-                        if (currentState.ugcWebUrl != null) {
-                            showComments = true
-                        }
-                    },
-                    text = { Text(stringResource(R.string.tab_comments)) },
-                )
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            // Description content (always shown)
+        // ── Description content ────────────────────────────────────
+        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
             if (currentState.isDetailLoading && currentState.descriptionHtml == null) {
                 Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
@@ -285,6 +322,82 @@ fun PackDetailPane(
                     onExternalUrl = onExternalUrl,
                     onZoomMedia = { zoomMediaUrl = it },
                 )
+            }
+        }
+
+        // ── Tabs + Download section (min height = screen height) ───
+        val ugcAvailable = currentState.ugcWebUrl != null
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = screenHeightDp)
+                .onGloballyPositioned { coords ->
+                    downloadSectionY = coords.positionInParent().y.toInt()
+                },
+        ) {
+            SecondaryScrollableTabRow(
+                selectedTabIndex = TAB_DOWNLOAD,
+                edgePadding = 16.dp,
+                modifier = Modifier.fillMaxWidth(),
+                indicator = {
+                    TabRowDefaults.SecondaryIndicator(
+                        modifier = Modifier.tabIndicatorOffset(
+                            selectedTabIndex = TAB_DOWNLOAD,
+                            matchContentSize = true
+                        ),
+                        height = 2.dp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                },
+            ) {
+                LeadingIconTab(
+                    selected = true,
+                    onClick = { },
+                    icon = { Icon(Icons.Default.Inventory2, stringResource(R.string.tab_download)) },
+                    text = { Text(stringResource(R.string.tab_download)) },
+                )
+                if (ugcAvailable) {
+                    LeadingIconTab(
+                        selected = false,
+                        onClick = { showComments = true },
+                        icon = { Icon(Icons.AutoMirrored.Default.Comment, stringResource(R.string.tab_comments)) },
+                        text = { Text(stringResource(R.string.tab_comments)) },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // Platform action cards
+            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                val sortedPlatforms = currentState.platformStates.keys.sortedByDescending {
+                    if (it == currentState.effectivePlatform) 1 else 0
+                }
+                for (platform in sortedPlatforms) {
+                    val pState = currentState.platformStates[platform] ?: continue
+                    PlatformActionCard(
+                        platform = platform,
+                        state = pState,
+                        isEffective = platform == currentState.effectivePlatform,
+                        disallowSwitchTrain = currentState.disallowSwitchTrain,
+                        onDownload = {
+                            viewModel.startDownload(platform, pState.latestFile, isUpdate = false)
+                        },
+                        onUpdate = {
+                            viewModel.startDownload(platform, pState.latestFile, isUpdate = true)
+                        },
+                        onUninstall = {
+                            viewModel.requestUninstall(currentState.identifier, platform)
+                        },
+                        onCancel = {
+                            viewModel.cancelDownload(currentState.identifier, platform)
+                        },
+                        onVersionPicker = { versionPickerPlatform = platform },
+                        onSwitchTrain = { },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
             }
         }
     }
@@ -308,10 +421,11 @@ private fun MetadataRow(label: String, value: String) {
     }
 }
 
-/** Full-screen UGC comments page with its own AppBar. */
+/** Full-screen UGC comments page with two-line AppBar. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun UgcCommentsScreen(
-    title: String,
+    packName: String,
     url: String,
     configurator: WebViewConfigurator,
     onBack: () -> Unit,
@@ -321,8 +435,22 @@ private fun UgcCommentsScreen(
 
     Scaffold(
         topBar = {
-            TscsTopAppBar(
-                title = title,
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            stringResource(R.string.comments_header),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            packName,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = OnAppBarTeal.copy(alpha = 0.7f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -331,6 +459,11 @@ private fun UgcCommentsScreen(
                         )
                     }
                 },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = AppBarTeal,
+                    titleContentColor = OnAppBarTeal,
+                    navigationIconContentColor = OnAppBarTeal,
+                ),
             )
         },
     ) { innerPadding ->

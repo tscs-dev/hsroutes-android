@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
@@ -23,12 +24,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.domain.model.PlatformLocalState
@@ -61,8 +68,15 @@ fun PackCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AsyncImage(
-                model = pack.catalog.thumbnail,
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(pack.catalog.thumbnail.ifBlank { null })
+                    .crossfade(true)
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .build(),
                 contentDescription = name,
+                placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
+                error = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
+                fallback = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .aspectRatio(4f / 3f),

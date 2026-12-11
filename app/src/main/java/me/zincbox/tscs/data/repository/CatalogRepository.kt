@@ -43,6 +43,7 @@ class CatalogRepository @Inject constructor(
     @CatalogHttpClient private val httpClient: OkHttpClient,
     private val snapshotCache: CatalogSnapshotCache,
     private val json: Json,
+    private val logger: me.zincbox.tscs.core.common.AppLogger,
 ) {
     private val _state = MutableStateFlow(CatalogState())
     val state: StateFlow<CatalogState> = _state.asStateFlow()
@@ -98,13 +99,18 @@ class CatalogRepository @Inject constructor(
             requestBuilder.header("If-None-Match", cachedEtag)
         }
 
+        val requestUrl = "$apiUrl/v2/mobile/catalog"
+        logger.info(TAG, "Sync → $requestUrl (ETag: ${cachedEtag ?: "none"})")
+
         try {
             httpClient.newCall(requestBuilder.build()).execute().use { response ->
+                logger.info(TAG, "Sync ← HTTP ${response.code}")
                 when (response.code) {
                     304 -> {
                         val cached = snapshotCache.readSnapshot()
                         if (cached != null) {
                             updateCatalog(cached, isOffline = false)
+                            logger.info(TAG, "304 cache hit: ${cached.packages.size} packages, ${cached.uploaders.size} uploaders")
                         }
                         SyncResult.NotModified
                     }
@@ -115,13 +121,20 @@ class CatalogRepository @Inject constructor(
                         val etag = response.header("ETag")
                         updateCatalog(catalog, isOffline = false)
                         snapshotCache.writeSnapshot(catalog, etag)
+                        logger.info(TAG, "Fresh catalog: ${catalog.packages.size} packages, ${catalog.uploaders.size} uploaders, ETag=$etag")
                         SyncResult.Fresh(catalog, etag)
                     }
-                    else -> SyncResult.Error("HTTP ${response.code}: ${response.message}")
+                    else -> {
+                        val msg = "HTTP ${response.code}: ${response.message}"
+                        logger.error(TAG, "Sync failed: $msg")
+                        SyncResult.Error(msg)
+                    }
                 }
             }
         } catch (e: Exception) {
-            SyncResult.Error("${e.javaClass.simpleName}: ${e.message}")
+            val msg = "${e.javaClass.simpleName}: ${e.message}"
+            logger.error(TAG, "Sync error: $msg")
+            SyncResult.Error(msg)
         }
     }
 
@@ -129,6 +142,11 @@ class CatalogRepository @Inject constructor(
     suspend fun loadOfflineSnapshot(): Boolean {
         val cached = snapshotCache.readSnapshot() ?: return false
         updateCatalog(cached, isOffline = true)
+        logger.info(TAG, "Loaded offline snapshot: ${cached.packages.size} packages")
         return true
+    }
+
+    companion object {
+        private const val TAG = "Catalog"
     }
 }

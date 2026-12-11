@@ -37,10 +37,11 @@ interface DownloadTaskDao {
 
     @Query(
         "UPDATE download_tasks SET status = :status, downloadedBytes = :downloadedBytes, " +
-            "speedBytesPerSec = :speed, updatedAtMillis = :now WHERE packId = :packId AND platform = :platform"
+            "totalBytes = :totalBytes, speedBytesPerSec = :speed, updatedAtMillis = :now " +
+            "WHERE packId = :packId AND platform = :platform"
     )
     suspend fun updateProgress(
         packId: String, platform: String,
-        status: DownloadStatus, downloadedBytes: Long, speed: Long, now: Long,
+        status: DownloadStatus, downloadedBytes: Long, totalBytes: Long, speed: Long, now: Long,
     )
 }

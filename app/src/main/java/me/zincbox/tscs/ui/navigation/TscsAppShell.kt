@@ -4,6 +4,11 @@ import android.app.Activity
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,6 +18,7 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.material3.adaptive.WindowAdaptiveInfo
 import androidx.window.core.layout.WindowWidthSizeClass
 import kotlinx.coroutines.launch
 import me.zincbox.tscs.R
@@ -100,17 +107,59 @@ fun TscsAppShell(
         DetectedGame.NONE -> stringResource(R.string.fab_launch_game)
     }
 
-    // ── Compact full-screen detail ─────────────────────────────────
-    if (isCompact && selectedPackId != null) {
-        BackHandler { selectedPackId = null }
-        Scaffold { innerPadding ->
-            PackDetailPane(
-                identifier = selectedPackId!!,
-                configurator = configurator,
-                onExternalUrl = { url -> openExternalUrl(context, url) },
-                onNavigateBack = { selectedPackId = null },
-                modifier = Modifier.padding(innerPadding),
-            )
+    // ── Compact: animated detail overlay ──────────────────────────
+    if (isCompact) {
+        AnimatedContent(
+            targetState = selectedPackId,
+            transitionSpec = {
+                if (targetState != null) {
+                    // Entering detail: slide in from right
+                    slideInHorizontally(tween(300)) { it } togetherWith
+                        slideOutHorizontally(tween(300)) { -it / 4 }
+                } else {
+                    // Leaving detail: slide out to right
+                    slideInHorizontally(tween(300)) { -it / 4 } togetherWith
+                        slideOutHorizontally(tween(300)) { it }
+                }
+            },
+            label = "detailTransition",
+        ) { packId ->
+            if (packId != null) {
+                BackHandler { selectedPackId = null }
+                Scaffold { innerPadding ->
+                    PackDetailPane(
+                        identifier = packId,
+                        configurator = configurator,
+                        onExternalUrl = { url -> openExternalUrl(context, url) },
+                        onNavigateBack = { selectedPackId = null },
+                        modifier = Modifier.padding(innerPadding),
+                    )
+                }
+            } else {
+                CompactMainScaffold(
+                    selectedDestination = selectedDestination,
+                    onDestinationChange = { dest ->
+                        if (selectedDestination != dest) selectedPackId = null
+                        selectedDestination = dest
+                    },
+                    adaptiveInfo = adaptiveInfo,
+                    exploreSearchQuery = exploreSearchQuery,
+                    onExploreSearchQueryChange = { exploreSearchQuery = it },
+                    librarySearchQuery = librarySearchQuery,
+                    onLibrarySearchQueryChange = { librarySearchQuery = it },
+                    preferEnglish = preferEnglish,
+                    onToggleEnglish = { scope.launch { prefs.setPreferEnglish(!preferEnglish) } },
+                    detectedGame = detectedGame,
+                    noGameMsg = noGameMsg,
+                    fabContentDesc = fabContentDesc,
+                    launchGameUseCase = launchGameUseCase,
+                    catalogRepository = catalogRepository,
+                    configurator = configurator,
+                    onPackClick = { selectedPackId = it },
+                    onShowSyncLog = { showSyncLog = true },
+                    onExternalUrl = { url -> openExternalUrl(context, url) },
+                )
+            }
         }
         return
     }
@@ -170,7 +219,7 @@ fun TscsAppShell(
                 }
             },
             floatingActionButton = {
-                if (selectedDestination in setOf(TopDestination.EXPLORE, TopDestination.LIBRARY)) {
+                if (selectedDestination == TopDestination.EXPLORE) {
                     FloatingActionButton(
                         onClick = {
                             if (detectedGame == DetectedGame.NONE) {
@@ -189,7 +238,7 @@ fun TscsAppShell(
                             }
                         },
                     ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = fabContentDesc)
+                        Icon(Icons.Default.RocketLaunch, contentDescription = fabContentDesc)
                     }
                 }
             },
@@ -273,6 +322,135 @@ private fun DualPaneLayout(
     Row(modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(0.4f)) { listContent() }
         Box(modifier = Modifier.weight(0.6f)) { detailContent() }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CompactMainScaffold(
+    selectedDestination: TopDestination,
+    onDestinationChange: (TopDestination) -> Unit,
+    adaptiveInfo: WindowAdaptiveInfo,
+    exploreSearchQuery: String,
+    onExploreSearchQueryChange: (String) -> Unit,
+    librarySearchQuery: String,
+    onLibrarySearchQueryChange: (String) -> Unit,
+    preferEnglish: Boolean,
+    onToggleEnglish: () -> Unit,
+    detectedGame: DetectedGame,
+    noGameMsg: String,
+    fabContentDesc: String,
+    launchGameUseCase: LaunchGameUseCase,
+    catalogRepository: CatalogRepository,
+    configurator: WebViewConfigurator,
+    onPackClick: (String) -> Unit,
+    onShowSyncLog: () -> Unit,
+    onExternalUrl: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    NavigationSuiteScaffold(
+        navigationSuiteItems = {
+            TopDestination.entries.forEach { dest ->
+                item(
+                    selected = selectedDestination == dest,
+                    onClick = { onDestinationChange(dest) },
+                    icon = { Icon(dest.icon, contentDescription = null) },
+                    label = { Text(stringResource(dest.labelRes)) },
+                )
+            }
+        },
+        layoutType = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(adaptiveInfo),
+    ) {
+        Scaffold(
+            topBar = {
+                when (selectedDestination) {
+                    TopDestination.EXPLORE -> TscsTopAppBar(
+                        searchEnabled = true,
+                        searchQuery = exploreSearchQuery,
+                        onSearchQueryChange = onExploreSearchQueryChange,
+                        searchPlaceholder = stringResource(R.string.search_placeholder),
+                        actions = {
+                            IconButton(onClick = onToggleEnglish) {
+                                Icon(
+                                    Icons.Default.Translate,
+                                    contentDescription = stringResource(R.string.settings_prefer_english),
+                                    tint = if (preferEnglish) MaterialTheme.colorScheme.inversePrimary
+                                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                                )
+                            }
+                        },
+                    )
+                    TopDestination.LIBRARY -> TscsTopAppBar(
+                        searchEnabled = true,
+                        searchQuery = librarySearchQuery,
+                        onSearchQueryChange = onLibrarySearchQueryChange,
+                        searchPlaceholder = stringResource(R.string.search_placeholder),
+                    )
+                    TopDestination.BULLETIN -> TscsTopAppBar(
+                        title = stringResource(R.string.nav_bulletin),
+                    )
+                    TopDestination.SETTINGS -> TscsTopAppBar(
+                        title = stringResource(R.string.nav_settings),
+                    )
+                }
+            },
+            floatingActionButton = {
+                if (selectedDestination == TopDestination.EXPLORE) {
+                    FloatingActionButton(
+                        onClick = {
+                            if (detectedGame == DetectedGame.NONE) {
+                                Toast.makeText(context, noGameMsg, Toast.LENGTH_SHORT).show()
+                            } else {
+                                scope.launch {
+                                    val activity = context as? Activity ?: return@launch
+                                    when (val result = launchGameUseCase.launch(activity)) {
+                                        is LaunchGameUseCase.Result.Launched -> { }
+                                        is LaunchGameUseCase.Result.NoGameInstalled ->
+                                            Toast.makeText(context, noGameMsg, Toast.LENGTH_SHORT).show()
+                                        is LaunchGameUseCase.Result.LaunchFailed ->
+                                            Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                        },
+                    ) {
+                        Icon(Icons.Default.RocketLaunch, contentDescription = fabContentDesc)
+                    }
+                }
+            },
+        ) { innerPadding ->
+            when (selectedDestination) {
+                TopDestination.EXPLORE -> {
+                    ExploreScreen(
+                        searchQuery = exploreSearchQuery,
+                        onPackClick = onPackClick,
+                        modifier = Modifier.padding(innerPadding),
+                    )
+                }
+                TopDestination.LIBRARY -> {
+                    LibraryScreen(
+                        searchQuery = librarySearchQuery,
+                        onPackClick = onPackClick,
+                        modifier = Modifier.padding(innerPadding),
+                    )
+                }
+                TopDestination.BULLETIN -> {
+                    BulletinScreen(
+                        catalogRepository = catalogRepository,
+                        configurator = configurator,
+                        modifier = Modifier.padding(innerPadding),
+                    )
+                }
+                TopDestination.SETTINGS -> {
+                    SettingsScreen(
+                        onShowSyncLog = onShowSyncLog,
+                        modifier = Modifier.padding(innerPadding),
+                    )
+                }
+            }
+        }
     }
 }
 

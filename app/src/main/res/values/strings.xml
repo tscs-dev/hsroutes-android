@@ -98,9 +98,11 @@
     <string name="detail_label_updated">更新</string>
     <string name="detail_label_uploader">上传者</string>
     <string name="detail_label_origin">原作者</string>
-    <string name="tab_description">作品简介</string>
-    <string name="tab_comments">玩家评论</string>
+    <string name="tab_description">简介</string>
+    <string name="tab_download">下载</string>
+    <string name="tab_comments">评论</string>
     <string name="comments_unavailable">评论功能不可用</string>
+    <string name="comments_header">用户评论</string>
     <string name="comments_title">用户评论 — %s</string>
 
     <!-- Platform Action Card -->
@@ -215,4 +217,9 @@
     <string name="download_complete_hl">已下载至 HSRoutesDownload，请在游戏内选择导入</string>
     <string name="download_failed_default">下载失败</string>
     <string name="zip_signature_invalid">ZIP 签名校验失败：文件不是有效的 ZIP 包</string>
+
+    <!-- Uninstall Confirmation Dialog -->
+    <string name="dialog_uninstall_title">确认卸载</string>
+    <string name="dialog_uninstall_message">确定要卸载 %1$s (%2$s) 吗？本地文件将被删除。</string>
+    <string name="btn_confirm_uninstall">确认卸载</string>
 </resources>

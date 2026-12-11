@@ -1,16 +1,19 @@
 package me.zincbox.tscs.ui.component
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -20,10 +23,16 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.AppLogger
 import java.text.SimpleDateFormat
@@ -41,6 +50,37 @@ fun SyncLogBottomSheet(
     val clipboard = LocalClipboardManager.current
     val dateFormat = remember { SimpleDateFormat("HH:mm:ss.SSS", Locale.ROOT) }
 
+    val errorColor = MaterialTheme.colorScheme.error
+    val warnColor = MaterialTheme.colorScheme.tertiary
+    val infoColor = MaterialTheme.colorScheme.onSurface
+
+    val annotatedLog = remember(entries) {
+        buildAnnotatedString {
+            if (entries.isEmpty()) {
+                append("(empty)")
+            } else {
+                for ((index, entry) in entries.withIndex()) {
+                    val ts = dateFormat.format(Date(entry.timestamp))
+                    val color = when (entry.level) {
+                        AppLogger.Level.ERROR -> errorColor
+                        AppLogger.Level.WARN -> warnColor
+                        AppLogger.Level.INFO -> infoColor
+                    }
+                    withStyle(SpanStyle(color = color)) {
+                        append("$ts [${entry.tag}] ${entry.message}")
+                    }
+                    if (index < entries.size - 1) append("\n")
+                }
+            }
+        }
+    }
+
+    val plainText = remember(entries) {
+        entries.joinToString("\n") { e ->
+            "${dateFormat.format(Date(e.timestamp))} [${e.level}] [${e.tag}] ${e.message}"
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -52,37 +92,23 @@ fun SyncLogBottomSheet(
             )
             Spacer(Modifier.height(8.dp))
 
-            LazyColumn(
+            val shape = RoundedCornerShape(8.dp)
+            SelectionContainer(
                 modifier = Modifier
-                    .weight(1f, fill = false)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .heightIn(min = 120.dp, max = 400.dp)
+                    .clip(shape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow, shape)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                    .verticalScroll(rememberScrollState())
+                    .padding(12.dp),
             ) {
-                if (entries.isEmpty()) {
-                    item {
-                        Text(
-                            stringResource(R.string.sync_log_empty),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                items(entries) { entry ->
-                    val color = when (entry.level) {
-                        AppLogger.Level.ERROR -> MaterialTheme.colorScheme.error
-                        AppLogger.Level.WARN -> MaterialTheme.colorScheme.tertiary
-                        AppLogger.Level.INFO -> MaterialTheme.colorScheme.onSurface
-                    }
-                    val ts = dateFormat.format(Date(entry.timestamp))
-                    Text(
-                        text = "$ts [${entry.tag}] ${entry.message}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = color,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(vertical = 1.dp),
-                    )
-                }
+                Text(
+                    text = annotatedLog,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                )
             }
 
             Spacer(Modifier.height(8.dp))
@@ -91,10 +117,7 @@ fun SyncLogBottomSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 OutlinedButton(onClick = {
-                    val text = entries.joinToString("\n") { e ->
-                        "${dateFormat.format(Date(e.timestamp))} [${e.level}] [${e.tag}] ${e.message}"
-                    }
-                    clipboard.setText(AnnotatedString(text))
+                    clipboard.setText(AnnotatedString(plainText))
                 }) {
                     Text(stringResource(R.string.btn_copy_all))
                 }

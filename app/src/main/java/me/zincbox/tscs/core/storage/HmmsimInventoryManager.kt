@@ -21,6 +21,7 @@ import javax.inject.Singleton
 @Singleton
 class HmmsimInventoryManager @Inject constructor(
     private val workspace: ExternalWorkspace,
+    private val logger: me.zincbox.tscs.core.common.AppLogger,
 ) {
     private val _inventory = MutableStateFlow(LocalInventory.EMPTY)
     val inventory: StateFlow<LocalInventory> = _inventory.asStateFlow()
@@ -30,12 +31,24 @@ class HmmsimInventoryManager @Inject constructor(
      * a new [LocalInventory] snapshot.
      */
     suspend fun refresh() = withContext(Dispatchers.IO) {
-        val h2Files = scanDirectory(workspace.getHmmsimDir(), GamePlatform.HMMSIM)
-        val hlFiles = scanDirectory(workspace.getLegacyDownloadDir(), GamePlatform.HMMSIM_LEGACY)
-        _inventory.value = LocalInventory.from(h2Files + hlFiles)
+        val h2Dir = workspace.getHmmsimDir()
+        val hlDir = workspace.getLegacyDownloadDir()
+        val h2Files = scanDirectory(h2Dir, GamePlatform.HMMSIM)
+        val hlFiles = scanDirectory(hlDir, GamePlatform.HMMSIM_LEGACY)
+        val inventory = LocalInventory.from(h2Files + hlFiles)
+        _inventory.value = inventory
+
+        val h2Bcs = h2Files.count { it is ParsedLocalFile.ManagedBcs }
+        val hlBcs = hlFiles.count { it is ParsedLocalFile.ManagedBcs }
+        val h2Ext = h2Files.count { it is ParsedLocalFile.UnmanagedExternal }
+        val hlExt = hlFiles.count { it is ParsedLocalFile.UnmanagedExternal }
+        val switched = h2Files.count { it is ParsedLocalFile.SwitchedRoute }
+        logger.info(TAG, "Scan: H2=${h2Files.size} (${h2Bcs}bcs/${switched}sw/${h2Ext}ext), HL=${hlFiles.size} (${hlBcs}bcs/${hlExt}ext)")
     }
 
     companion object {
+        private const val TAG = "Inventory"
+
         private val NON_ZIP_HIDDEN = setOf(
             ".nomedia", ".bcs_identity", ".bcs_id_v2",
         )

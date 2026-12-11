@@ -236,7 +236,7 @@ class PackTransferExecutor @Inject constructor(
 
         // Update total in DB if newly known
         if (totalBytes > 0 && task.totalBytes != totalBytes) {
-            downloadRepo.updateProgress(task.packId, task.platform, DownloadStatus.RUNNING, existingBytes, 0L)
+            downloadRepo.updateProgress(task.packId, task.platform, DownloadStatus.RUNNING, existingBytes, totalBytes, 0L)
         }
 
         val buffer = ByteArray(8192)
@@ -271,7 +271,7 @@ class PackTransferExecutor @Inject constructor(
 
                         downloadRepo.updateProgress(
                             task.packId, task.platform,
-                            DownloadStatus.RUNNING, downloaded, speed,
+                            DownloadStatus.RUNNING, downloaded, totalBytes, speed,
                         )
                         val progressTask = task.copy(
                             downloadedBytes = downloaded,
@@ -297,7 +297,7 @@ class PackTransferExecutor @Inject constructor(
         }
 
         // Final progress update
-        downloadRepo.updateProgress(task.packId, task.platform, DownloadStatus.RUNNING, downloaded, 0L)
+        downloadRepo.updateProgress(task.packId, task.platform, DownloadStatus.RUNNING, downloaded, totalBytes, 0L)
         return null // success
     }
 

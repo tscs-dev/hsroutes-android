@@ -40,6 +40,7 @@ private val Context.identityStore: DataStore<Preferences>
 class DeviceIdentityManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val workspace: ExternalWorkspace,
+    private val logger: me.zincbox.tscs.core.common.AppLogger,
 ) {
     private object Keys {
         val CONFIRMED_UUID = stringPreferencesKey("confirmedUuid")
@@ -85,6 +86,16 @@ class DeviceIdentityManager @Inject constructor(
         val legacyVotes = readAllLegacySlots()
 
         val winner = resolveWinner(slot0, modernSlots, legacyVotes) { generateFallbackUuid() }
+
+        val slotPresent = modernSlots.count { it != null }
+        val legacyCount = legacyVotes.size
+        val source = when {
+            modernSlots.count { it?.lowercase() == winner.lowercase() } >= 2 -> "modern majority"
+            slot0?.lowercase() == winner.lowercase() -> "slot0"
+            legacyVotes.any { it.lowercase() == winner.lowercase() } -> "legacy recovery"
+            else -> "new generation"
+        }
+        logger.info("Identity", "Quorum: winner=${winner.take(8)}… source=$source (slot0=${slot0 != null}, modern=$slotPresent/3, legacy=$legacyCount)")
 
         writeSlot0(winner)
 

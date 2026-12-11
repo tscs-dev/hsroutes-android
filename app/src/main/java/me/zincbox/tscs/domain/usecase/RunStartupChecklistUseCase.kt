@@ -110,6 +110,10 @@ class RunStartupChecklistUseCase @Inject constructor(
             if (result.activeSource == null) {
                 throw IllegalStateException("No source server found")
             }
+            val src = result.activeSource
+            val ep = result.endpoints
+            logger.info("Checklist", "Source: ${src.apiUrl}")
+            logger.info("Checklist", "Endpoints: UGC=${ep.ugcServer ?: "none"}, Update=${ep.updateServer ?: "none"}, Telemetry=${ep.telemetryServer ?: "none"}")
         }
 
         if (state.value.tasks.first { it.id == TASK_SOURCE }.status == TaskStatus.FAILED) {
@@ -140,9 +144,20 @@ class RunStartupChecklistUseCase @Inject constructor(
                 }
             }
             val ugcJob = async {
-                runTask(state, TASK_UGC_POP, critical = false) {
-                    val result = ugcRepository.fetchPopSequence()
-                    result.getOrThrow().let { catalogRepository.updateUgcPopRanks(it) }
+                val ugcEnabled = try { prefs.useUgcSource.first() } catch (_: Exception) { true }
+                if (ugcEnabled) {
+                    runTask(state, TASK_UGC_POP, critical = false) {
+                        val result = ugcRepository.fetchPopSequence()
+                        val ranks = result.getOrThrow()
+                        catalogRepository.updateUgcPopRanks(ranks)
+                        logger.info("Checklist", "UGC pop loaded: ${ranks.size} entries")
+                    }
+                } else {
+                    catalogRepository.updateUgcPopRanks(emptyList())
+                    state.updateTask(TASK_UGC_POP) {
+                        it.copy(status = TaskStatus.SUCCESS, durationMs = 0)
+                    }
+                    logger.info("Checklist", "[${TASK_UGC_POP}] skipped (UGC disabled)")
                 }
             }
             catalogJob.await()
@@ -184,6 +199,7 @@ class RunStartupChecklistUseCase @Inject constructor(
             }
 
             catalogRepository.updateDevSpec(DevSpec(throttle, notice))
+            logger.info("DevSpec", "throttle=$throttle, notice=${if (notice != null) "${notice.take(50)}…" else "none"}")
         }
     }
 

@@ -32,6 +32,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.platform.LocalContext
 
 private val IMAGE_EXTENSIONS = setOf("png", "jpg", "jpeg", "webp", "gif")
 
@@ -82,9 +86,15 @@ private fun ZoomableImage(url: String) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
 
+    val placeholderColor = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest)
     AsyncImage(
-        model = url,
+        model = ImageRequest.Builder(LocalContext.current)
+            .data(url)
+            .crossfade(true)
+            .build(),
         contentDescription = null,
+        placeholder = placeholderColor,
+        error = placeholderColor,
         contentScale = ContentScale.Fit,
         modifier = Modifier
             .fillMaxSize()

@@ -35,6 +35,7 @@ class DownloadRepository @Inject constructor(
         platform: String,
         status: DownloadStatus,
         downloadedBytes: Long,
+        totalBytes: Long,
         speed: Long,
-    ) = dao.updateProgress(packId, platform, status, downloadedBytes, speed, System.currentTimeMillis())
+    ) = dao.updateProgress(packId, platform, status, downloadedBytes, totalBytes, speed, System.currentTimeMillis())
 }
