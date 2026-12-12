@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
@@ -57,7 +58,7 @@ fun RichContentRenderer(
         ContentRepository.wrapWithThemeCss(html, cssBlock)
     }
 
-    var webViewHeight by remember { mutableIntStateOf(400) }
+    var webViewHeight by rememberSaveable { mutableIntStateOf(400) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
     AndroidView(
@@ -92,7 +93,7 @@ fun RichContentRenderer(
         },
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 100.dp),
+            .heightIn(min = with(density) { webViewHeight.toDp() }.coerceAtLeast(100.dp)),
     )
 
     DisposableEffect(Unit) {

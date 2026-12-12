@@ -27,6 +27,9 @@ import me.zincbox.tscs.domain.model.DownloadTaskState
 import me.zincbox.tscs.domain.model.PackPlatformKey
 import me.zincbox.tscs.domain.model.RichPack
 import me.zincbox.tscs.domain.model.toDomainState
+import me.zincbox.tscs.core.storage.HmmsimInstaller
+import me.zincbox.tscs.core.storage.LegacyInstaller
+import me.zincbox.tscs.core.storage.PlatformInstaller
 import me.zincbox.tscs.domain.usecase.ObserveRichCatalogUseCase
 import java.io.File
 import javax.inject.Inject
@@ -55,6 +58,8 @@ class LibraryViewModel @Inject constructor(
     private val telemetryRepo: TelemetryRepository,
     private val gameDetector: GameEnvironmentDetector,
     private val prefs: AppPreferencesDataSource,
+    @HmmsimInstaller private val hmmsimInstaller: PlatformInstaller,
+    @LegacyInstaller private val legacyInstaller: PlatformInstaller,
 ) : ViewModel() {
 
     private val platformFilter = MutableStateFlow<GamePlatform?>(null)
@@ -185,15 +190,18 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch {
             val key = PackPlatformKey(packId, platform)
             val files = inventoryManager.inventory.value.bcsGrouped[key] ?: return@launch
+            val installer = installerFor(platform)
             for (bcs in files) {
-                bcs.file.delete()
+                installer.uninstall(bcs.file)
             }
-            inventoryManager.inventory.value.switchedRoutes
-                .filter { it.parentPackId == packId && it.platform == platform }
-                .forEach { it.file.delete() }
             inventoryManager.refresh()
             telemetryRepo.reportPackageRemove("${packId}_${files.firstOrNull()?.version ?: "?"}")
         }
+    }
+
+    private fun installerFor(platform: GamePlatform): PlatformInstaller = when (platform) {
+        GamePlatform.HMMSIM -> hmmsimInstaller
+        GamePlatform.HMMSIM_LEGACY -> legacyInstaller
     }
 
     fun deleteFile(file: File) {

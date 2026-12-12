@@ -43,13 +43,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Deep Link: bvecontentservice://androidcall/install.html?id={packId} -->
-            <!-- Deep Link: bvecontentservice://pack/{packId} -->
+            <!-- Deep Link: hsroutes://packages/{packId} -->
+            <!-- Legacy: hsroutes://androidcall/install.html?id={packId} -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="bvecontentservice" />
+                <data android:scheme="hsroutes" />
             </intent-filter>
 
             <!-- External ZIP import (ACTION_VIEW) -->

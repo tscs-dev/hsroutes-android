@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Train
@@ -139,7 +140,7 @@ fun TrainSwitchScreen(
         ) { step ->
             when (step) {
                 1 -> Step1SelectRoutePack(
-                    packs = state.h2Packs.filter { it.canSwitchTrain },
+                    packs = state.h2Packs,
                     isLoading = state.isLoadingPacks,
                     selected = state.selectedRoutePack,
                     onSelect = viewModel::selectRoutePack,
@@ -148,7 +149,7 @@ fun TrainSwitchScreen(
                 )
                 2 -> Step2SelectTrainSource(
                     routePack = state.selectedRoutePack,
-                    packs = state.h2Packs.filter { it.isValidHmmsimPack },
+                    packs = state.h2Packs,
                     selected = state.selectedTrainPack,
                     onSelect = viewModel::selectTrainPack,
                     onBack = { viewModel.goToStep(1) },
@@ -214,10 +215,10 @@ private fun Step1SelectRoutePack(
                 }
             }
         } else {
-            // Pinned: hint + search
+            H2OnlyBanner()
             Text(
                 stringResource(R.string.train_switch_step1_hint),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
@@ -230,11 +231,21 @@ private fun Step1SelectRoutePack(
             val filtered = filterPacks(packs, searchQuery)
             LazyColumn(modifier = Modifier.weight(1f)) {
                 items(filtered, key = { it.file.absolutePath }) { pack ->
+                    val enabled = pack.canSwitchTrain
                     PackSelectionItem(
                         pack = pack,
                         isSelected = selected?.file?.absolutePath == pack.file.absolutePath,
-                        onClick = { onSelect(pack) },
-                        trailing = null,
+                        onClick = { if (enabled) onSelect(pack) },
+                        enabled = enabled,
+                        trailing = if (!enabled) {
+                            {
+                                Text(
+                                    stringResource(R.string.train_switch_format_unsupported),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                )
+                            }
+                        } else null,
                     )
                 }
             }
@@ -264,7 +275,6 @@ private fun Step2SelectTrainSource(
     var searchQuery by rememberSaveable { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-        // Pinned: route source card + hint + search
         if (routePack != null) {
             SelectedPackInfoCard(
                 label = stringResource(R.string.train_switch_label_route_source),
@@ -272,9 +282,10 @@ private fun Step2SelectTrainSource(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
+        H2OnlyBanner()
         Text(
             stringResource(R.string.train_switch_step2_hint),
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
@@ -287,16 +298,28 @@ private fun Step2SelectTrainSource(
         val filtered = filterPacks(packs, searchQuery)
         LazyColumn(modifier = Modifier.weight(1f)) {
             items(filtered, key = { it.file.absolutePath }) { pack ->
+                val enabled = pack.isValidHmmsimPack && pack.trainFolders.isNotEmpty()
                 PackSelectionItem(
                     pack = pack,
                     isSelected = selected?.file?.absolutePath == pack.file.absolutePath,
-                    onClick = { onSelect(pack) },
-                    trailing = {
-                        Text(
-                            stringResource(R.string.train_switch_train_count, pack.trainFolders.size),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    onClick = { if (enabled) onSelect(pack) },
+                    enabled = enabled,
+                    trailing = if (enabled) {
+                        {
+                            Text(
+                                stringResource(R.string.train_switch_train_count, pack.trainFolders.size),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        {
+                            Text(
+                                stringResource(R.string.train_switch_format_unsupported),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            )
+                        }
                     },
                 )
             }
@@ -343,7 +366,7 @@ private fun Step3SelectTrainFolders(
             }
             Text(
                 stringResource(R.string.train_switch_step3_hint),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -540,19 +563,27 @@ private fun PackSelectionItem(
     isSelected: Boolean,
     onClick: () -> Unit,
     trailing: @Composable (() -> Unit)?,
+    enabled: Boolean = true,
 ) {
+    val alpha = if (enabled) 1f else 0.45f
     ListItem(
         headlineContent = {
-            Text(pack.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                pack.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
+            )
         },
         supportingContent = {
-            Text("v${pack.version} · ${formatSize(pack.sizeBytes)}")
+            Text(
+                "v${pack.version} · ${formatSize(pack.sizeBytes)}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+            )
         },
         leadingContent = {
-            RadioButton(selected = isSelected, onClick = onClick)
+            RadioButton(selected = isSelected, onClick = onClick, enabled = enabled)
         },
         trailingContent = trailing,
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.clickable(enabled = enabled, onClick = onClick),
     )
 }
 
@@ -603,6 +634,34 @@ private fun TrainSelectionCard(
                 style = MaterialTheme.typography.titleSmall,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun H2OnlyBanner() {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = RoundedCornerShape(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Icon(
+                Icons.Default.Info, null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                stringResource(R.string.train_switch_h2_only_banner),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
         }
     }

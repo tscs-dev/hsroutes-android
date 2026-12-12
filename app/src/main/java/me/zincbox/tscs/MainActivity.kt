@@ -11,7 +11,6 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -57,7 +56,6 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     composable<NavRoute.Main> {
-                        val mainVm: MainViewModel = hiltViewModel()
                         val totalUpdatable by mainVm.totalUpdatable.collectAsState()
                         CompositionLocalProvider(
                             LocalHqImageLoader provides mainVm.hqImageLoader,
@@ -93,8 +91,7 @@ class MainActivity : ComponentActivity() {
      * Resolve an [Intent] into a [PendingAction] if it matches supported patterns.
      *
      * Supported patterns:
-     * - `bvecontentservice://androidcall/install.html?id={packId}` → [PendingAction.OpenPack]
-     * - `bvecontentservice://pack/{packId}` → [PendingAction.OpenPack]
+     * - `hsroutes://packages/{packId}` → [PendingAction.OpenPack]
      * - `ACTION_VIEW` with `content://` or `file://` URI → [PendingAction.ImportZip]
      * - `ACTION_SEND` with `EXTRA_STREAM` URI → [PendingAction.ImportZip]
      */
@@ -103,8 +100,8 @@ class MainActivity : ComponentActivity() {
         val action = intent.action
         val data = intent.data
 
-        // Deep link: bvecontentservice:// scheme
-        if (action == Intent.ACTION_VIEW && data != null && data.scheme == "bvecontentservice") {
+        // Deep link: hsroutes:// scheme
+        if (action == Intent.ACTION_VIEW && data != null && data.scheme == "hsroutes") {
             return resolveDeepLink(data)
         }
 
@@ -126,19 +123,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun resolveDeepLink(uri: Uri): PendingAction? {
-        // Legacy format: bvecontentservice://androidcall/install.html?id={packId}
-        val host = uri.host
-        if (host == "androidcall") {
-            val packId = uri.getQueryParameter("id")
-            if (!packId.isNullOrBlank()) return PendingAction.OpenPack(packId)
-        }
+        val segments = uri.pathSegments.orEmpty()
+        if (segments.isEmpty()) return null
 
-        // New format: bvecontentservice://pack/{packId}
-        if (host == "pack") {
-            val packId = uri.pathSegments?.firstOrNull()
-            if (!packId.isNullOrBlank()) return PendingAction.OpenPack(packId)
+        val type = segments[0]
+        val rest = segments.drop(1)
+        return when (type) {
+            "packages" -> {
+                val packId = rest.firstOrNull()?.takeIf { it.isNotBlank() } ?: return null
+                PendingAction.OpenPack(packId)
+            }
+            else -> null
         }
-
-        return null
     }
 }

@@ -23,8 +23,6 @@ import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import me.zincbox.tscs.domain.model.ChecklistPhase
 import me.zincbox.tscs.domain.model.StartupChecklistState
-import me.zincbox.tscs.domain.model.TASK_NOTIFICATION
-import me.zincbox.tscs.domain.model.TaskStatus
 import me.zincbox.tscs.domain.usecase.RunStartupChecklistUseCase
 import me.zincbox.tscs.domain.usecase.RunStartupChecklistUseCase.NotificationPhaseResult
 import javax.inject.Inject

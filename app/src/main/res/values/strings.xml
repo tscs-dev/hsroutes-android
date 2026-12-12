@@ -27,11 +27,11 @@
     <string name="cd_error">失败</string>
 
     <!-- Checklist Tasks -->
-    <string name="task_identity">获取存储权限</string>
+    <string name="task_identity">获取设备信息</string>
     <string name="task_local_scan">扫描本地内容</string>
     <string name="task_source">加载索引</string>
     <string name="task_catalog">加载作品目录</string>
-    <string name="task_devspec">加载设备状态</string>
+    <string name="task_devspec">加载设备策略</string>
     <string name="task_ugc_pop">加载用户交互数据</string>
 
     <!-- Explore Screen -->
@@ -68,8 +68,8 @@
     <string name="confirm_uninstall_pack">确定卸载 %1$s (%2$s) 吗？</string>
     <string name="section_delisted">已下架 / 仅本地</string>
     <string name="confirm_delete_pack">确定删除 %1$s (%2$s) v%3$s 吗？</string>
-    <string name="section_orphan_switched">本地换车包</string>
-    <string name="confirm_delete_switched">确定删除换车包 %s 吗？</string>
+    <string name="section_orphan_switched">本地列车替换内容包</string>
+    <string name="confirm_delete_switched">确定删除列车替换后的内容包 %s 吗？</string>
     <string name="section_unmanaged">本地外部包</string>
     <string name="confirm_delete_file">确定删除 %s 吗？</string>
     <string name="library_empty_title">还没有安装内容</string>
@@ -84,13 +84,13 @@
     <string name="cd_delete">删除</string>
     <string name="hl_needs_import">需在游戏内导入</string>
     <string name="delisted_version_info">v%1$s (在远程一侧已不存在)</string>
-    <string name="switched_route_label">→ 换车: %s</string>
+    <string name="switched_route_label">列车替换: %s</string>
     <string name="switched_route_parent">亲代作品: %s</string>
 
     <!-- Author Avatar -->
     <string name="role_original_author">原作者</string>
     <string name="role_repost_uploader">转载上传者</string>
-    <string name="placeholder_select_pack">从左侧选择线路包以查看详情</string>
+    <string name="placeholder_select_pack">从左侧选择作品以查看详情</string>
 
     <!-- Pack Detail Pane -->
     <string name="detail_not_found">未找到作品</string>
@@ -125,7 +125,7 @@
     <string name="btn_update">更新</string>
     <string name="btn_uninstall">卸载</string>
     <string name="btn_delete_file">删除文件</string>
-    <string name="btn_switch_train">换车</string>
+    <string name="btn_switch_train">替换列车</string>
     <string name="btn_download">下载 %s</string>
     <string name="btn_history_versions">历史版本 (%d)</string>
 
@@ -211,7 +211,7 @@
     <string name="btn_grant_permission">授予存储权限</string>
 
     <!-- Legacy App Banner -->
-    <string name="legacy_banner_text">此设备上之前安装了旧版 Hmmsim 线路库软件。建议卸载旧版以避免冲突。</string>
+    <string name="legacy_banner_text">此设备上之前安装了旧版 Hmmsim 线路库软件。您可以卸载旧版。</string>
     <string name="btn_uninstall_legacy">卸载旧版软件</string>
 
     <!-- Download / Transfer -->
@@ -238,8 +238,10 @@
     <string name="dialog_uninstall_message">确定要卸载 %1$s (%2$s) 吗？本地文件将被删除。</string>
     <string name="btn_confirm_uninstall">确认卸载</string>
 
-    <!-- Checklist: Notification Permission -->
-    <string name="task_notification">获取通知权限</string>
+    <!-- Checklist: Permission -->
+    <string name="task_permission">获取权限</string>
+    <string name="task_permission_awaiting_user">请在下方确认授予权限</string>
+    <string name="splash_storage_desc">HSRoutes 需要存储权限以访问 Hmmsim 的线路文件。</string>
     <string name="splash_notification_desc">HSRoutes 需要通知权限以在下载完成时提醒您。</string>
     <string name="splash_grant_notification">授予通知权限</string>
     <string name="splash_open_notification_settings">前往设置开启通知</string>
@@ -260,33 +262,35 @@
     <string name="cache_zip_inspection">ZIP 信息缓存</string>
     <string name="cache_description_html">描述 HTML 缓存</string>
     <string name="cache_download_temp">未完成的下载任务</string>
-    <string name="cache_switch_temp">未完成的换车任务</string>
+    <string name="cache_switch_temp">未完成的列车替换任务</string>
 
     <!-- Train Switch Screen -->
     <string name="train_switch_title">列车替换</string>
     <string name="train_switch_step_indicator">步骤 %1$d / %2$d</string>
-    <string name="train_switch_step1_title">选择线路包</string>
-    <string name="train_switch_step1_hint">选择要替换列车的线路包</string>
-    <string name="train_switch_step2_title">选择列车源</string>
-    <string name="train_switch_step2_hint">选择包含目标列车的线路包</string>
+    <string name="train_switch_step1_title">选择路线来源</string>
+    <string name="train_switch_step1_hint">选择包含要使用的路线的内容文件</string>
+    <string name="train_switch_step2_title">选择列车来源</string>
+    <string name="train_switch_step2_hint">选择包含要使用的列车的内容文件</string>
     <string name="train_switch_step3_title">选择列车</string>
-    <string name="train_switch_step3_hint">从列车源包中选择要使用的列车</string>
-    <string name="train_switch_no_eligible_packs">没有可用的线路包</string>
-    <string name="train_switch_train_count">包含 %d 种列车</string>
+    <string name="train_switch_step3_hint">选择要使用的列车</string>
+    <string name="train_switch_no_eligible_packs">没有已安装的 Hmmsim 2 内容文件</string>
+    <string name="train_switch_h2_only_banner">仅支持 Hmmsim 2 内容文件</string>
+    <string name="train_switch_format_unsupported">不支持</string>
+    <string name="train_switch_train_count">%d 列车</string>
     <string name="train_switch_start">开始合成</string>
     <string name="train_switch_phase_prepare">正在准备…</string>
-    <string name="train_switch_phase_copy_railway">正在复制铁路数据…</string>
+    <string name="train_switch_phase_copy_railway">正在复制路线数据…</string>
     <string name="train_switch_phase_copy_train">正在复制列车数据…</string>
     <string name="train_switch_phase_rewrite">正在改写路线文件…</string>
-    <string name="train_switch_phase_finalize">正在完成…</string>
+    <string name="train_switch_phase_finalize">正在进行收尾工作…</string>
     <string name="train_switch_done">操作完成</string>
     <string name="train_switch_failed">操作失败</string>
     <string name="train_switch_label_route_source">路线来源</string>
     <string name="train_switch_label_train_source">列车来源</string>
     <string name="train_switch_label_selected_trains">选择的列车</string>
-    <string name="train_switch_search_placeholder">搜索线路包…</string>
+    <string name="train_switch_search_placeholder">搜索文件…</string>
     <string name="train_switch_busy_title">操作进行中</string>
-    <string name="train_switch_busy_message">列车替换正在进行中，请等待完成后再操作。</string>
+    <string name="train_switch_busy_message">正在进行中，请等待完成后再操作。</string>
     <string name="btn_next">下一步</string>
     <string name="btn_back">上一步</string>
     <string name="btn_done">完成</string>
@@ -300,7 +304,7 @@
     <string name="import_confirm_overwrite">文件 %s 已存在，是否覆盖？</string>
     <string name="import_success">导入成功！</string>
     <string name="import_invalid_not_zip">文件不是有效的 ZIP 包</string>
-    <string name="import_invalid_not_hmmsim">这不是有效的 Hmmsim 线路包（缺少必需的文件结构）</string>
+    <string name="import_invalid_not_hmmsim">这不是有效的 Hmmsim 内容包（缺少必需的文件结构）</string>
     <string name="import_invalid_non_utf8">ZIP 包含非 UTF-8 编码的文件名</string>
     <string name="btn_import">导入</string>
     <string name="btn_overwrite">覆盖</string>

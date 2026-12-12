@@ -1,7 +1,6 @@
 package me.zincbox.tscs.ui.splash
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
@@ -27,12 +26,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -53,28 +50,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material3.BottomSheet
-import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SheetState
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -86,8 +76,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -97,13 +87,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import kotlinx.coroutines.delay
 import me.zincbox.tscs.R
 import me.zincbox.tscs.domain.model.ChecklistPhase
 import me.zincbox.tscs.domain.model.ChecklistTask
+import me.zincbox.tscs.domain.model.TASK_PERMISSION
 import me.zincbox.tscs.domain.model.TaskStatus
 import kotlin.time.Duration.Companion.milliseconds
 import androidx.core.net.toUri
@@ -128,7 +118,7 @@ fun SplashChecklistScreen(
 
     // 当进入失败或需要权限阶段时，给一次轻触反馈提示用户注意
     LaunchedEffect(state.phase) {
-        if (state.phase == ChecklistPhase.FAILED || state.phase == ChecklistPhase.NOTIFICATION_PERMISSION) {
+        if (state.phase in setOf(ChecklistPhase.FAILED, ChecklistPhase.PERMISSION_STORAGE, ChecklistPhase.PERMISSION_NOTIFICATION)) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         }
     }
@@ -185,8 +175,8 @@ fun SplashChecklistScreen(
         label = "checklist_progress",
     )
 
-    val showSheet = state.phase == ChecklistPhase.STORAGE_PERMISSION
-            || state.phase == ChecklistPhase.NOTIFICATION_PERMISSION
+    val showSheet = state.phase == ChecklistPhase.PERMISSION_STORAGE
+            || state.phase == ChecklistPhase.PERMISSION_NOTIFICATION
             || state.phase == ChecklistPhase.FAILED
 
     Scaffold(
@@ -285,6 +275,7 @@ fun SplashChecklistScreen(
                         isFirst = isFirst,
                         isLast = isLast,
                         isPrevCompleted = prevCompleted,
+                        phase = state.phase,
                     )
                 }
             }
@@ -323,6 +314,7 @@ private fun TaskStepperItem(
     isFirst: Boolean,
     isLast: Boolean,
     isPrevCompleted: Boolean,
+    phase: ChecklistPhase = ChecklistPhase.NOT_STARTED,
 ) {
     val clipboard = LocalClipboardManager.current
     val haptic = LocalHapticFeedback.current
@@ -386,18 +378,34 @@ private fun TaskStepperItem(
 
                 Spacer(Modifier.width(14.dp))
 
-                // 任务标题
-                Text(
-                    text = stringResource(task.labelRes),
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = if (isRunning || isFailed) FontWeight.SemiBold else FontWeight.Normal,
-                    ),
-                    color = if (isFailed)
-                        MaterialTheme.colorScheme.error
-                    else
-                        MaterialTheme.colorScheme.onSurface,
+                // 任务标题：权限行在等待用户操作时显示引导文案
+                val isPermissionAwaitingUser = task.id == TASK_PERMISSION
+                        && isRunning
+                        && phase in setOf(ChecklistPhase.PERMISSION_STORAGE, ChecklistPhase.PERMISSION_NOTIFICATION)
+                val displayLabel = if (isPermissionAwaitingUser) {
+                    stringResource(R.string.task_permission_awaiting_user)
+                } else {
+                    stringResource(task.labelRes)
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f),
-                )
+                ) {
+                    Text(
+                        text = displayLabel,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = if (isRunning || isFailed) FontWeight.SemiBold else FontWeight.Normal,
+                        ),
+                        color = if (isFailed)
+                            MaterialTheme.colorScheme.error
+                        else
+                            MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (isPermissionAwaitingUser) {
+                        Spacer(Modifier.width(4.dp))
+                        BouncingArrowDown(color = MaterialTheme.colorScheme.primary)
+                    }
+                }
 
                 // 右侧耗时徽章（使用 tnum 等宽数字防止跳动）
                 AnimatedVisibility(
@@ -582,21 +590,32 @@ private fun SplashActionBottomSheet(
                 .navigationBarsPadding(),
         ) {
             when (phase) {
-                ChecklistPhase.STORAGE_PERMISSION -> {
-                    Button(
-                        onClick = onGrantPermission,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp),
+                ChecklistPhase.PERMISSION_STORAGE -> {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = stringResource(R.string.splash_grant_storage),
+                            text = stringResource(R.string.splash_storage_desc),
                             style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = onGrantPermission,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.splash_grant_storage),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                        }
                     }
                 }
-                ChecklistPhase.NOTIFICATION_PERMISSION -> {
+                ChecklistPhase.PERMISSION_NOTIFICATION -> {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxWidth(),
@@ -697,6 +716,28 @@ private fun SplashActionBottomSheet(
             }
         }
     }
+}
+
+@Composable
+private fun BouncingArrowDown(color: Color) {
+    val infiniteTransition = rememberInfiniteTransition(label = "bounce")
+    val offsetY by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "bounce_y",
+    )
+    Icon(
+        Icons.Default.KeyboardArrowDown,
+        contentDescription = null,
+        modifier = Modifier
+            .size(18.dp)
+            .graphicsLayer { translationY = offsetY.dp.toPx() },
+        tint = color,
+    )
 }
 
 @Composable

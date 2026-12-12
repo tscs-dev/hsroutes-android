@@ -32,7 +32,7 @@ import me.zincbox.tscs.domain.model.TASK_CATALOG
 import me.zincbox.tscs.domain.model.TASK_DEVSPEC
 import me.zincbox.tscs.domain.model.TASK_IDENTITY
 import me.zincbox.tscs.domain.model.TASK_LOCAL_SCAN
-import me.zincbox.tscs.domain.model.TASK_NOTIFICATION
+import me.zincbox.tscs.domain.model.TASK_PERMISSION
 import me.zincbox.tscs.domain.model.TASK_SOURCE
 import me.zincbox.tscs.domain.model.TASK_UGC_POP
 import me.zincbox.tscs.domain.model.TaskStatus
@@ -77,24 +77,25 @@ class RunStartupChecklistUseCase @Inject constructor(
         notificationResult: NotificationPhaseResult = NotificationPhaseResult.NEEDS_CHECK,
     ) {
         if (!skipPermissionPhase) {
-            state.update { it.copy(phase = ChecklistPhase.STORAGE_PERMISSION) }
+            state.updateTask(TASK_PERMISSION) { it.copy(status = TaskStatus.RUNNING) }
+            state.update { it.copy(phase = ChecklistPhase.PERMISSION_STORAGE) }
             return // ViewModel resumes after permission grant
         }
 
         // ── Notification permission phase ──────────────────────────
         when (notificationResult) {
             NotificationPhaseResult.NEEDS_CHECK -> {
-                state.updateTask(TASK_NOTIFICATION) { it.copy(status = TaskStatus.RUNNING) }
-                state.update { it.copy(phase = ChecklistPhase.NOTIFICATION_PERMISSION) }
+                state.updateTask(TASK_PERMISSION) { it.copy(status = TaskStatus.RUNNING) }
+                state.update { it.copy(phase = ChecklistPhase.PERMISSION_NOTIFICATION) }
                 return // ViewModel resumes after notification permission grant/skip
             }
             NotificationPhaseResult.GRANTED -> {
-                state.updateTask(TASK_NOTIFICATION) {
+                state.updateTask(TASK_PERMISSION) {
                     it.copy(status = TaskStatus.SUCCESS, durationMs = 0)
                 }
             }
             NotificationPhaseResult.SKIPPED -> {
-                state.updateTask(TASK_NOTIFICATION) {
+                state.updateTask(TASK_PERMISSION) {
                     it.copy(status = TaskStatus.WARNING, durationMs = 0)
                 }
             }

@@ -58,7 +58,7 @@ class TrainSwitchViewModel @Inject constructor(
                 .flatMap { (_, files) -> files }
                 .distinctBy { it.file.absolutePath }
 
-            val packs = h2Bcs.mapNotNull { bcs -> buildLocalPackInfo(bcs, english, catalogPacks) }
+            val packs = h2Bcs.map { bcs -> buildLocalPackInfo(bcs, english, catalogPacks) }
             _state.update { it.copy(h2Packs = packs, isLoadingPacks = false) }
 
             if (preSelectedRoutePackId != null) {
@@ -74,9 +74,9 @@ class TrainSwitchViewModel @Inject constructor(
         bcs: ParsedLocalFile.ManagedBcs,
         english: Boolean,
         catalogPacks: Map<String, me.zincbox.tscs.data.dto.CatalogPackageDto>,
-    ): LocalPackInfo? {
+    ): LocalPackInfo {
         val result = inspectionCache.getOrInspect(bcs.file)
-        val inspected = result as? ZipInspectResult.Inspected ?: return null
+        val inspected = result as? ZipInspectResult.Inspected
 
         val catalogPack = catalogPacks[bcs.packId]
         val displayName = when {
@@ -91,9 +91,9 @@ class TrainSwitchViewModel @Inject constructor(
             version = bcs.version,
             sizeBytes = bcs.sizeBytes,
             displayName = displayName,
-            canSwitchTrain = inspected.canSwitchTrain,
-            isValidHmmsimPack = inspected.isValidHmmsimPack,
-            trainFolders = inspected.trainFolders,
+            canSwitchTrain = inspected?.canSwitchTrain ?: false,
+            isValidHmmsimPack = inspected?.isValidHmmsimPack ?: false,
+            trainFolders = inspected?.trainFolders ?: emptyList(),
         )
     }
 

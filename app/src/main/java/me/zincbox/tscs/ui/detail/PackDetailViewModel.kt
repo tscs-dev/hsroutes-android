@@ -31,6 +31,9 @@ import me.zincbox.tscs.core.common.toUserFriendlyString
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.core.database.DownloadTaskEntity
 import me.zincbox.tscs.core.storage.ExternalWorkspace
+import me.zincbox.tscs.core.storage.HmmsimInstaller
+import me.zincbox.tscs.core.storage.LegacyInstaller
+import me.zincbox.tscs.core.storage.PlatformInstaller
 import me.zincbox.tscs.core.storage.ZipInspectResult
 import me.zincbox.tscs.core.storage.ZipInspectionCache
 import me.zincbox.tscs.data.repository.DownloadRepository
@@ -87,6 +90,8 @@ class PackDetailViewModel @Inject constructor(
     private val telemetryRepo: TelemetryRepository,
     private val logger: AppLogger,
     private val zipInspectionCache: ZipInspectionCache,
+    @HmmsimInstaller private val hmmsimInstaller: PlatformInstaller,
+    @LegacyInstaller private val legacyInstaller: PlatformInstaller,
 ) : ViewModel() {
 
     private val _identifier = MutableStateFlow("")
@@ -322,10 +327,11 @@ class PackDetailViewModel @Inject constructor(
             val inventory = inventoryManager.inventory.value
             val key = PackPlatformKey(packId, platform)
             val files = inventory.bcsGrouped[key] ?: emptyList()
+            val installer = installerFor(platform)
             var deleted = 0
             for (bcs in files) {
                 try {
-                    if (bcs.file.delete()) deleted++
+                    if (installer.uninstall(bcs.file)) deleted++
                 } catch (_: Exception) {}
             }
             if (deleted > 0) {
@@ -334,6 +340,11 @@ class PackDetailViewModel @Inject constructor(
                 logger.info("Detail", "Uninstalled $packId (${platform.apiName}): $deleted files removed")
             }
         }
+    }
+
+    private fun installerFor(platform: GamePlatform): PlatformInstaller = when (platform) {
+        GamePlatform.HMMSIM -> hmmsimInstaller
+        GamePlatform.HMMSIM_LEGACY -> legacyInstaller
     }
 
     fun dismissWebSheet() {
