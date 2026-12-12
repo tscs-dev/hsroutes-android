@@ -40,19 +40,20 @@ fun TscsTopAppBar(
     onSearchQueryChange: (String) -> Unit = {},
     searchPlaceholder: String = "",
     title: String = "",
+    titleContent: @Composable (() -> Unit)? = null,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     TopAppBar(
         title = {
-            if (searchEnabled) {
-                SearchField(
+            when {
+                searchEnabled -> SearchField(
                     query = searchQuery,
                     onQueryChange = onSearchQueryChange,
                     placeholder = searchPlaceholder,
                 )
-            } else {
-                Text(title)
+                titleContent != null -> titleContent()
+                else -> Text(title)
             }
         },
         navigationIcon = navigationIcon,

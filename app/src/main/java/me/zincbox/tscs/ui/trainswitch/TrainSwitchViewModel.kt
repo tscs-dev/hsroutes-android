@@ -22,6 +22,7 @@ import me.zincbox.tscs.data.repository.CatalogRepository
 import me.zincbox.tscs.domain.model.LocalPackInfo
 import me.zincbox.tscs.domain.model.SwitchResult
 import me.zincbox.tscs.domain.model.TrainSwitchUiState
+import me.zincbox.tscs.core.common.toUserFriendlyString
 import me.zincbox.tscs.domain.usecase.TrainSwitchEngine
 import javax.inject.Inject
 
@@ -173,7 +174,7 @@ class TrainSwitchViewModel @Inject constructor(
                     _state.update {
                         it.copy(
                             isRunning = false,
-                            result = SwitchResult.Error(TrainSwitchEngine.formatExceptionChain(e)),
+                            result = SwitchResult.Error(e.toUserFriendlyString()),
                         )
                     }
                 },

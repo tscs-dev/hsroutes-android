@@ -5,12 +5,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
@@ -28,7 +29,6 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Train
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -42,18 +42,22 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,6 +66,8 @@ import me.zincbox.tscs.R
 import me.zincbox.tscs.domain.model.LocalPackInfo
 import me.zincbox.tscs.domain.model.SwitchResult
 import me.zincbox.tscs.domain.usecase.TrainSwitchEngine
+import me.zincbox.tscs.ui.component.TscsTopAppBar
+import me.zincbox.tscs.ui.theme.OnAppBarTeal
 
 private const val TOTAL_STEPS = 4
 
@@ -84,21 +90,20 @@ fun TrainSwitchScreen(
         onBusyChanged(state.isRunning)
     }
 
-    // Block back during running operation
     BackHandler(enabled = state.isRunning) { /* blocked */ }
 
     Scaffold(
         topBar = {
             Column {
-                TopAppBar(
-                    title = {
+                TscsTopAppBar(
+                    titleContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.train_switch_title))
                             Spacer(Modifier.width(12.dp))
                             Text(
                                 stringResource(R.string.train_switch_step_indicator, state.step, TOTAL_STEPS),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = OnAppBarTeal.copy(alpha = 0.7f),
                             )
                         }
                     },
@@ -112,6 +117,7 @@ fun TrainSwitchScreen(
                 )
                 LinearProgressIndicator(
                     progress = { state.step.toFloat() / TOTAL_STEPS },
+                    drawStopIndicator = {},
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -154,7 +160,6 @@ fun TrainSwitchScreen(
                     folders = state.availableTrainFolders,
                     selectedTrains = state.selectedTrains,
                     onToggle = viewModel::toggleTrain,
-                    onRemove = viewModel::removeTrain,
                     onBack = { viewModel.goToStep(2) },
                     onStart = viewModel::startSwitch,
                 )
@@ -185,7 +190,9 @@ private fun Step1SelectRoutePack(
     onCancel: () -> Unit,
     onNext: () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize()) {
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         if (isLoading) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
@@ -207,16 +214,22 @@ private fun Step1SelectRoutePack(
                 }
             }
         } else {
+            // Pinned: hint + search
             Text(
                 stringResource(R.string.train_switch_step1_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-            ) {
-                items(packs, key = { it.file.absolutePath }) { pack ->
+            PackSearchField(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+
+            val filtered = filterPacks(packs, searchQuery)
+            LazyColumn(modifier = Modifier.weight(1f)) {
+                items(filtered, key = { it.file.absolutePath }) { pack ->
                     PackSelectionItem(
                         pack = pack,
                         isSelected = selected?.file?.absolutePath == pack.file.absolutePath,
@@ -248,24 +261,32 @@ private fun Step2SelectTrainSource(
     onBack: () -> Unit,
     onNext: () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize()) {
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        // Pinned: route source card + hint + search
         if (routePack != null) {
             SelectedPackInfoCard(
-                label = stringResource(R.string.train_switch_step1_title),
+                label = stringResource(R.string.train_switch_label_route_source),
                 pack = routePack,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
-
         Text(
             stringResource(R.string.train_switch_step2_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
+        PackSearchField(
+            query = searchQuery,
+            onQueryChange = { searchQuery = it },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
 
+        val filtered = filterPacks(packs, searchQuery)
         LazyColumn(modifier = Modifier.weight(1f)) {
-            items(packs, key = { it.file.absolutePath }) { pack ->
+            items(filtered, key = { it.file.absolutePath }) { pack ->
                 PackSelectionItem(
                     pack = pack,
                     isSelected = selected?.file?.absolutePath == pack.file.absolutePath,
@@ -293,7 +314,6 @@ private fun Step2SelectTrainSource(
 
 // ── Step 3: Select Train Folders ─────────────────────────────────
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Step3SelectTrainFolders(
     routePack: LocalPackInfo?,
@@ -301,45 +321,31 @@ private fun Step3SelectTrainFolders(
     folders: List<String>,
     selectedTrains: Set<String>,
     onToggle: (String) -> Unit,
-    onRemove: (String) -> Unit,
     onBack: () -> Unit,
     onStart: () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        // Pinned: two source cards + hint
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            if (routePack != null && trainPack != null) {
-                Text(
-                    "${routePack.displayName}  ←  ${trainPack.displayName}",
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            if (routePack != null) {
+                SelectedPackInfoCard(
+                    label = stringResource(R.string.train_switch_label_route_source),
+                    pack = routePack,
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(8.dp))
+            }
+            if (trainPack != null) {
+                SelectedPackInfoCard(
+                    label = stringResource(R.string.train_switch_label_train_source),
+                    pack = trainPack,
+                )
+                Spacer(Modifier.height(8.dp))
             }
             Text(
                 stringResource(R.string.train_switch_step3_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-
-        if (selectedTrains.isNotEmpty()) {
-            FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                for (train in selectedTrains.sorted()) {
-                    AssistChip(
-                        onClick = { onRemove(train) },
-                        label = { Text(train) },
-                        leadingIcon = {
-                            Icon(Icons.Default.Train, null, modifier = Modifier.size(16.dp))
-                        },
-                    )
-                }
-            }
         }
 
         LazyColumn(modifier = Modifier.weight(1f)) {
@@ -381,116 +387,145 @@ private fun Step4Execute(
     onClose: () -> Unit,
     onLaunchGame: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        // Summary card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            ),
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        // Pinned: three summary cards
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            if (routePack != null) {
+                SelectedPackInfoCard(
+                    label = stringResource(R.string.train_switch_label_route_source),
+                    pack = routePack,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            if (trainPack != null) {
+                SelectedPackInfoCard(
+                    label = stringResource(R.string.train_switch_label_train_source),
+                    pack = trainPack,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            TrainSelectionCard(
+                label = stringResource(R.string.train_switch_label_selected_trains),
+                trains = selectedTrains,
+            )
+        }
+
+        // Progress / Result area
+        Box(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentAlignment = Alignment.Center,
         ) {
-            Column(Modifier.padding(16.dp)) {
-                Text(
-                    stringResource(R.string.train_switch_step1_title) + ": " + (routePack?.displayName ?: ""),
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    stringResource(R.string.train_switch_step2_title) + ": " + (trainPack?.displayName ?: ""),
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    stringResource(R.string.train_switch_step3_title) + ": " + selectedTrains.sorted().joinToString(", "),
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            when {
+                isRunning -> {
+                    val progressFraction = if (progress != null && progress.total > 0) {
+                        progress.current.toFloat() / progress.total
+                    } else 0f
+                    val phaseText = when (progress?.phase) {
+                        TrainSwitchEngine.SwitchPhase.PREPARE -> stringResource(R.string.train_switch_phase_prepare)
+                        TrainSwitchEngine.SwitchPhase.COPY_RAILWAY -> stringResource(R.string.train_switch_phase_copy_railway)
+                        TrainSwitchEngine.SwitchPhase.COPY_TRAIN -> stringResource(R.string.train_switch_phase_copy_train)
+                        TrainSwitchEngine.SwitchPhase.REWRITE_ROUTES -> stringResource(R.string.train_switch_phase_rewrite)
+                        TrainSwitchEngine.SwitchPhase.FINALIZE -> stringResource(R.string.train_switch_phase_finalize)
+                        null -> stringResource(R.string.train_switch_phase_prepare)
+                    }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(64.dp))
+                        Spacer(Modifier.height(16.dp))
+                        Text(phaseText, style = MaterialTheme.typography.bodyLarge)
+                        Spacer(Modifier.height(12.dp))
+                        LinearProgressIndicator(
+                            progress = { progressFraction },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (progress != null && progress.total > 0) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "${progress.current} / ${progress.total}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                result is SwitchResult.Success -> {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    ) {
+                        Icon(
+                            Icons.Default.CheckCircle, null,
+                            modifier = Modifier.size(64.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            stringResource(R.string.train_switch_done),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                result is SwitchResult.Error -> {
+                    Column(
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .fillMaxWidth(),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Default.Error, null,
+                                modifier = Modifier.size(24.dp),
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                stringResource(R.string.train_switch_failed),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    RoundedCornerShape(6.dp),
+                                )
+                                .padding(8.dp),
+                        ) {
+                            SelectionContainer {
+                                Text(
+                                    text = result.message,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
-        Spacer(Modifier.height(32.dp))
-
-        when {
-            isRunning -> {
-                val progressFraction = if (progress != null && progress.total > 0) {
-                    progress.current.toFloat() / progress.total
-                } else 0f
-                val phaseText = when (progress?.phase) {
-                    TrainSwitchEngine.SwitchPhase.PREPARE -> stringResource(R.string.train_switch_phase_prepare)
-                    TrainSwitchEngine.SwitchPhase.COPY_RAILWAY -> stringResource(R.string.train_switch_phase_copy_railway)
-                    TrainSwitchEngine.SwitchPhase.COPY_TRAIN -> stringResource(R.string.train_switch_phase_copy_train)
-                    TrainSwitchEngine.SwitchPhase.REWRITE_ROUTES -> stringResource(R.string.train_switch_phase_rewrite)
-                    TrainSwitchEngine.SwitchPhase.FINALIZE -> stringResource(R.string.train_switch_phase_finalize)
-                    null -> stringResource(R.string.train_switch_phase_prepare)
+        // Bottom action bar — consistent across all states
+        BottomActionBar {
+            when {
+                isRunning -> {
+                    // No buttons during progress
                 }
-
-                CircularProgressIndicator(modifier = Modifier.size(64.dp))
-                Spacer(Modifier.height(16.dp))
-                Text(phaseText, style = MaterialTheme.typography.bodyLarge)
-                Spacer(Modifier.height(12.dp))
-                LinearProgressIndicator(
-                    progress = { progressFraction },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (progress != null && progress.total > 0) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "${progress.current} / ${progress.total}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                result is SwitchResult.Success -> {
+                    Button(onClick = onClose) { Text(stringResource(R.string.btn_done)) }
                 }
-            }
-            result is SwitchResult.Success -> {
-                Icon(
-                    Icons.Default.CheckCircle, null,
-                    modifier = Modifier.size(64.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    stringResource(R.string.train_switch_done),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.weight(1f))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = onClose) {
-                        Text(stringResource(R.string.btn_close))
-                    }
-                    Button(onClick = onLaunchGame) {
-                        Icon(Icons.Default.RocketLaunch, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.fab_launch_hmmsim2))
-                    }
-                }
-            }
-            result is SwitchResult.Error -> {
-                Icon(
-                    Icons.Default.Error, null,
-                    modifier = Modifier.size(64.dp),
-                    tint = MaterialTheme.colorScheme.error,
-                )
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    result.message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-                Spacer(Modifier.weight(1f))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = onClose) {
-                        Text(stringResource(R.string.btn_close))
-                    }
-                    Button(onClick = onRetry) {
-                        Text(stringResource(R.string.btn_retry))
-                    }
+                result is SwitchResult.Error -> {
+                    OutlinedButton(onClick = onClose) { Text(stringResource(R.string.btn_done)) }
+                    Spacer(Modifier.width(12.dp))
+                    Button(onClick = onRetry) { Text(stringResource(R.string.btn_retry)) }
                 }
             }
         }
@@ -550,6 +585,45 @@ private fun SelectedPackInfoCard(
 }
 
 @Composable
+private fun TrainSelectionCard(
+    label: String,
+    trains: Set<String>,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        ),
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text(
+                trains.sorted().joinToString(", "),
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PackSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        placeholder = { Text(stringResource(R.string.train_switch_search_placeholder)) },
+        singleLine = true,
+        modifier = modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
 private fun BottomActionBar(content: @Composable () -> Unit) {
     Surface(tonalElevation = 3.dp) {
         Row(
@@ -561,6 +635,14 @@ private fun BottomActionBar(content: @Composable () -> Unit) {
         ) {
             content()
         }
+    }
+}
+
+private fun filterPacks(packs: List<LocalPackInfo>, query: String): List<LocalPackInfo> {
+    if (query.isBlank()) return packs
+    val q = query.trim().lowercase()
+    return packs.filter {
+        it.displayName.lowercase().contains(q) || it.packId.lowercase().contains(q)
     }
 }
 

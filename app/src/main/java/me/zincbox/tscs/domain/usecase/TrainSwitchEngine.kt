@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import me.zincbox.tscs.core.common.AppLogger
+import me.zincbox.tscs.core.common.toUserFriendlyString
 import me.zincbox.tscs.core.storage.ExternalWorkspace
 import me.zincbox.tscs.core.storage.FilenameCodec
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
@@ -77,24 +78,6 @@ class TrainSwitchEngine @Inject constructor(
             return sb.toString()
         }
 
-        /** Formats the full exception chain including causes and suppressed. */
-        internal fun formatExceptionChain(e: Throwable): String {
-            val sb = StringBuilder()
-            sb.append(e.javaClass.simpleName).append(": ").append(e.message ?: "(no message)")
-            var cause = e.cause
-            var depth = 0
-            while (cause != null && depth < 5) {
-                sb.append("\nCaused by: ").append(cause.javaClass.simpleName)
-                    .append(": ").append(cause.message ?: "(no message)")
-                cause = cause.cause
-                depth++
-            }
-            for (suppressed in e.suppressed) {
-                sb.append("\nSuppressed: ").append(suppressed.javaClass.simpleName)
-                    .append(": ").append(suppressed.message ?: "(no message)")
-            }
-            return sb.toString()
-        }
     }
 
     /**
@@ -258,7 +241,7 @@ class TrainSwitchEngine @Inject constructor(
             Result.success(targetFile)
         } catch (e: Exception) {
             partFile.delete()
-            logger.error(TAG, "Failed: ${formatExceptionChain(e)}")
+            logger.error(TAG, "Failed: ${e.toUserFriendlyString()}")
             Result.failure(e)
         }
     }

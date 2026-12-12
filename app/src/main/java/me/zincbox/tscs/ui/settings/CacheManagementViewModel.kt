@@ -31,12 +31,13 @@ data class CacheUiState(
     val zipInspectionBytes: Long = 0L,
     val descriptionCacheEntries: Int = 0,
     val downloadTempBytes: Long = 0L,
+    val switchTempBytes: Long = 0L,
     val isLoading: Boolean = true,
     val isClearing: Boolean = false,
 ) {
     val totalBytes: Long
         get() = lqImageCacheBytes + hqImageCacheBytes + catalogSnapshotBytes +
-                zipInspectionBytes + downloadTempBytes
+                zipInspectionBytes + downloadTempBytes + switchTempBytes
 }
 
 @HiltViewModel
@@ -126,9 +127,25 @@ class CacheManagementViewModel @Inject constructor(
             catalogSnapshotCache.clear()
             zipInspectionCache.clearCache()
             contentRepository.clearCache()
-            withContext(Dispatchers.IO) { clearOrphanPartFiles() }
+            withContext(Dispatchers.IO) {
+                clearOrphanPartFiles()
+                val tempDir = workspace.getTempDir()
+                if (tempDir.exists()) tempDir.listFiles()?.forEach { it.delete() }
+            }
             _state.value = _state.value.copy(isClearing = false)
             refreshSizes()
+        }
+    }
+
+    fun clearSwitchTemp() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val tempDir = workspace.getTempDir()
+                if (tempDir.exists()) {
+                    tempDir.listFiles()?.forEach { it.delete() }
+                }
+            }
+            refreshSizesSilent()
         }
     }
 
@@ -141,6 +158,7 @@ class CacheManagementViewModel @Inject constructor(
         val catalogBytes = safeFileSize(snapshotFile) + safeFileSize(etagFile)
         val zipBytes = safeFileSize(zipCacheFile)
         val dlTempBytes = measureDownloadTempFiles()
+        val switchTempBytes = measureSwitchTempFiles()
 
         return CacheUiState(
             lqImageCacheBytes = lqDiskCache.size,
@@ -149,7 +167,17 @@ class CacheManagementViewModel @Inject constructor(
             zipInspectionBytes = zipBytes,
             descriptionCacheEntries = 0, // LRU cache doesn't expose size; show count hint
             downloadTempBytes = dlTempBytes,
+            switchTempBytes = switchTempBytes,
         )
+    }
+
+    private fun measureSwitchTempFiles(): Long {
+        val tempDir = workspace.getTempDir()
+        if (!tempDir.exists()) return 0L
+        return tempDir.listFiles()
+            ?.filter { it.isFile }
+            ?.sumOf { it.length() }
+            ?: 0L
     }
 
     private fun measureDownloadTempFiles(): Long {

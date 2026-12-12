@@ -260,6 +260,7 @@
     <string name="cache_zip_inspection">ZIP 信息缓存</string>
     <string name="cache_description_html">描述 HTML 缓存</string>
     <string name="cache_download_temp">未完成的下载任务</string>
+    <string name="cache_switch_temp">未完成的换车任务</string>
 
     <!-- Train Switch Screen -->
     <string name="train_switch_title">列车替换</string>
@@ -278,12 +279,17 @@
     <string name="train_switch_phase_copy_train">正在复制列车数据…</string>
     <string name="train_switch_phase_rewrite">正在改写路线文件…</string>
     <string name="train_switch_phase_finalize">正在完成…</string>
-    <string name="train_switch_done">合成完成！</string>
+    <string name="train_switch_done">操作完成</string>
+    <string name="train_switch_failed">操作失败</string>
+    <string name="train_switch_label_route_source">路线来源</string>
+    <string name="train_switch_label_train_source">列车来源</string>
+    <string name="train_switch_label_selected_trains">选择的列车</string>
+    <string name="train_switch_search_placeholder">搜索线路包…</string>
     <string name="train_switch_busy_title">操作进行中</string>
     <string name="train_switch_busy_message">列车替换正在进行中，请等待完成后再操作。</string>
     <string name="btn_next">下一步</string>
     <string name="btn_back">上一步</string>
-    <string name="btn_close">关闭</string>
+    <string name="btn_done">完成</string>
     <string name="btn_retry">重试</string>
 
     <!-- Import ZIP Dialog -->

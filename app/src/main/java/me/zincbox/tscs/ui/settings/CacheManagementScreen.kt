@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -152,6 +153,12 @@ fun CacheManagementScreen(
                 label = stringResource(R.string.cache_download_temp),
                 size = formatBytes(state.downloadTempBytes),
                 onClear = viewModel::clearDownloadTemp,
+            )
+            CacheListItem(
+                icon = Icons.Default.SwapHoriz,
+                label = stringResource(R.string.cache_switch_temp),
+                size = formatBytes(state.switchTempBytes),
+                onClear = viewModel::clearSwitchTemp,
             )
 
             Spacer(Modifier.height(32.dp))
