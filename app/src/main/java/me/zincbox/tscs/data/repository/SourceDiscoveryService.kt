@@ -260,7 +260,7 @@ class SourceDiscoveryService @Inject constructor(
         this[key]?.jsonPrimitive?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
 
     companion object {
-        private const val TAG = "SourceDiscovery"
+        private const val TAG = "SrcIndex"
         const val CLIENT_PROTOCOL_VERSION = "2.0"
         private const val MAX_INDEX_DEPTH = 5
 

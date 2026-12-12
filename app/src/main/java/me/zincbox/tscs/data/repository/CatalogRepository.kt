@@ -121,17 +121,17 @@ class CatalogRepository @Inject constructor(
         }
 
         val requestUrl = "$apiUrl/v2/mobile/catalog"
-        logger.info(TAG, "Sync → $requestUrl (ETag: ${cachedEtag ?: "none"})")
+        logger.info(TAG, "Request to $requestUrl (ETag: ${cachedEtag ?: "none"})")
 
         try {
             httpClient.newCall(requestBuilder.build()).execute().use { response ->
-                logger.info(TAG, "Sync ← HTTP ${response.code}")
+                logger.info(TAG, "Got HTTP ${response.code}")
                 when (response.code) {
                     304 -> {
                         val cached = snapshotCache.readSnapshot()
                         if (cached != null) {
                             updateCatalog(cached, isOffline = false)
-                            logger.info(TAG, "304 cache hit: ${cached.packages.size} packages, ${cached.uploaders.size} uploaders")
+                            logger.info(TAG, "Cache hit: ${cached.packages.size} packages, ${cached.uploaders.size} uploaders")
                         }
                         SyncResult.NotModified(cached)
                     }
@@ -142,7 +142,7 @@ class CatalogRepository @Inject constructor(
                         val etag = response.header("ETag")
                         updateCatalog(catalog, isOffline = false)
                         snapshotCache.writeSnapshot(catalog, etag)
-                        logger.info(TAG, "Fresh catalog: ${catalog.packages.size} packages, ${catalog.uploaders.size} uploaders, ETag=$etag")
+                        logger.info(TAG, "New catalog: ${catalog.packages.size} packages, ${catalog.uploaders.size} uploaders, ETag=$etag")
                         SyncResult.Fresh(catalog, etag)
                     }
                     else -> {
@@ -190,7 +190,7 @@ class CatalogRepository @Inject constructor(
         val cached = snapshotCache.readSnapshot() ?: return false
         val devSpec = if (uuid != null) resolveClientRules(cached.clientRules, uuid) else null
         updateCatalog(cached, isOffline = true, devSpec = devSpec)
-        logger.info(TAG, "Loaded offline snapshot: ${cached.packages.size} packages")
+        logger.info(TAG, "Offline mode: ${cached.packages.size} packages")
         return true
     }
 

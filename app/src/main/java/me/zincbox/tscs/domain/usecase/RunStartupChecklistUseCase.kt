@@ -143,8 +143,8 @@ class RunStartupChecklistUseCase @Inject constructor(
             }
             val src = result.activeSource
             val ep = result.endpoints
-            logger.info("Checklist", "Source: ${src.apiUrl}")
-            logger.info("Checklist", "Endpoints: UGC=${ep.ugcServer ?: "none"}, Update=${ep.updateServer ?: "none"}, Telemetry=${ep.telemetryServer ?: "none"}")
+            logger.info(TAG, "Source: ${src.apiUrl}")
+            logger.info(TAG, "Endpoints: UGC=${ep.ugcServer ?: "none"}, Update=${ep.updateServer ?: "none"}, Telemetry=${ep.telemetryServer ?: "none"}")
         }
 
         if (state.value.tasks.first { it.id == TASK_SOURCE }.status == TaskStatus.FAILED) {
@@ -164,14 +164,14 @@ class RunStartupChecklistUseCase @Inject constructor(
                         is CatalogRepository.SyncResult.Fresh -> {
                             val devSpec = catalogRepository.resolveClientRules(result.response.clientRules, uuid)
                             catalogRepository.updateDevSpec(devSpec)
-                            logger.info("Catalog", "Catalog loaded (${result.response.packages.size} packages)")
+                            logger.info(TAG, "Catalog loaded (${result.response.packages.size} packages)")
                             checkCatalogProtocolVersion(result.response.protocolVersion)
                         }
                         is CatalogRepository.SyncResult.NotModified -> {
                             val cachedRules = result.cachedResponse?.clientRules ?: emptyList()
                             val devSpec = catalogRepository.resolveClientRules(cachedRules, uuid)
                             catalogRepository.updateDevSpec(devSpec)
-                            logger.info("Catalog", "304, cache is current")
+                            logger.info(TAG, "Catalog cache hit")
                         }
                         is CatalogRepository.SyncResult.Error ->
                             throw RuntimeException(result.message, result.cause)
@@ -185,14 +185,14 @@ class RunStartupChecklistUseCase @Inject constructor(
                         val result = ugcRepository.fetchPopSequence()
                         val ranks = result.getOrThrow()
                         catalogRepository.updateUgcPopRanks(ranks)
-                        logger.info("Checklist", "UGC pop loaded: ${ranks.size} entries")
+                        logger.info(TAG, "UGC pop loaded: ${ranks.size} entries")
                     }
                 } else {
                     catalogRepository.updateUgcPopRanks(emptyList())
                     state.updateTask(TASK_UGC_POP) {
                         it.copy(status = TaskStatus.SUCCESS, durationMs = 0)
                     }
-                    logger.info("Checklist", "[${TASK_UGC_POP}] skipped (UGC disabled)")
+                    logger.info(TAG, "[${TASK_UGC_POP}] skipped (UGC disabled)")
                 }
             }
             catalogJob.await()
@@ -239,13 +239,13 @@ class RunStartupChecklistUseCase @Inject constructor(
             block()
             val elapsed = System.currentTimeMillis() - start
             state.updateTask(taskId) { it.copy(status = TaskStatus.SUCCESS, durationMs = elapsed) }
-            logger.info("Checklist", "[$taskId] completed in ${elapsed}ms")
+            logger.info(TAG, "[$taskId] completed in ${elapsed}ms")
         } catch (e: Exception) {
             val elapsed = System.currentTimeMillis() - start
             val detail = e.toUserFriendlyString()
             val status = if (critical) TaskStatus.FAILED else TaskStatus.WARNING
             state.updateTask(taskId) { it.copy(status = status, durationMs = elapsed, errorDetail = detail) }
-            logger.error("Checklist", "[$taskId] $status: $detail")
+            logger.error(TAG, "[$taskId] $status: $detail")
         }
     }
 
@@ -264,6 +264,11 @@ class RunStartupChecklistUseCase @Inject constructor(
             val new = transform(current)
             if (compareAndSet(current, new)) return
         }
+    }
+
+    companion object {
+
+        private const val TAG = "Startup"
     }
 }
 

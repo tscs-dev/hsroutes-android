@@ -236,7 +236,7 @@ class PackDetailViewModel @Inject constructor(
                     }
                 }
             } catch (e: me.zincbox.tscs.domain.usecase.StorageNotGrantedException) {
-                logger.error("Detail", "Storage permission not granted for download")
+                logger.error(TAG, "Storage permission not granted for download")
             }
         }
     }
@@ -262,7 +262,7 @@ class PackDetailViewModel @Inject constructor(
             )
             downloadRepo.upsert(entity)
             downloadScheduler.schedule(params.packId, params.platform.apiName)
-            logger.info("Detail", "Enqueued download: ${params.packId} (${params.platform.apiName}) v${params.targetVersion}")
+            logger.info(TAG, "Enqueued download: ${params.packId} (${params.platform.apiName}) v${params.targetVersion}")
         }
         _webSheetAction.value = null
     }
@@ -296,7 +296,7 @@ class PackDetailViewModel @Inject constructor(
             )
             downloadRepo.upsert(entity)
             downloadScheduler.schedule(params.packId, params.platform.apiName)
-            logger.info("Detail", "Enqueued from web intercept: ${params.packId} (${params.platform.apiName})")
+            logger.info(TAG, "Enqueued from web intercept: ${params.packId} (${params.platform.apiName})")
         }
         _webSheetAction.value = null
     }
@@ -309,7 +309,7 @@ class PackDetailViewModel @Inject constructor(
                 try { java.io.File(task.tempFilePath).delete() } catch (_: Exception) {}
             }
             downloadRepo.deleteByKey(packId, platform.apiName)
-            logger.info("Detail", "Cancelled download: $packId (${platform.apiName})")
+            logger.info(TAG, "Cancelled download: $packId (${platform.apiName})")
         }
     }
 
@@ -337,7 +337,7 @@ class PackDetailViewModel @Inject constructor(
             if (deleted > 0) {
                 inventoryManager.refresh()
                 telemetryRepo.reportPackageRemove("${packId}_${platform.apiName}")
-                logger.info("Detail", "Uninstalled $packId (${platform.apiName}): $deleted files removed")
+                logger.info(TAG, "Uninstalled $packId (${platform.apiName}): $deleted files removed")
             }
         }
     }
@@ -398,5 +398,10 @@ class PackDetailViewModel @Inject constructor(
                 canSwitchTrain = canSwitch,
             )
         }.toMap()
+    }
+
+    companion object {
+
+        private val TAG = "PackDetail"
     }
 }

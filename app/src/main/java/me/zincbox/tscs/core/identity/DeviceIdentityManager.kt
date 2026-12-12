@@ -95,7 +95,7 @@ class DeviceIdentityManager @Inject constructor(
             legacyVotes.any { it.lowercase() == winner.lowercase() } -> "legacy recovery"
             else -> "new generation"
         }
-        logger.info("Identity", "Quorum: winner=${winner.take(8)}… source=$source (slot0=${slot0 != null}, modern=$slotPresent/3, legacy=$legacyCount)")
+        logger.info(TAG, "Result: ${winner.take(8)}…, Source=$source (slot0=${slot0 != null}, new=$slotPresent/3, old=$legacyCount)")
 
         writeSlot0(winner)
 
@@ -201,6 +201,7 @@ class DeviceIdentityManager @Inject constructor(
     }
 
     companion object {
+        private const val TAG = "Identity"
         private const val KNOWN_EMULATOR_SSAID = "9774d56d682e549c"
         private val UUID_REGEX = Regex(
             "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",

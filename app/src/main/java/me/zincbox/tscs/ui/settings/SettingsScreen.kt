@@ -1,6 +1,13 @@
 package me.zincbox.tscs.ui.settings
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +29,7 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -42,6 +50,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,9 +62,13 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import kotlinx.coroutines.delay
 import me.zincbox.tscs.R
+import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -212,17 +225,63 @@ fun SettingsScreen(
         ) { Text(stringResource(R.string.settings_diag_log)) }
 
         // UUID
+        var copied by remember { mutableStateOf(false) }
+        LaunchedEffect(copied) {
+            if (copied) {
+                delay(2000L.milliseconds)
+                copied = false
+            }
+        }
         ListItem(
             leadingContent = settingsLeadingContent(null),
             supportingContent = {
-                Text(state.uuid.ifBlank { stringResource(R.string.settings_uuid_generating) })
+                val isReady = state.uuid.isNotBlank()
+                val displayText = remember(state.uuid) {
+                    when {
+                        !isReady -> null
+                        state.uuid.length > 15 -> "${state.uuid.take(8)}…${state.uuid.takeLast(6)}"
+                        else -> state.uuid
+                    }
+                }
+
+                Text(
+                    text = displayText ?: stringResource(R.string.settings_uuid_generating),
+                    fontFamily = if (isReady) FontFamily.Monospace else null,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             },
             trailingContent = {
-                IconButton(onClick = {
-                    clipboardManager.setText(AnnotatedString(state.uuid))
-                    Toast.makeText(context, context.getString(R.string.toast_uuid_copied), Toast.LENGTH_SHORT).show()
-                }) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.cd_copy_uuid))
+                IconButton(
+                    enabled = state.uuid.isNotBlank(),
+                    onClick = {
+                        clipboardManager.setText(AnnotatedString(state.uuid))
+                        copied = true
+                    },
+                ) {
+                    AnimatedContent(
+                        targetState = copied,
+                        transitionSpec = {
+                            (fadeIn(tween(150)) + scaleIn(initialScale = 0.8f, animationSpec = tween(150)))
+                                .togetherWith(
+                                    fadeOut(tween(150)) + scaleOut(targetScale = 0.8f, animationSpec = tween(150)),
+                                )
+                        },
+                        label = "copy_uuid_feedback",
+                    ) { isCopied ->
+                        if (isCopied) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = stringResource(R.string.toast_uuid_copied),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = stringResource(R.string.cd_copy_uuid),
+                            )
+                        }
+                    }
                 }
             },
         ) { Text(stringResource(R.string.settings_device_uuid)) }

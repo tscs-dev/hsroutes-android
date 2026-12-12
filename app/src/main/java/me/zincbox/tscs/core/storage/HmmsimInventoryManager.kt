@@ -43,11 +43,11 @@ class HmmsimInventoryManager @Inject constructor(
         val h2Ext = h2Files.count { it is ParsedLocalFile.UnmanagedExternal }
         val hlExt = hlFiles.count { it is ParsedLocalFile.UnmanagedExternal }
         val switched = h2Files.count { it is ParsedLocalFile.SwitchedRoute }
-        logger.info(TAG, "Scan: H2=${h2Files.size} (${h2Bcs}bcs/${switched}sw/${h2Ext}ext), HL=${hlFiles.size} (${hlBcs}bcs/${hlExt}ext)")
+        logger.info(TAG, "Result: H2=${h2Files.size} (${h2Bcs}bcs/${switched}sw/${h2Ext}ext), HL=${hlFiles.size} (${hlBcs}bcs/${hlExt}ext)")
     }
 
     companion object {
-        private const val TAG = "Inventory"
+        private const val TAG = "LocalPack"
 
         private val NON_ZIP_HIDDEN = setOf(
             ".nomedia", ".bcs_identity", ".bcs_id_v2",
