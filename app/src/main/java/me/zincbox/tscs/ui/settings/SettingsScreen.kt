@@ -104,12 +104,36 @@ fun SettingsScreen(
         )
         SwitchListItem(
             title = stringResource(R.string.settings_pop_sort),
-            subtitle = stringResource(R.string.settings_pop_sort_desc),
             checked = state.popSort,
             onCheckedChange = viewModel::setPopSort,
         )
 
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
+
+        // ── Section: 网络 ──────────────────────────────────────
+        SectionHeader(stringResource(R.string.settings_section_network_storage))
+
+        ListItem(
+            supportingContent = { Text(stringResource(R.string.settings_refresh_data_desc)) },
+            modifier = Modifier.clickable(onClick = onRequestFullReload),
+        ) { Text(stringResource(R.string.settings_refresh_data)) }
+
+        ListItem(
+            supportingContent = { Text(stringResource(R.string.settings_cache_management_desc)) },
+            modifier = Modifier.clickable(onClick = onNavigateToCacheManagement),
+        ) { Text(stringResource(R.string.settings_cache_management)) }
+
+        SwitchListItem(
+            title = stringResource(R.string.settings_ugc_source),
+            checked = state.useUgcSource,
+            onCheckedChange = viewModel::setUseUgcSource,
+        )
+        ListItem(
+            modifier = Modifier.clickable { showSourceDialog = true },
+        ) { Text(stringResource(R.string.settings_source_config)) }
+
+        HorizontalDivider(Modifier.padding(vertical = 12.dp))
+
 
         // ── Section: 游戏 ──────────────────────────────────────
         SectionHeader(stringResource(R.string.settings_section_game))
@@ -144,40 +168,15 @@ fun SettingsScreen(
 
         SwitchListItem(
             title = stringResource(R.string.settings_close_after_launch),
+            subtitle = stringResource(R.string.settings_close_after_launch_desc),
             checked = state.closeAfterLaunch,
             onCheckedChange = viewModel::setCloseAfterLaunch,
         )
 
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
 
-        // ── Section: 网络 ──────────────────────────────────────
-        SectionHeader(stringResource(R.string.settings_section_network))
-
-        SwitchListItem(
-            title = stringResource(R.string.settings_ugc_source),
-            subtitle = stringResource(R.string.settings_ugc_source_desc),
-            checked = state.useUgcSource,
-            onCheckedChange = viewModel::setUseUgcSource,
-        )
-        ListItem(
-            supportingContent = { Text(if (state.useIndexServer) stringResource(R.string.settings_using_index) else stringResource(R.string.settings_using_direct)) },
-            modifier = Modifier.clickable { showSourceDialog = true },
-        ) { Text(stringResource(R.string.settings_source_config)) }
-
-        HorizontalDivider(Modifier.padding(vertical = 12.dp))
-
         // ── Section: 诊断与关于 ──────────────────────────────────
         SectionHeader(stringResource(R.string.settings_section_about))
-
-        ListItem(
-            supportingContent = { Text(stringResource(R.string.settings_refresh_data_desc)) },
-            modifier = Modifier.clickable(onClick = onRequestFullReload),
-        ) { Text(stringResource(R.string.settings_refresh_data)) }
-
-        ListItem(
-            supportingContent = { Text(stringResource(R.string.settings_cache_management_desc)) },
-            modifier = Modifier.clickable(onClick = onNavigateToCacheManagement),
-        ) { Text(stringResource(R.string.settings_cache_management)) }
 
         // Check update
         ListItem(
