@@ -77,7 +77,7 @@ fun AuthorAvatarChip(
 }
 
 /** Derive 1-2 initials from a display name (supports CJK and Latin). */
-private fun deriveInitials(name: String): String {
+internal fun deriveInitials(name: String): String {
     val trimmed = name.trim()
     if (trimmed.isEmpty()) return "?"
     val firstChar = trimmed.first()
@@ -94,7 +94,7 @@ private fun deriveInitials(name: String): String {
 }
 
 /** Fluent-UI-style hash: XOR-rotate over the string chars. */
-private fun avatarColorIndex(name: String): Int {
+internal fun avatarColorIndex(name: String): Int {
     var hash = 0
     for (i in name.indices.reversed()) {
         val ch = name[i].code
@@ -105,7 +105,7 @@ private fun avatarColorIndex(name: String): Int {
 }
 
 /** Material 3-compatible muted palette (12 colors). */
-private val AVATAR_PALETTE = listOf(
+internal val AVATAR_PALETTE = listOf(
     Color(0xFFE57373), // Red 300
     Color(0xFFF06292), // Pink 300
     Color(0xFFBA68C8), // Purple 300

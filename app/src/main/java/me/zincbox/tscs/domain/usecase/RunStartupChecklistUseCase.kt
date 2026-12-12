@@ -12,6 +12,8 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import me.zincbox.tscs.core.common.AppLogger
+import me.zincbox.tscs.core.common.Version
+import me.zincbox.tscs.core.common.toUserFriendlyString
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.identity.DeviceIdentityManager
 import me.zincbox.tscs.core.network.ClientMetadataInterceptor
@@ -30,6 +32,7 @@ import me.zincbox.tscs.domain.model.TASK_CATALOG
 import me.zincbox.tscs.domain.model.TASK_DEVSPEC
 import me.zincbox.tscs.domain.model.TASK_IDENTITY
 import me.zincbox.tscs.domain.model.TASK_LOCAL_SCAN
+import me.zincbox.tscs.domain.model.TASK_NOTIFICATION
 import me.zincbox.tscs.domain.model.TASK_SOURCE
 import me.zincbox.tscs.domain.model.TASK_UGC_POP
 import me.zincbox.tscs.domain.model.TaskStatus
@@ -59,16 +62,42 @@ class RunStartupChecklistUseCase @Inject constructor(
     private val json: Json,
     private val logger: AppLogger,
 ) {
+    enum class NotificationPhaseResult { NEEDS_CHECK, GRANTED, SKIPPED }
+
     /**
      * Runs the full checklist. Call from a ViewModel's coroutineScope.
      *
      * @param state The mutable state flow to update with live task progress.
      * @param skipPermissionPhase True if storage permission was already confirmed.
+     * @param notificationResult Notification permission outcome.
      */
-    suspend fun run(state: MutableStateFlow<StartupChecklistState>, skipPermissionPhase: Boolean = false) {
+    suspend fun run(
+        state: MutableStateFlow<StartupChecklistState>,
+        skipPermissionPhase: Boolean = false,
+        notificationResult: NotificationPhaseResult = NotificationPhaseResult.NEEDS_CHECK,
+    ) {
         if (!skipPermissionPhase) {
-            state.update { it.copy(phase = ChecklistPhase.PERMISSION) }
+            state.update { it.copy(phase = ChecklistPhase.STORAGE_PERMISSION) }
             return // ViewModel resumes after permission grant
+        }
+
+        // ── Notification permission phase ──────────────────────────
+        when (notificationResult) {
+            NotificationPhaseResult.NEEDS_CHECK -> {
+                state.updateTask(TASK_NOTIFICATION) { it.copy(status = TaskStatus.RUNNING) }
+                state.update { it.copy(phase = ChecklistPhase.NOTIFICATION_PERMISSION) }
+                return // ViewModel resumes after notification permission grant/skip
+            }
+            NotificationPhaseResult.GRANTED -> {
+                state.updateTask(TASK_NOTIFICATION) {
+                    it.copy(status = TaskStatus.SUCCESS, durationMs = 0)
+                }
+            }
+            NotificationPhaseResult.SKIPPED -> {
+                state.updateTask(TASK_NOTIFICATION) {
+                    it.copy(status = TaskStatus.WARNING, durationMs = 0)
+                }
+            }
         }
 
         // Warm up language preference cache for the interceptor
@@ -107,8 +136,19 @@ class RunStartupChecklistUseCase @Inject constructor(
         runTask(state, TASK_SOURCE) {
             val result = sourceDiscovery.discoverSource(httpClient)
             catalogRepository.updateFromDiscovery(result)
+
+            // Protocol version hard error: sources.json declares a version beyond client support
+            if (result.protocolTooNew) {
+                throw ProtocolVersionException(
+                    remoteVersion = result.protocolVersion ?: "?",
+                    clientVersion = SourceDiscoveryService.CLIENT_PROTOCOL_VERSION,
+                )
+            }
+
             if (result.activeSource == null) {
-                throw IllegalStateException("No source server found")
+                // Throw the aggregated exception with per-mirror details, or a generic one
+                throw result.error
+                    ?: IllegalStateException("No source server found")
             }
             val src = result.activeSource
             val ep = result.endpoints
@@ -129,12 +169,15 @@ class RunStartupChecklistUseCase @Inject constructor(
             val catalogJob = async {
                 runTask(state, TASK_CATALOG, critical = true) {
                     when (val result = catalogRepository.syncCatalog()) {
-                        is CatalogRepository.SyncResult.Fresh ->
+                        is CatalogRepository.SyncResult.Fresh -> {
                             logger.info("Catalog", "Fresh catalog loaded (${result.response.packages.size} packages)")
+                            // Check CatalogResponse protocolVersion
+                            checkCatalogProtocolVersion(result.response.protocolVersion)
+                        }
                         is CatalogRepository.SyncResult.NotModified ->
                             logger.info("Catalog", "304 Not Modified — cache is current")
                         is CatalogRepository.SyncResult.Error ->
-                            throw RuntimeException(result.message)
+                            throw RuntimeException(result.message, result.cause)
                     }
                 }
             }
@@ -203,6 +246,23 @@ class RunStartupChecklistUseCase @Inject constructor(
         }
     }
 
+    // ── CatalogResponse protocol version guard ──────────────────────
+
+    private fun checkCatalogProtocolVersion(catalogProtocolVersion: String) {
+        try {
+            if (Version(catalogProtocolVersion) > Version(SourceDiscoveryService.CLIENT_PROTOCOL_VERSION)) {
+                throw ProtocolVersionException(
+                    remoteVersion = catalogProtocolVersion,
+                    clientVersion = SourceDiscoveryService.CLIENT_PROTOCOL_VERSION,
+                )
+            }
+        } catch (e: ProtocolVersionException) {
+            throw e
+        } catch (_: Exception) {
+            // Version parse failure — ignore
+        }
+    }
+
     // ── Task runner helper ─────────────────────────────────────────
 
     private suspend fun runTask(
@@ -220,7 +280,7 @@ class RunStartupChecklistUseCase @Inject constructor(
             logger.info("Checklist", "[$taskId] completed in ${elapsed}ms")
         } catch (e: Exception) {
             val elapsed = System.currentTimeMillis() - start
-            val detail = "${e.javaClass.simpleName}: ${e.message}"
+            val detail = e.toUserFriendlyString()
             val status = if (critical) TaskStatus.FAILED else TaskStatus.WARNING
             state.updateTask(taskId) { it.copy(status = status, durationMs = elapsed, errorDetail = detail) }
             logger.error("Checklist", "[$taskId] $status: $detail")
@@ -244,3 +304,14 @@ class RunStartupChecklistUseCase @Inject constructor(
         }
     }
 }
+
+/**
+ * Thrown when the remote protocol version exceeds the client's supported version.
+ * This is a hard error — the user must update the app.
+ */
+class ProtocolVersionException(
+    val remoteVersion: String,
+    val clientVersion: String,
+) : RuntimeException(
+    "服务端协议版本 $remoteVersion 高于客户端支持的 $clientVersion，请更新应用"
+)

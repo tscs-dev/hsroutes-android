@@ -83,6 +83,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import androidx.compose.ui.graphics.painter.ColorPainter
+import me.zincbox.tscs.ui.theme.LocalHqImageLoader
 import kotlinx.coroutines.launch
 import me.zincbox.tscs.core.common.GamePlatform
 import androidx.compose.material.icons.filled.Close
@@ -94,6 +95,8 @@ import me.zincbox.tscs.core.webview.WebViewScenario
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.ui.component.AuthorAvatarChip
 import me.zincbox.tscs.ui.component.BadgeStatus
+import me.zincbox.tscs.ui.component.ClickableMetadataRow
+import me.zincbox.tscs.ui.component.MetadataRow
 import me.zincbox.tscs.ui.component.PlatformBadge
 import me.zincbox.tscs.ui.component.RichContentRenderer
 import me.zincbox.tscs.ui.theme.AppBarTeal
@@ -113,6 +116,7 @@ fun PackDetailPane(
     onExternalUrl: (String) -> Unit,
     onNavigateBack: (() -> Unit)? = null,
     onPackClick: ((String) -> Unit)? = null,
+    onUploaderClick: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: PackDetailViewModel = hiltViewModel(),
 ) {
@@ -246,6 +250,7 @@ fun PackDetailPane(
                     .background(AppBarTeal),
             ) {
                 // Image layer — shrinks and fades as the user scrolls
+                val hqImageLoader = LocalHqImageLoader.current
                 AsyncImage(
                     model = ImageRequest.Builder(LocalContext.current)
                         .data(pack.thumbnail.ifBlank { null })
@@ -253,6 +258,7 @@ fun PackDetailPane(
                         .crossfade(true)
                         .build(),
                     contentDescription = name,
+                    imageLoader = hqImageLoader,
                     placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
                     error = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
                     fallback = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
@@ -333,11 +339,13 @@ fun PackDetailPane(
                     )
                     Spacer(Modifier.width(16.dp))
                     if (uploaderName != null) {
-                        AuthorAvatarChip(
-                            name = uploaderName,
-                            role = stringResource(R.string.role_repost_uploader),
-                            onClick = { /* TODO: navigate to uploader page */ },
-                        )
+                    AuthorAvatarChip(
+                        name = uploaderName,
+                        role = stringResource(R.string.role_repost_uploader),
+                        onClick = onUploaderClick?.let { click ->
+                            { click(pack.uploader) }
+                        },
+                    )
                     }
                 }
             } else if (uploaderName != null) {
@@ -345,7 +353,9 @@ fun PackDetailPane(
                 AuthorAvatarChip(
                     name = uploaderName,
                     role = stringResource(R.string.role_original_author),
-                    onClick = { /* TODO: navigate to uploader page */ },
+                    onClick = onUploaderClick?.let { click ->
+                        { click(pack.uploader) }
+                    },
                 )
             }
         }
@@ -461,14 +471,22 @@ fun PackDetailPane(
                 LeadingIconTab(
                     selected = true,
                     onClick = { },
-                    icon = { Icon(Icons.Default.Inventory2, stringResource(R.string.tab_download)) },
+                    icon = { Icon(
+                        Icons.Default.Inventory2,
+                        stringResource(R.string.tab_download),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ) },
                     text = { Text(stringResource(R.string.tab_download)) },
                 )
                 if (ugcAvailable) {
                     LeadingIconTab(
                         selected = false,
                         onClick = { showComments = true },
-                        icon = { Icon(Icons.AutoMirrored.Default.Comment, stringResource(R.string.tab_comments)) },
+                        icon = { Icon(
+                            Icons.AutoMirrored.Default.Comment,
+                            stringResource(R.string.tab_comments),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ) },
                         text = { Text(stringResource(R.string.tab_comments)) },
                     )
                 }
@@ -511,44 +529,6 @@ fun PackDetailPane(
     } // Scaffold content
 }
 
-@Composable
-private fun MetadataRow(label: String, value: String) {
-    Row(modifier = Modifier.padding(vertical = 2.dp)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(72.dp),
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-    }
-}
-
-@Composable
-private fun ClickableMetadataRow(label: String, value: String, onClick: () -> Unit) {
-    Row(modifier = Modifier.padding(vertical = 2.dp)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(72.dp),
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.clickable(onClick = onClick),
-        )
-    }
-}
 
 /** Full-screen UGC comments page with two-line AppBar. */
 @OptIn(ExperimentalMaterial3Api::class)

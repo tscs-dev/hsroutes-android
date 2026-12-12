@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Train
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -73,7 +74,9 @@ import me.zincbox.tscs.ui.component.TscsTopAppBar
 import me.zincbox.tscs.ui.detail.PackDetailPane
 import me.zincbox.tscs.ui.explore.ExploreScreen
 import me.zincbox.tscs.ui.library.LibraryScreen
+import me.zincbox.tscs.ui.settings.CacheManagementScreen
 import me.zincbox.tscs.ui.settings.SettingsScreen
+import me.zincbox.tscs.ui.uploader.UploaderProfilePane
 import me.zincbox.tscs.ui.theme.OnAppBarTeal
 
 enum class TopDestination(@StringRes val labelRes: Int, val icon: ImageVector) {
@@ -93,6 +96,7 @@ fun TscsAppShell(
     logger: AppLogger,
     prefs: AppPreferencesDataSource,
     totalUpdatable: Int,
+    onRequestFullReload: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -100,8 +104,16 @@ fun TscsAppShell(
     val adaptiveInfo = currentWindowAdaptiveInfo()
     val isCompact = adaptiveInfo.windowSizeClass.windowWidthSizeClass == WindowWidthSizeClass.COMPACT
 
+    val catalogState by catalogRepository.state.collectAsState()
+    val homepageUrl = catalogState.endpoints.homepage
+
+
     // ── Shared state ──────────────────────────────────────────────
-    var selectedDestination by rememberSaveable { mutableStateOf(TopDestination.BULLETIN) }
+    var selectedDestination by rememberSaveable { mutableStateOf(if (homepageUrl.isNullOrBlank()) {
+        TopDestination.EXPLORE
+    } else {
+        TopDestination.BULLETIN
+    }) }
     var showSyncLog by remember { mutableStateOf(false) }
     var exploreSearchQuery by rememberSaveable { mutableStateOf("") }
     var librarySearchQuery by rememberSaveable { mutableStateOf("") }
@@ -160,6 +172,7 @@ fun TscsAppShell(
             configurator = configurator,
             onShowSyncLog = { showSyncLog = true },
             totalUpdatable = totalUpdatable,
+            onRequestFullReload = onRequestFullReload,
         )
     } else {
         WideShell(
@@ -178,6 +191,7 @@ fun TscsAppShell(
             configurator = configurator,
             onShowSyncLog = { showSyncLog = true },
             totalUpdatable = totalUpdatable,
+            onRequestFullReload = onRequestFullReload,
         )
     }
 }
@@ -202,6 +216,7 @@ private fun CompactShell(
     configurator: WebViewConfigurator,
     onShowSyncLog: () -> Unit,
     totalUpdatable: Int,
+    onRequestFullReload: () -> Unit,
 ) {
     val context = LocalContext.current
     val navController = rememberNavController()
@@ -248,7 +263,7 @@ private fun CompactShell(
                     floatingActionButton = {
                         if (selectedDestination == TopDestination.EXPLORE) {
                             FloatingActionButton(onClick = launchGame) {
-                                Icon(Icons.Default.RocketLaunch, contentDescription = fabContentDesc)
+                                Icon(Icons.Default.Train, contentDescription = fabContentDesc)
                             }
                         }
                     },
@@ -261,10 +276,19 @@ private fun CompactShell(
                         catalogRepository = catalogRepository,
                         configurator = configurator,
                         onShowSyncLog = onShowSyncLog,
+                        onRequestFullReload = onRequestFullReload,
+                        onNavigateToCacheManagement = { navController.navigate("cache_management") },
                         modifier = Modifier.padding(innerPadding),
                     )
                 }
             }
+        }
+
+        // Cache management route — covers bottom nav like detail routes
+        composable("cache_management") {
+            CacheManagementScreen(
+                onNavigateBack = { navController.popBackStack() },
+            )
         }
 
         // Detail routes live outside NavigationSuiteScaffold → no bottom nav.
@@ -273,6 +297,7 @@ private fun CompactShell(
             onExternalUrl = { url -> openExternalUrl(context, url) },
             onNavigateBack = { navController.popBackStack() },
             onPackClick = { id -> navController.navigate("pack/$id") },
+            onUploaderClick = { email -> navController.navigate("uploader/$email") },
         )
     }
 }
@@ -297,6 +322,7 @@ private fun WideShell(
     configurator: WebViewConfigurator,
     onShowSyncLog: () -> Unit,
     totalUpdatable: Int,
+    onRequestFullReload: () -> Unit,
 ) {
     val context = LocalContext.current
     val detailNavController = rememberNavController()
@@ -347,7 +373,7 @@ private fun WideShell(
                 floatingActionButton = {
                     if (selectedDestination == TopDestination.EXPLORE) {
                         FloatingActionButton(onClick = launchGame) {
-                            Icon(Icons.Default.RocketLaunch, contentDescription = fabContentDesc)
+                            Icon(Icons.Default.Train, contentDescription = fabContentDesc)
                         }
                     }
                 },
@@ -361,6 +387,12 @@ private fun WideShell(
                     catalogRepository = catalogRepository,
                     configurator = configurator,
                     onShowSyncLog = onShowSyncLog,
+                    onRequestFullReload = onRequestFullReload,
+                    onNavigateToCacheManagement = {
+                        detailNavController.navigate("cache_management") {
+                            popUpTo("empty") { inclusive = false }
+                        }
+                    },
                     modifier = Modifier.padding(innerPadding),
                 )
             }
@@ -378,15 +410,17 @@ private fun WideShell(
                     popExitTransition = { slideOutHorizontally(tween(300)) { it } },
                 ) {
                     composable("empty") { EmptyDetailPlaceholder() }
+                    composable("cache_management") {
+                        CacheManagementScreen(
+                            onNavigateBack = { detailNavController.popBackStack() },
+                        )
+                    }
                     detailRoutes(
                         configurator = configurator,
                         onExternalUrl = { url -> openExternalUrl(context, url) },
                         onNavigateBack = { detailNavController.popBackStack() },
-                        onPackClick = { id ->
-                            detailNavController.navigate("pack/$id") {
-                                popUpTo("empty") { inclusive = false }
-                            }
-                        },
+                        onPackClick = { id -> detailNavController.navigate("pack/$id") },
+                        onUploaderClick = { email -> detailNavController.navigate("uploader/$email") },
                     )
                 }
             }
@@ -401,6 +435,7 @@ private fun NavGraphBuilder.detailRoutes(
     onExternalUrl: (String) -> Unit,
     onNavigateBack: () -> Unit,
     onPackClick: (String) -> Unit,
+    onUploaderClick: (String) -> Unit,
 ) {
     composable(
         route = "pack/{packId}",
@@ -413,9 +448,22 @@ private fun NavGraphBuilder.detailRoutes(
             onExternalUrl = onExternalUrl,
             onNavigateBack = onNavigateBack,
             onPackClick = onPackClick,
+            onUploaderClick = onUploaderClick,
         )
     }
-    // Future: composable("uploader/{email}") { ... }
+    composable(
+        route = "uploader/{email}",
+        arguments = listOf(navArgument("email") { type = NavType.StringType }),
+    ) { entry ->
+        val email = entry.arguments?.getString("email") ?: return@composable
+        UploaderProfilePane(
+            email = email,
+            configurator = configurator,
+            onExternalUrl = onExternalUrl,
+            onNavigateBack = onNavigateBack,
+            onPackClick = onPackClick,
+        )
+    }
 }
 
 // ── Empty detail placeholder ──────────────────────────────────────
@@ -511,12 +559,15 @@ private fun HomeContent(
     catalogRepository: CatalogRepository,
     configurator: WebViewConfigurator,
     onShowSyncLog: () -> Unit,
+    onRequestFullReload: () -> Unit,
+    onNavigateToCacheManagement: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when (selectedDestination) {
         TopDestination.EXPLORE -> ExploreScreen(
             searchQuery = exploreSearchQuery,
             onPackClick = onPackClick,
+            onRequestFullReload = onRequestFullReload,
             modifier = modifier,
         )
         TopDestination.LIBRARY -> LibraryScreen(
@@ -531,6 +582,8 @@ private fun HomeContent(
         )
         TopDestination.SETTINGS -> SettingsScreen(
             onShowSyncLog = onShowSyncLog,
+            onRequestFullReload = onRequestFullReload,
+            onNavigateToCacheManagement = onNavigateToCacheManagement,
             modifier = modifier,
         )
     }

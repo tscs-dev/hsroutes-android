@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -17,6 +18,7 @@ import me.zincbox.tscs.ui.navigation.NavRoute
 import me.zincbox.tscs.ui.navigation.TscsAppShell
 import me.zincbox.tscs.ui.splash.SplashChecklistScreen
 import me.zincbox.tscs.ui.theme.HSRoutesTheme
+import me.zincbox.tscs.ui.theme.LocalHqImageLoader
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -47,15 +49,24 @@ class MainActivity : ComponentActivity() {
                     composable<NavRoute.Main> {
                         val mainVm: MainViewModel = hiltViewModel()
                         val totalUpdatable by mainVm.totalUpdatable.collectAsState()
-                        TscsAppShell(
-                            gameDetector = mainVm.gameDetector,
-                            launchGameUseCase = mainVm.launchGameUseCase,
-                            catalogRepository = mainVm.catalogRepository,
-                            configurator = mainVm.configurator,
-                            logger = mainVm.logger,
-                            prefs = mainVm.prefs,
-                            totalUpdatable = totalUpdatable,
-                        )
+                        CompositionLocalProvider(
+                            LocalHqImageLoader provides mainVm.hqImageLoader,
+                        ) {
+                            TscsAppShell(
+                                gameDetector = mainVm.gameDetector,
+                                launchGameUseCase = mainVm.launchGameUseCase,
+                                catalogRepository = mainVm.catalogRepository,
+                                configurator = mainVm.configurator,
+                                logger = mainVm.logger,
+                                prefs = mainVm.prefs,
+                                totalUpdatable = totalUpdatable,
+                                onRequestFullReload = {
+                                    navController.navigate(NavRoute.SplashChecklist) {
+                                        popUpTo<NavRoute.Main> { inclusive = true }
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
             }

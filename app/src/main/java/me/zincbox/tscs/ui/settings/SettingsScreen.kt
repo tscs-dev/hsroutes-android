@@ -3,6 +3,7 @@ package me.zincbox.tscs.ui.settings
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +25,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -53,6 +55,8 @@ import me.zincbox.tscs.R
 @Composable
 fun SettingsScreen(
     onShowSyncLog: () -> Unit,
+    onRequestFullReload: () -> Unit = {},
+    onNavigateToCacheManagement: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -92,13 +96,13 @@ fun SettingsScreen(
         // ── Section: 显示 ──────────────────────────────────────
         SectionHeader(stringResource(R.string.settings_section_display))
 
-        SwitchItem(
+        SwitchListItem(
             title = stringResource(R.string.settings_prefer_english),
             subtitle = stringResource(R.string.settings_prefer_english_desc),
             checked = state.preferEnglish,
             onCheckedChange = viewModel::setPreferEnglish,
         )
-        SwitchItem(
+        SwitchListItem(
             title = stringResource(R.string.settings_pop_sort),
             subtitle = stringResource(R.string.settings_pop_sort_desc),
             checked = state.popSort,
@@ -117,11 +121,11 @@ fun SettingsScreen(
             "FORCE_HMMSIM_LEGACY" -> "Hmmsim Legacy"
             else -> stringResource(R.string.settings_game_mode_auto)
         }
-        ClickableItem(
-            title = stringResource(R.string.settings_game_mode),
-            subtitle = stringResource(R.string.settings_game_mode_desc, gameModeLabel, state.detectedGameLabel),
-            onClick = { gameModeExpanded = true },
-        ) {
+        Box {
+            ListItem(
+                supportingContent = { Text(stringResource(R.string.settings_game_mode_desc, gameModeLabel, state.detectedGameLabel)) },
+                modifier = Modifier.clickable { gameModeExpanded = true },
+            ) { Text(stringResource(R.string.settings_game_mode)) }
             DropdownMenu(
                 expanded = gameModeExpanded,
                 onDismissRequest = { gameModeExpanded = false },
@@ -138,7 +142,7 @@ fun SettingsScreen(
             }
         }
 
-        SwitchItem(
+        SwitchListItem(
             title = stringResource(R.string.settings_close_after_launch),
             checked = state.closeAfterLaunch,
             onCheckedChange = viewModel::setCloseAfterLaunch,
@@ -149,80 +153,65 @@ fun SettingsScreen(
         // ── Section: 网络 ──────────────────────────────────────
         SectionHeader(stringResource(R.string.settings_section_network))
 
-        SwitchItem(
+        SwitchListItem(
             title = stringResource(R.string.settings_ugc_source),
             subtitle = stringResource(R.string.settings_ugc_source_desc),
             checked = state.useUgcSource,
             onCheckedChange = viewModel::setUseUgcSource,
         )
-        ClickableItem(
-            title = stringResource(R.string.settings_source_config),
-            subtitle = if (state.useIndexServer) stringResource(R.string.settings_using_index) else stringResource(R.string.settings_using_direct),
-            onClick = { showSourceDialog = true },
-        )
+        ListItem(
+            supportingContent = { Text(if (state.useIndexServer) stringResource(R.string.settings_using_index) else stringResource(R.string.settings_using_direct)) },
+            modifier = Modifier.clickable { showSourceDialog = true },
+        ) { Text(stringResource(R.string.settings_source_config)) }
 
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
 
         // ── Section: 诊断与关于 ──────────────────────────────────
         SectionHeader(stringResource(R.string.settings_section_about))
 
-        // Check update
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(enabled = !state.isCheckingUpdate) { viewModel.checkForUpdate() }
-                .padding(vertical = 12.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_check_update), style = MaterialTheme.typography.bodyMedium)
-                if (state.updateError != null) {
-                    Text(
-                        state.updateError!!,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    Text(
-                        stringResource(R.string.settings_version, state.appVersion),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (state.isCheckingUpdate) {
-                CircularProgressIndicator(Modifier.size(24.dp).padding(end = 8.dp))
-            }
-        }
+        ListItem(
+            supportingContent = { Text(stringResource(R.string.settings_refresh_data_desc)) },
+            modifier = Modifier.clickable(onClick = onRequestFullReload),
+        ) { Text(stringResource(R.string.settings_refresh_data)) }
 
-        ClickableItem(
-            title = stringResource(R.string.settings_diag_log),
-            subtitle = stringResource(R.string.settings_diag_log_desc),
-            onClick = onShowSyncLog,
-        )
+        ListItem(
+            supportingContent = { Text(stringResource(R.string.settings_cache_management_desc)) },
+            modifier = Modifier.clickable(onClick = onNavigateToCacheManagement),
+        ) { Text(stringResource(R.string.settings_cache_management)) }
+
+        // Check update
+        ListItem(
+            supportingContent = {
+                Text(
+                    state.updateError
+                        ?: stringResource(R.string.settings_version, state.appVersion),
+                )
+            },
+            trailingContent = if (state.isCheckingUpdate) {
+                { CircularProgressIndicator(Modifier.size(24.dp)) }
+            } else null,
+            modifier = Modifier.clickable(enabled = !state.isCheckingUpdate) { viewModel.checkForUpdate() },
+        ) { Text(stringResource(R.string.settings_check_update)) }
+
+        ListItem(
+            supportingContent = { Text(stringResource(R.string.settings_diag_log_desc)) },
+            modifier = Modifier.clickable(onClick = onShowSyncLog),
+        ) { Text(stringResource(R.string.settings_diag_log)) }
 
         // UUID
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_device_uuid), style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    state.uuid.ifBlank { stringResource(R.string.settings_uuid_generating) },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = {
-                clipboardManager.setText(AnnotatedString(state.uuid))
-                Toast.makeText(context, context.getString(R.string.toast_uuid_copied), Toast.LENGTH_SHORT).show()
-            }) {
-                Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.cd_copy_uuid))
-            }
-        }
+        ListItem(
+            supportingContent = {
+                Text(state.uuid.ifBlank { stringResource(R.string.settings_uuid_generating) })
+            },
+            trailingContent = {
+                IconButton(onClick = {
+                    clipboardManager.setText(AnnotatedString(state.uuid))
+                    Toast.makeText(context, context.getString(R.string.toast_uuid_copied), Toast.LENGTH_SHORT).show()
+                }) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.cd_copy_uuid))
+                }
+            },
+        ) { Text(stringResource(R.string.settings_device_uuid)) }
 
         Spacer(Modifier.height(8.dp))
 
@@ -249,49 +238,19 @@ private fun SectionHeader(title: String) {
 }
 
 @Composable
-private fun SwitchItem(
+private fun SwitchListItem(
     title: String,
     subtitle: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 8.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium)
-            if (subtitle != null) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-@Composable
-private fun ClickableItem(
-    title: String,
-    subtitle: String? = null,
-    onClick: () -> Unit,
-    trailingContent: @Composable (() -> Unit)? = null,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
-    ) {
-        Text(title, style = MaterialTheme.typography.bodyMedium)
-        if (subtitle != null) {
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        trailingContent?.invoke()
-    }
+    ListItem(
+        supportingContent = if (subtitle != null) {
+            { Text(subtitle) }
+        } else null,
+        trailingContent = { Switch(checked = checked, onCheckedChange = onCheckedChange) },
+        modifier = Modifier.clickable { onCheckedChange(!checked) },
+    ) { Text(title) }
 }
 
 // ── Source server edit dialog ─────────────────────────────────────

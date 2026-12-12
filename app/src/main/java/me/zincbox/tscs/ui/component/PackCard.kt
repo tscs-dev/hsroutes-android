@@ -35,9 +35,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import me.zincbox.tscs.ui.theme.LocalHqImageLoader
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -74,14 +78,23 @@ fun PackCard(
         ) {
             val lqUrl = pack.catalog.thumbnailLq.ifBlank { null }
             val fullUrl = pack.catalog.thumbnail.ifBlank { null }
+            val hasLq = lqUrl != null
+            val hqImageLoader = LocalHqImageLoader.current
+            val platformContext = LocalPlatformContext.current
+            val imageLoader = if (hasLq) {
+                SingletonImageLoader.get(platformContext)
+            } else {
+                hqImageLoader
+            }
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
-                    .data(lqUrl ?: fullUrl)
+                    .data(if (hasLq) lqUrl else fullUrl)
                     .placeholderMemoryCacheKey(fullUrl)
                     .crossfade(true)
                     .memoryCachePolicy(CachePolicy.ENABLED)
                     .build(),
                 contentDescription = name,
+                imageLoader = imageLoader,
                 placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
                 error = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
                 fallback = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),

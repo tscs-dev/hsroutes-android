@@ -7,7 +7,8 @@ enum class TaskStatus { PENDING, RUNNING, SUCCESS, WARNING, FAILED }
 
 enum class ChecklistPhase {
     NOT_STARTED,
-    PERMISSION,
+    STORAGE_PERMISSION,
+    NOTIFICATION_PERMISSION,
     LOCAL_INIT,
     SOURCE_DISCOVERY,
     REMOTE_SYNC,
@@ -28,9 +29,11 @@ data class StartupChecklistState(
     val phase: ChecklistPhase = ChecklistPhase.NOT_STARTED,
     val canProceed: Boolean = false,
     val hasOfflineSnapshot: Boolean = false,
+    val notificationDeniedPermanently: Boolean = false,
 )
 
 fun defaultTasks(): List<ChecklistTask> = listOf(
+    ChecklistTask(id = TASK_NOTIFICATION, labelRes = R.string.task_notification),
     ChecklistTask(id = TASK_IDENTITY, labelRes = R.string.task_identity),
     ChecklistTask(id = TASK_LOCAL_SCAN, labelRes = R.string.task_local_scan),
     ChecklistTask(id = TASK_SOURCE, labelRes = R.string.task_source),
@@ -39,6 +42,7 @@ fun defaultTasks(): List<ChecklistTask> = listOf(
     ChecklistTask(id = TASK_UGC_POP, labelRes = R.string.task_ugc_pop),
 )
 
+const val TASK_NOTIFICATION = "notification"
 const val TASK_IDENTITY = "identity"
 const val TASK_LOCAL_SCAN = "local_scan"
 const val TASK_SOURCE = "source"

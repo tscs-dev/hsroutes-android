@@ -55,6 +55,7 @@ import me.zincbox.tscs.ui.component.PackCard
 fun ExploreScreen(
     searchQuery: String,
     onPackClick: (String) -> Unit,
+    onRequestFullReload: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: ExploreViewModel = hiltViewModel(),
 ) {
@@ -78,7 +79,7 @@ fun ExploreScreen(
 
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
-        onRefresh = { viewModel.refresh() },
+        onRefresh = onRequestFullReload,
         modifier = modifier.fillMaxSize(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -146,9 +147,6 @@ fun ExploreScreen(
                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                     modifier = Modifier.weight(1f),
                                 )
-                                TextButton(onClick = { viewModel.refresh() }) {
-                                    Text(stringResource(R.string.btn_reconnect))
-                                }
                             }
                         }
                     }

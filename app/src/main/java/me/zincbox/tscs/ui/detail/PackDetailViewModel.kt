@@ -27,6 +27,7 @@ import me.zincbox.tscs.data.dto.UploaderDto
 import me.zincbox.tscs.data.repository.CatalogRepository
 import me.zincbox.tscs.data.repository.ContentRepository
 import me.zincbox.tscs.core.common.AppLogger
+import me.zincbox.tscs.core.common.toUserFriendlyString
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.core.database.DownloadTaskEntity
 import me.zincbox.tscs.core.storage.ExternalWorkspace
@@ -178,7 +179,7 @@ class PackDetailViewModel @Inject constructor(
     private suspend fun fetchPackDetail(identifier: String) {
         catalogRepo.fetchPackDetail(identifier)
             .onSuccess { _detailResponse.value = it }
-            .onFailure { _detailError.value = "${it.javaClass.simpleName}: ${it.message}" }
+            .onFailure { _detailError.value = it.toUserFriendlyString() }
     }
 
     private suspend fun fetchDescription(identifier: String) {

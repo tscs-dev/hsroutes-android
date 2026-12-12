@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.AppLogger
+import me.zincbox.tscs.core.common.toUserFriendlyString
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.crypto.ChecksumSigner
 import me.zincbox.tscs.core.database.DownloadStatus
@@ -153,7 +154,7 @@ class PackTransferExecutor @Inject constructor(
                     notificationManager.cancel(notifId)
                     return@withContext TransferResult.Paused
                 }
-                fail(task, notifId, startTimeMs, "${e.javaClass.simpleName}: ${e.message}")
+                fail(task, notifId, startTimeMs, e.toUserFriendlyString())
             }
         }
 

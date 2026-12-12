@@ -81,7 +81,7 @@ class CatalogRepository @Inject constructor(
     sealed class SyncResult {
         data class Fresh(val response: CatalogResponse, val etag: String?) : SyncResult()
         data object NotModified : SyncResult()
-        data class Error(val message: String) : SyncResult()
+        data class Error(val message: String, val cause: Throwable? = null) : SyncResult()
     }
 
     /**
@@ -128,14 +128,14 @@ class CatalogRepository @Inject constructor(
                     else -> {
                         val msg = "HTTP ${response.code}: ${response.message}"
                         logger.error(TAG, "Sync failed: $msg")
-                        SyncResult.Error(msg)
+                        SyncResult.Error(msg, RuntimeException(msg))
                     }
                 }
             }
         } catch (e: Exception) {
             val msg = "${e.javaClass.simpleName}: ${e.message}"
             logger.error(TAG, "Sync error: $msg")
-            SyncResult.Error(msg)
+            SyncResult.Error(msg, e)
         }
     }
 

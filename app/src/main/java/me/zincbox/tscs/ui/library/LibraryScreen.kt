@@ -1,6 +1,8 @@
 package me.zincbox.tscs.ui.library
 
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,9 +51,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import me.zincbox.tscs.R
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,6 +72,7 @@ import me.zincbox.tscs.ui.component.LegacyAppBanner
 import me.zincbox.tscs.ui.component.PlatformBadge
 import me.zincbox.tscs.ui.component.BadgeStatus
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Train
 import me.zincbox.tscs.core.storage.ParsedLocalFile
 
 @Composable
@@ -334,36 +341,82 @@ private fun SectionHeader(title: String) {
 @Composable
 private fun DownloadTaskRow(task: DownloadTaskState, viewModel: LibraryViewModel) {
     val name = task.titleLo.ifBlank { task.packId }
-    Card(modifier = Modifier.fillMaxWidth()) {
+    val isFailed = task.status == DownloadStatus.FAILED
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = if (isFailed) CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f),
+        ) else CardDefaults.cardColors(),
+    ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PlatformBadge(
                     platform = task.platform,
-                    status = BadgeStatus.DOWNLOADING,
+                    status = if (isFailed) BadgeStatus.NOT_INSTALLED else BadgeStatus.DOWNLOADING,
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 Text("v${task.targetVersion}", style = MaterialTheme.typography.bodySmall)
             }
             Spacer(Modifier.height(4.dp))
-            LinearProgressIndicator(
-                progress = { task.progress },
-                drawStopIndicator = {},
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(2.dp))
-            Row {
-                val statusText = when (task.status) {
-                    DownloadStatus.PENDING -> stringResource(R.string.download_status_pending)
-                    DownloadStatus.RUNNING -> formatSpeed(task.speedBytesPerSec)
-                    DownloadStatus.PAUSED -> stringResource(R.string.download_status_paused)
-                    DownloadStatus.VERIFYING -> stringResource(R.string.download_status_verifying)
-                    DownloadStatus.FAILED -> stringResource(R.string.download_status_failed, task.errorMessage ?: stringResource(R.string.download_status_unknown_error))
-                    else -> ""
+
+            if (isFailed) {
+                // Failed state: status header + full-width error detail block
+                Text(
+                    text = stringResource(R.string.download_status_failed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (!task.errorMessage.isNullOrBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                MaterialTheme.colorScheme.surfaceContainerHighest,
+                                RoundedCornerShape(6.dp),
+                            )
+                            .padding(8.dp),
+                    ) {
+                        SelectionContainer {
+                            Text(
+                                text = task.errorMessage,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
                 }
-                Text(statusText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                TextButton(onClick = { viewModel.cancelTask(task.packId, task.platform) }) {
-                    Text(stringResource(R.string.btn_cancel), style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = { viewModel.cancelTask(task.packId, task.platform) }) {
+                        Text(stringResource(R.string.btn_cancel), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            } else {
+                // Normal (non-failed) state
+                LinearProgressIndicator(
+                    progress = { task.progress },
+                    drawStopIndicator = {},
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(2.dp))
+                Row {
+                    val statusText = when (task.status) {
+                        DownloadStatus.PENDING -> stringResource(R.string.download_status_pending)
+                        DownloadStatus.RUNNING -> formatSpeed(task.speedBytesPerSec)
+                        DownloadStatus.PAUSED -> stringResource(R.string.download_status_paused)
+                        DownloadStatus.VERIFYING -> stringResource(R.string.download_status_verifying)
+                        else -> ""
+                    }
+                    Text(statusText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { viewModel.cancelTask(task.packId, task.platform) }) {
+                        Text(stringResource(R.string.btn_cancel), style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
         }
@@ -461,14 +514,22 @@ private fun InstalledPackCard(
         }
 
         // ── Switched route sub-items attached to this pack ──
+        // Intercept clicks so they don't bubble up to the card's onClick (detail page)
         val allSwitched = pack.platformStates.values.flatMap { it.switchedRoutes }
         if (allSwitched.isNotEmpty()) {
             HorizontalDivider()
-            Column(modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 4.dp, bottom = 8.dp)) {
+            Column(
+                modifier = Modifier
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    ) { /* consume click – do not open detail page */ }
+                    .padding(start = 24.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
+            ) {
                 for (sr in allSwitched) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            Icons.Default.SwapHoriz,
+                            Icons.Default.Train,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

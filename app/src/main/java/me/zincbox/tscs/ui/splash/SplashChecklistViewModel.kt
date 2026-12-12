@@ -15,9 +15,18 @@ import me.zincbox.tscs.data.repository.CatalogRepository
 import me.zincbox.tscs.data.repository.TelemetryRepository
 import me.zincbox.tscs.data.repository.UpdateRepository
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+import dagger.hilt.android.qualifiers.ApplicationContext
 import me.zincbox.tscs.domain.model.ChecklistPhase
 import me.zincbox.tscs.domain.model.StartupChecklistState
+import me.zincbox.tscs.domain.model.TASK_NOTIFICATION
+import me.zincbox.tscs.domain.model.TaskStatus
 import me.zincbox.tscs.domain.usecase.RunStartupChecklistUseCase
+import me.zincbox.tscs.domain.usecase.RunStartupChecklistUseCase.NotificationPhaseResult
 import javax.inject.Inject
 
 sealed interface NavigationTarget {
@@ -26,6 +35,7 @@ sealed interface NavigationTarget {
 
 @HiltViewModel
 class SplashChecklistViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val runChecklist: RunStartupChecklistUseCase,
     private val permissionHelper: StoragePermissionHelper,
     private val catalogRepository: CatalogRepository,
@@ -48,6 +58,26 @@ class SplashChecklistViewModel @Inject constructor(
         startChecklist(skipPermission = true)
     }
 
+    fun onNotificationPermissionResult(granted: Boolean, shouldShowRationale: Boolean) {
+        if (granted) {
+            startChecklist(
+                skipPermission = true,
+                notificationResult = NotificationPhaseResult.GRANTED,
+            )
+        } else {
+            if (!shouldShowRationale) {
+                _state.value = _state.value.copy(notificationDeniedPermanently = true)
+            }
+        }
+    }
+
+    fun onSkipNotificationPermission() {
+        startChecklist(
+            skipPermission = true,
+            notificationResult = NotificationPhaseResult.SKIPPED,
+        )
+    }
+
     fun onRetryFailed() {
         _state.value = StartupChecklistState()
         startChecklist(skipPermission = permissionHelper.hasPermission())
@@ -60,9 +90,21 @@ class SplashChecklistViewModel @Inject constructor(
         }
     }
 
-    private fun startChecklist(skipPermission: Boolean = permissionHelper.hasPermission()) {
+    private fun hasNotificationPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return ContextCompat.checkSelfPermission(
+            appContext, Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun startChecklist(
+        skipPermission: Boolean = permissionHelper.hasPermission(),
+        notificationResult: NotificationPhaseResult =
+            if (hasNotificationPermission()) NotificationPhaseResult.GRANTED
+            else NotificationPhaseResult.NEEDS_CHECK,
+    ) {
         viewModelScope.launch {
-            runChecklist.run(_state, skipPermissionPhase = skipPermission)
+            runChecklist.run(_state, skipPermissionPhase = skipPermission, notificationResult = notificationResult)
 
             if (_state.value.phase == ChecklistPhase.DONE) {
                 // Brief delay so user can see all green checks

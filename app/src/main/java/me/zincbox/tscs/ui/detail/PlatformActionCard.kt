@@ -2,7 +2,9 @@ package me.zincbox.tscs.ui.detail
 
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material3.AssistChip
@@ -32,6 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.GamePlatform
@@ -64,9 +70,15 @@ fun PlatformActionCard(
     val isActive = task != null && task.status in setOf(
         DownloadStatus.PENDING, DownloadStatus.RUNNING, DownloadStatus.VERIFYING,
     )
+    val isFailed = task != null && task.status == DownloadStatus.FAILED
 
     val accentColor = MaterialTheme.colorScheme.primary
-    val border = if (isActive) BorderStroke(2.dp, accentColor) else null
+    val errorColor = MaterialTheme.colorScheme.error
+    val border = when {
+        isFailed -> BorderStroke(2.dp, errorColor.copy(alpha = 0.5f))
+        isActive -> BorderStroke(2.dp, accentColor)
+        else -> null
+    }
 
     OutlinedCard(
         modifier = modifier.fillMaxWidth(),
@@ -180,6 +192,42 @@ fun PlatformActionCard(
                         )
                         IconButton(onClick = onCancel) {
                             Icon(Icons.Default.Cancel, contentDescription = stringResource(R.string.cd_cancel))
+                        }
+                    }
+                } else if (isFailed) {
+                    // Failed download: status header + full-width error detail + dismiss button
+                    Text(
+                        text = stringResource(R.string.download_status_failed),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = errorColor,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (!task!!.errorMessage.isNullOrBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    RoundedCornerShape(6.dp),
+                                )
+                                .padding(8.dp),
+                        ) {
+                            SelectionContainer {
+                                Text(
+                                    text = task.errorMessage,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                        TextButton(onClick = onCancel) {
+                            Text(stringResource(R.string.btn_cancel), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 } else {

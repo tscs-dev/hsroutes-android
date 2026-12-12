@@ -2,6 +2,7 @@ package me.zincbox.tscs.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import coil3.ImageLoader
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -12,6 +13,7 @@ import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
 import me.zincbox.tscs.core.webview.WebViewConfigurator
 import me.zincbox.tscs.data.repository.CatalogRepository
+import me.zincbox.tscs.di.HqImageLoaderQualifier
 import me.zincbox.tscs.domain.usecase.LaunchGameUseCase
 import me.zincbox.tscs.domain.usecase.ObserveRichCatalogUseCase
 import javax.inject.Inject
@@ -28,6 +30,7 @@ class MainViewModel @Inject constructor(
     val configurator: WebViewConfigurator,
     val logger: AppLogger,
     val prefs: AppPreferencesDataSource,
+    @HqImageLoaderQualifier val hqImageLoader: ImageLoader,
     observeRichCatalog: ObserveRichCatalogUseCase,
 ) : ViewModel() {
 

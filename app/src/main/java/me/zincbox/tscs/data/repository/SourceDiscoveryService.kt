@@ -24,6 +24,10 @@ data class SourceDiscoveryResult(
     val endpoints: ServiceEndpoints,
     val protocolVersion: String?,
     val diagnosticLog: List<String>,
+    /** Aggregated error when discovery fails (carries per-mirror suppressed exceptions). */
+    val error: Throwable? = null,
+    /** True when the remote protocol version exceeds client support. */
+    val protocolTooNew: Boolean = false,
 )
 
 data class ActiveSource(
@@ -82,7 +86,9 @@ class SourceDiscoveryService @Inject constructor(
         var updateServer: String? = null
         var telemetryServer: String? = null
         var protocolVersion: String? = null
+        var protocolTooNew = false
 
+        val mirrorErrors = mutableListOf<Throwable>()
         val visitedUrls = mutableSetOf<String>()
         val queue = ArrayDeque<Pair<String, Int>>() // (url, depth)
 
@@ -104,6 +110,7 @@ class SourceDiscoveryService @Inject constructor(
             } catch (e: Exception) {
                 log.add("  Failed: ${e.javaClass.simpleName}: ${e.message}")
                 logger.warn(TAG, "Failed $sourcesUrl: ${e.message}")
+                mirrorErrors.add(RuntimeException("$sourcesUrl", e))
                 continue
             }
 
@@ -123,8 +130,9 @@ class SourceDiscoveryService @Inject constructor(
                             protocolVersion = ver
                             log.add("  Protocol: $ver")
                             if (isProtocolTooNew(ver)) {
-                                log.add("  WARNING: protocol $ver > client support")
-                                logger.warn(TAG, "Protocol $ver exceeds client support")
+                                protocolTooNew = true
+                                log.add("  ERROR: protocol $ver > client support ($CLIENT_PROTOCOL_VERSION)")
+                                logger.error(TAG, "Protocol $ver exceeds client support ($CLIENT_PROTOCOL_VERSION)")
                             }
                         }
                         "Index" -> {
@@ -163,7 +171,19 @@ class SourceDiscoveryService @Inject constructor(
             } catch (e: Exception) {
                 log.add("  Parse error: ${e.javaClass.simpleName}: ${e.message}")
                 logger.error(TAG, "Parse error $sourcesUrl: ${e.message}")
+                mirrorErrors.add(RuntimeException("Parse $sourcesUrl", e))
             }
+        }
+
+        // Build aggregated error when no source was found
+        val aggregatedError: Throwable? = if (activeSource == null && mirrorErrors.isNotEmpty()) {
+            val primary = RuntimeException(
+                "Failed to fetch from index"
+            )
+            for (me in mirrorErrors) primary.addSuppressed(me)
+            primary
+        } else {
+            null
         }
 
         return SourceDiscoveryResult(
@@ -171,6 +191,8 @@ class SourceDiscoveryService @Inject constructor(
             endpoints = ServiceEndpoints(homepage, ugcServer, updateServer, telemetryServer),
             protocolVersion = protocolVersion,
             diagnosticLog = log,
+            error = aggregatedError,
+            protocolTooNew = protocolTooNew,
         )
     }
 
@@ -185,6 +207,7 @@ class SourceDiscoveryService @Inject constructor(
 
         log.add("Direct source: $serverUrl")
 
+        var directError: Throwable? = null
         val source = if (serverUrl.lowercase().endsWith(".json")) {
             try {
                 val body = fetchString(httpClient, serverUrl)
@@ -199,6 +222,7 @@ class SourceDiscoveryService @Inject constructor(
                 )
             } catch (e: Exception) {
                 log.add("  Failed to parse source JSON: ${e.message}")
+                directError = RuntimeException("Failed to fetch from source: $serverUrl", e)
                 null
             }
         } else {
@@ -210,6 +234,7 @@ class SourceDiscoveryService @Inject constructor(
             endpoints = ServiceEndpoints(),
             protocolVersion = null,
             diagnosticLog = log,
+            error = if (source == null) directError else null,
         )
     }
 
@@ -240,7 +265,7 @@ class SourceDiscoveryService @Inject constructor(
         private const val MAX_INDEX_DEPTH = 5
 
         const val DEFAULT_INDEX_SERVERS =
-            "http://api.zbx1425.cn/bcs-index,https://bvecontentservice.gitee.io/bcs-index,https://bvecontentservice.github.io/bcs-index"
-        const val DEFAULT_SOURCE_SERVER = "http://api.bvecs.zbx1425.cn"
+            "https://api.zbx1425.cn/bcs-index,http://api.zbx1425.cn/bcs-index"
+        const val DEFAULT_SOURCE_SERVER = "https://api.bvecs.zbx1425.cn"
     }
 }
