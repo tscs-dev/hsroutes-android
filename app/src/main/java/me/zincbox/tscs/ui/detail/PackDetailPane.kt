@@ -92,6 +92,7 @@ import me.zincbox.tscs.core.webview.UgcChildWindowCallbacks
 import me.zincbox.tscs.core.webview.WebViewConfigurator
 import me.zincbox.tscs.core.webview.WebViewScenario
 import me.zincbox.tscs.core.database.DownloadStatus
+import me.zincbox.tscs.ui.component.AuthorAvatarChip
 import me.zincbox.tscs.ui.component.BadgeStatus
 import me.zincbox.tscs.ui.component.PlatformBadge
 import me.zincbox.tscs.ui.component.RichContentRenderer
@@ -190,6 +191,18 @@ fun PackDetailPane(
         if (currentState.preferEnglish && pack.nameEn.isNotBlank()) pack.nameEn else pack.nameLo
     } else ""
 
+    // Declare scroll-related state BEFORE the showComments early-return so
+    // they stay in the composition tree and preserve positions across
+    // detail <-> comments transitions.
+    val scrollState = rememberScrollState()
+    val coroutineScope = rememberCoroutineScope()
+    var downloadSectionY by remember { mutableIntStateOf(0) }
+    val expandedHeight = 220.dp
+    val collapsedHeight = TopAppBarDefaults.LargeAppBarCollapsedHeight
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        rememberTopAppBarState(),
+    )
+
     // ── Full-screen comments ───────────────────────────────────────
     if (showComments && currentState.ugcWebUrl != null) {
         BackHandler { showComments = false }
@@ -217,19 +230,10 @@ fun PackDetailPane(
     val uploader = currentState.uploader
     val ugcPop = currentState.ugcPop
 
-    val scrollState = rememberScrollState()
-    val coroutineScope = rememberCoroutineScope()
-    var downloadSectionY by remember { mutableIntStateOf(0) }
     val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
     val density = LocalDensity.current
     val statusBarHeight = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
     val navBarHeight = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
-
-    val expandedHeight = 220.dp
-    val collapsedHeight = TopAppBarDefaults.LargeAppBarCollapsedHeight
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
-        rememberTopAppBarState(),
-    )
 
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -311,8 +315,44 @@ fun PackDetailPane(
             .padding(innerPadding)
             .verticalScroll(scrollState),
     ) {
+        // ── Author avatar row ───────────────────────────────────────
+        Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+            val hasOrigin = pack.originLo.isNotBlank() || pack.originEn.isNotBlank()
+            val originName = if (currentState.preferEnglish && pack.originEn.isNotBlank())
+                pack.originEn else pack.originLo
+            val uploaderName = uploader?.let {
+                if (currentState.preferEnglish && it.nameEn.isNotBlank()) it.nameEn else it.nameLo
+            }
+
+            if (hasOrigin) {
+                // Repost: origin author (display-only) + uploader (clickable)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AuthorAvatarChip(
+                        name = originName,
+                        role = stringResource(R.string.role_original_author),
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    if (uploaderName != null) {
+                        AuthorAvatarChip(
+                            name = uploaderName,
+                            role = stringResource(R.string.role_repost_uploader),
+                            onClick = { /* TODO: navigate to uploader page */ },
+                        )
+                    }
+                }
+            } else if (uploaderName != null) {
+                // Original work: uploader as original author (clickable)
+                AuthorAvatarChip(
+                    name = uploaderName,
+                    role = stringResource(R.string.role_original_author),
+                    onClick = { /* TODO: navigate to uploader page */ },
+                )
+            }
+        }
+
         // ── Title / badges / metadata ──────────────────────────────
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+            Spacer(Modifier.height(8.dp))
             Text(name, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
 
             Spacer(Modifier.height(8.dp))
@@ -323,6 +363,12 @@ fun PackDetailPane(
                     Spacer(Modifier.width(12.dp))
                     Icon(Icons.Default.Download, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(" ${ugcPop.download}", style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.width(12.dp))
+                }
+
+                if (pack.timestamp > 0) {
+                    val date = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date(pack.timestamp * 1000))
+                    Text(date, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(12.dp))
                 }
 
@@ -347,19 +393,6 @@ fun PackDetailPane(
 
             Spacer(Modifier.height(8.dp))
             MetadataRow(stringResource(R.string.detail_label_id), pack.identifier)
-            if (pack.timestamp > 0) {
-                val date = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date(pack.timestamp * 1000))
-                MetadataRow(stringResource(R.string.detail_label_updated), date)
-            }
-            if (uploader != null) {
-                val uName = if (currentState.preferEnglish && uploader.nameEn.isNotBlank())
-                    uploader.nameEn else uploader.nameLo
-                MetadataRow(stringResource(R.string.detail_label_uploader), uName)
-            }
-            if (pack.originLo.isNotBlank() || pack.originEn.isNotBlank()) {
-                val origin = if (currentState.preferEnglish && pack.originEn.isNotBlank()) pack.originEn else pack.originLo
-                MetadataRow(stringResource(R.string.detail_label_origin), origin)
-            }
             if (pack.uploader.isNotBlank()) {
                 MetadataRow(stringResource(R.string.detail_label_contact), pack.uploader)
             }

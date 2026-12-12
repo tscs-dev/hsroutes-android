@@ -524,7 +524,7 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
 采用 Material 3 `NavigationSuiteScaffold` 结合 `ListDetailPaneScaffold`：
 - **手机竖屏 (`COMPACT`)**：底部 4 项 `NavigationBar`（**探索**、**车库**、**公告**、**设置**）+ 右下角 `FloatingActionButton`（纯图标，不使用 Extended 变体）。
   - FAB 只在「探索」 Tab 上可见。行为由 `GameEnvironmentDetector`（及设置页 `targetGameMode`）自动驱动：检测到 Hmmsim 2 显示「启动 Hmmsim 2」、检测到 Hmmsim Legacy 显示「启动 Hmmsim Legacy」、未安装任何游戏时点击弹窗提示“未检测到已安装的 Hmmsim 游戏”。
-- **平板 / 折叠屏展开态 / 横屏 (`MEDIUM` / `EXPANDED`)**：左侧 `NavigationRail` + 右下角 FAB（与 COMPACT 一致）；在「探索」与「车库」下启用 `ListDetailPaneScaffold` 左右双栏布局，右栏常驻展示选中包的 `PackDetailPane`。
+- **平板 / 折叠屏展开态 / 横屏 (`MEDIUM` / `EXPANDED`)**：左侧 `NavigationRail` + 右下角 FAB（仅「探索」Tab 可见，与 COMPACT 一致）；在「探索」与「车库」下启用左右等分双栏布局（左栏列表 + 右栏独立 `NavHost` 承载详情多级导航），右栏无选中包时展示空状态占位符。
 
 ### 9.3 平台徽章与双平台状态视觉规范 (`PlatformBadge`)
 全应用统一使用简洁高辨识度徽章：
@@ -619,7 +619,7 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
    - 实现 `PackTransferExecutor`（`{packId}_{platform}_{ver}.part` 断点续传、`DevSpec` 封禁模拟、`PK\x03\x04` + `PK\x05\x06` 二进制防假包校验、按平台原子部署与同平台旧版清理）、`DownloadScheduler`、`UidtDownloadJobService` 与 `PackDownloadWorker`；
    - 实现 `ResolveDownloadActionUseCase`（`sourceChoose` 默认 `true`、一键更新覆盖 vs 选历史版本先卸载阻断）与 `PreDownloadWebSheet`。
 5. **Milestone 5：Material 3 双平台自适应 UI 全界面开发**
-   - 实现 `TscsAppShell`（`ListDetailPaneScaffold` 双栏 + 全 Tab FAB 启动游戏）、`LegacyAppBanner`、`PlatformBadge` (`H2`/`HL`)、`ExploreScreen`（全量展示 + 平台/状态筛选）、`LibraryScreen`（双目录聚合 + 可更新提醒横幅 + 可更新优先排序 + 换车包子项挂载 + 已下架/孤立换车/外部包分区）、`BulletinScreen`、`SettingsScreen`（含目标游戏模式设置）；
+   - 实现 `TscsAppShell`（等分双栏 Row + 右栏独立 NavHost + 仅「探索」Tab 显示 FAB 启动游戏）、`LegacyAppBanner`、`PlatformBadge` (`H2`/`HL`)、`ExploreScreen`（全量展示 + 平台/状态筛选）、`LibraryScreen`（双目录聚合 + 可更新提醒横幅 + 可更新优先排序 + 换车包子项挂载 + 已下架/孤立换车/外部包分区）、`BulletinScreen`、`SettingsScreen`（含目标游戏模式设置）；
    - 实现 `PackDetailPane`（按需拉取全量版本与服务端 HTML 简介、并列双平台操作卡、当前游戏置顶高亮、`VersionPickerSheet` 任意历史版本选择、Utterances OAuth 评论子窗口）与 `AppUpdateDialog`。
 6. **Milestone 6：流式换车工坊 (`H2`)、标准 `ContentResolver` 导入与全链路收官**
    - 对照旧版 `TrainSwitchManager` 实现仅面向 `H2` 目录的 `ZipFile -> ZipOutputStream` 流式 `TrainSwitchEngine` 与 `TrainWorkshopSheet`；

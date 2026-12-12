@@ -88,6 +88,11 @@
     <string name="switched_route_label">→ 换车: %s</string>
     <string name="switched_route_parent">亲代作品: %s</string>
 
+    <!-- Author Avatar -->
+    <string name="role_original_author">原作者</string>
+    <string name="role_repost_uploader">转载上传者</string>
+    <string name="placeholder_select_pack">从左侧选择线路包以查看详情</string>
+
     <!-- Pack Detail Pane -->
     <string name="detail_not_found">未找到作品</string>
     <string name="detail_meta_updated">更新: %s</string>

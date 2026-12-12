@@ -2,19 +2,27 @@ package me.zincbox.tscs.ui.navigation
 
 import android.app.Activity
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -25,12 +33,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
-import androidx.compose.material3.adaptive.layout.AnimatedPane
-import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffold
-import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
-import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
 import androidx.compose.runtime.Composable
@@ -41,12 +45,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.SnapshotStateList
-import androidx.compose.runtime.toMutableStateList
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -69,6 +74,7 @@ import me.zincbox.tscs.ui.detail.PackDetailPane
 import me.zincbox.tscs.ui.explore.ExploreScreen
 import me.zincbox.tscs.ui.library.LibraryScreen
 import me.zincbox.tscs.ui.settings.SettingsScreen
+import me.zincbox.tscs.ui.theme.OnAppBarTeal
 
 enum class TopDestination(@StringRes val labelRes: Int, val icon: ImageVector) {
     BULLETIN(R.string.nav_bulletin, Icons.Default.Newspaper),
@@ -77,13 +83,7 @@ enum class TopDestination(@StringRes val labelRes: Int, val icon: ImageVector) {
     SETTINGS(R.string.nav_settings, Icons.Default.Settings),
 }
 
-/** Navigation target within the detail pane (wide mode stack). */
-sealed interface DetailTarget {
-    data class Pack(val id: String) : DetailTarget
-    // Future: data class Uploader(val email: String) : DetailTarget
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3AdaptiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TscsAppShell(
     gameDetector: GameEnvironmentDetector,
@@ -100,12 +100,13 @@ fun TscsAppShell(
     val adaptiveInfo = currentWindowAdaptiveInfo()
     val isCompact = adaptiveInfo.windowSizeClass.windowWidthSizeClass == WindowWidthSizeClass.COMPACT
 
-    // Shared state across compact/wide
+    // ── Shared state ──────────────────────────────────────────────
     var selectedDestination by rememberSaveable { mutableStateOf(TopDestination.BULLETIN) }
     var showSyncLog by remember { mutableStateOf(false) }
     var exploreSearchQuery by rememberSaveable { mutableStateOf("") }
     var librarySearchQuery by rememberSaveable { mutableStateOf("") }
     val preferEnglish by prefs.preferEnglish.collectAsState(initial = false)
+    val onToggleEnglish: () -> Unit = { scope.launch { prefs.setPreferEnglish(!preferEnglish) } }
 
     if (showSyncLog) {
         SyncLogBottomSheet(logger = logger, onDismiss = { showSyncLog = false })
@@ -136,6 +137,12 @@ fun TscsAppShell(
         }
     }
 
+    // ── Layout dispatch ───────────────────────────────────────────
+    // Compact and wide modes use fundamentally different trees:
+    // - Compact: NavHost outermost, NavigationSuiteScaffold only in "home" route
+    //   → detail routes cover the bottom nav bar.
+    // - Wide: NavigationSuiteScaffold (rail) groups with left pane,
+    //   right pane is an independent detail NavHost.
     if (isCompact) {
         CompactShell(
             selectedDestination = selectedDestination,
@@ -146,7 +153,7 @@ fun TscsAppShell(
             librarySearchQuery = librarySearchQuery,
             onLibrarySearchQueryChange = { librarySearchQuery = it },
             preferEnglish = preferEnglish,
-            onToggleEnglish = { scope.launch { prefs.setPreferEnglish(!preferEnglish) } },
+            onToggleEnglish = onToggleEnglish,
             fabContentDesc = fabContentDesc,
             launchGame = launchGame,
             catalogRepository = catalogRepository,
@@ -164,7 +171,7 @@ fun TscsAppShell(
             librarySearchQuery = librarySearchQuery,
             onLibrarySearchQueryChange = { librarySearchQuery = it },
             preferEnglish = preferEnglish,
-            onToggleEnglish = { scope.launch { prefs.setPreferEnglish(!preferEnglish) } },
+            onToggleEnglish = onToggleEnglish,
             fabContentDesc = fabContentDesc,
             launchGame = launchGame,
             catalogRepository = catalogRepository,
@@ -175,7 +182,7 @@ fun TscsAppShell(
     }
 }
 
-// ── Compact: NavHost with full-screen detail routes ───────────────
+// ── Compact: NavHost outermost, NavigationSuiteScaffold in "home" ─
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -199,6 +206,8 @@ private fun CompactShell(
     val context = LocalContext.current
     val navController = rememberNavController()
 
+    // NavHost is the outermost layer so that detail routes replace
+    // the entire screen, covering the bottom NavigationBar.
     NavHost(
         navController = navController,
         startDestination = "home",
@@ -208,6 +217,7 @@ private fun CompactShell(
         popExitTransition = { slideOutHorizontally(tween(300)) { it } },
     ) {
         composable("home") {
+            // Bottom NavigationBar lives inside this route only.
             NavigationSuiteScaffold(
                 navigationSuiteItems = {
                     TopDestination.entries.forEach { dest ->
@@ -236,21 +246,18 @@ private fun CompactShell(
                         )
                     },
                     floatingActionButton = {
-                        if (selectedDestination != TopDestination.SETTINGS) {
+                        if (selectedDestination == TopDestination.EXPLORE) {
                             FloatingActionButton(onClick = launchGame) {
                                 Icon(Icons.Default.RocketLaunch, contentDescription = fabContentDesc)
                             }
                         }
                     },
                 ) { innerPadding ->
-                    val onPackClick: (String) -> Unit = { id ->
-                        navController.navigate("pack/$id")
-                    }
                     HomeContent(
                         selectedDestination = selectedDestination,
                         exploreSearchQuery = exploreSearchQuery,
                         librarySearchQuery = librarySearchQuery,
-                        onPackClick = onPackClick,
+                        onPackClick = { id -> navController.navigate("pack/$id") },
                         catalogRepository = catalogRepository,
                         configurator = configurator,
                         onShowSyncLog = onShowSyncLog,
@@ -260,27 +267,19 @@ private fun CompactShell(
             }
         }
 
-        composable(
-            route = "pack/{packId}",
-            arguments = listOf(navArgument("packId") { type = NavType.StringType }),
-        ) { entry ->
-            val packId = entry.arguments?.getString("packId") ?: return@composable
-            PackDetailPane(
-                identifier = packId,
-                configurator = configurator,
-                onExternalUrl = { url -> openExternalUrl(context, url) },
-                onNavigateBack = { navController.popBackStack() },
-                onPackClick = { id -> navController.navigate("pack/$id") },
-            )
-        }
-
-        // Future: composable("uploader/{email}") { ... }
+        // Detail routes live outside NavigationSuiteScaffold → no bottom nav.
+        detailRoutes(
+            configurator = configurator,
+            onExternalUrl = { url -> openExternalUrl(context, url) },
+            onNavigateBack = { navController.popBackStack() },
+            onPackClick = { id -> navController.navigate("pack/$id") },
+        )
     }
 }
 
-// ── Wide: NavigationSuiteScaffold + ListDetailPaneScaffold ────────
+// ── Wide: Rail grouped with left pane, right pane independent ─────
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3AdaptiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WideShell(
     selectedDestination: TopDestination,
@@ -300,114 +299,187 @@ private fun WideShell(
     totalUpdatable: Int,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val navigator = rememberListDetailPaneScaffoldNavigator<String>()
-    val detailStack = remember { emptyList<DetailTarget>().toMutableStateList() }
+    val detailNavController = rememberNavController()
 
     val onPackClick: (String) -> Unit = { id ->
-        detailStack.clear()
-        detailStack.add(DetailTarget.Pack(id))
-        scope.launch { navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, id) }
+        detailNavController.navigate("pack/$id") {
+            popUpTo("empty") { inclusive = false }
+        }
     }
 
-    NavigationSuiteScaffold(
-        navigationSuiteItems = {
-            TopDestination.entries.forEach { dest ->
-                item(
-                    selected = selectedDestination == dest,
-                    onClick = {
-                        if (selectedDestination != dest) {
-                            detailStack.clear()
-                        }
-                        onDestinationChange(dest)
-                    },
-                    icon = { Icon(dest.icon, contentDescription = null) },
-                    label = { Text(stringResource(dest.labelRes)) },
-                )
-            }
-        },
-        layoutType = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(adaptiveInfo),
-    ) {
-        Scaffold(
-            topBar = {
-                HomeTopBar(
-                    selectedDestination = selectedDestination,
-                    exploreSearchQuery = exploreSearchQuery,
-                    onExploreSearchQueryChange = onExploreSearchQueryChange,
-                    librarySearchQuery = librarySearchQuery,
-                    onLibrarySearchQueryChange = onLibrarySearchQueryChange,
-                    preferEnglish = preferEnglish,
-                    onToggleEnglish = onToggleEnglish,
-                    totalUpdatable = totalUpdatable,
-                    onNavigateToLibrary = { onDestinationChange(TopDestination.LIBRARY) },
-                )
-            },
-            floatingActionButton = {
-                if (selectedDestination != TopDestination.SETTINGS) {
-                    FloatingActionButton(onClick = launchGame) {
-                        Icon(Icons.Default.RocketLaunch, contentDescription = fabContentDesc)
+    // Back key: prioritise the detail NavHost when it has history
+    val canPopDetail = detailNavController.currentBackStackEntry
+        ?.destination?.route != "empty"
+    BackHandler(canPopDetail) { detailNavController.popBackStack() }
+
+    val showSplitLayout = selectedDestination == TopDestination.EXPLORE
+            || selectedDestination == TopDestination.LIBRARY
+
+    if (showSplitLayout) {
+        Row(Modifier.fillMaxSize()) {
+            // ── Left: NavigationRail + list (equal weight) ────────
+            NavigationSuiteScaffold(
+                navigationSuiteItems = {
+                    TopDestination.entries.forEach { dest ->
+                        item(
+                            selected = selectedDestination == dest,
+                            onClick = { onDestinationChange(dest) },
+                            icon = { Icon(dest.icon, contentDescription = null) },
+                            label = { Text(stringResource(dest.labelRes)) },
+                        )
                     }
-                }
-            },
-        ) { innerPadding ->
-            when (selectedDestination) {
-                TopDestination.EXPLORE, TopDestination.LIBRARY -> {
-                    ListDetailPaneScaffold(
-                        directive = navigator.scaffoldDirective,
-                        value = navigator.scaffoldValue,
-                        listPane = {
-                            AnimatedPane {
-                                HomeContent(
-                                    selectedDestination = selectedDestination,
-                                    exploreSearchQuery = exploreSearchQuery,
-                                    librarySearchQuery = librarySearchQuery,
-                                    onPackClick = onPackClick,
-                                    catalogRepository = catalogRepository,
-                                    configurator = configurator,
-                                    onShowSyncLog = onShowSyncLog,
-                                    modifier = Modifier.padding(innerPadding),
-                                )
+                },
+                layoutType = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(adaptiveInfo),
+                modifier = Modifier.weight(1f),
+            ) {
+                Scaffold(
+                    topBar = {
+                        HomeTopBar(
+                            selectedDestination = selectedDestination,
+                            exploreSearchQuery = exploreSearchQuery,
+                            onExploreSearchQueryChange = onExploreSearchQueryChange,
+                            librarySearchQuery = librarySearchQuery,
+                            onLibrarySearchQueryChange = onLibrarySearchQueryChange,
+                            preferEnglish = preferEnglish,
+                            onToggleEnglish = onToggleEnglish,
+                            totalUpdatable = totalUpdatable,
+                            onNavigateToLibrary = { onDestinationChange(TopDestination.LIBRARY) },
+                        )
+                    },
+                    floatingActionButton = {
+                        if (selectedDestination == TopDestination.EXPLORE) {
+                            FloatingActionButton(onClick = launchGame) {
+                                Icon(Icons.Default.RocketLaunch, contentDescription = fabContentDesc)
                             }
-                        },
-                        detailPane = {
-                            AnimatedPane {
-                                val target = detailStack.lastOrNull()
-                                when (target) {
-                                    is DetailTarget.Pack -> PackDetailPane(
-                                        identifier = target.id,
-                                        configurator = configurator,
-                                        onExternalUrl = { url -> openExternalUrl(context, url) },
-                                        onPackClick = { id ->
-                                            detailStack.clear()
-                                            detailStack.add(DetailTarget.Pack(id))
-                                            scope.launch {
-                                                navigator.navigateTo(
-                                                    ListDetailPaneScaffoldRole.Detail, id,
-                                                )
-                                            }
-                                        },
-                                        modifier = Modifier.padding(innerPadding),
-                                    )
-                                    null -> Box(Modifier.fillMaxSize())
-                                }
-                            }
-                        },
-                    )
-                }
-                TopDestination.BULLETIN -> {
-                    BulletinScreen(
+                        }
+                    },
+                ) { innerPadding ->
+                    HomeContent(
+                        selectedDestination = selectedDestination,
+                        exploreSearchQuery = exploreSearchQuery,
+                        librarySearchQuery = librarySearchQuery,
+                        onPackClick = onPackClick,
                         catalogRepository = catalogRepository,
                         configurator = configurator,
-                        modifier = Modifier.padding(innerPadding),
-                    )
-                }
-                TopDestination.SETTINGS -> {
-                    SettingsScreen(
                         onShowSyncLog = onShowSyncLog,
                         modifier = Modifier.padding(innerPadding),
                     )
                 }
             }
+
+            VerticalDivider(Modifier.fillMaxHeight())
+
+            // ── Right: detail NavHost (equal weight) ──────────────
+            Box(Modifier.weight(1f)) {
+                NavHost(
+                    navController = detailNavController,
+                    startDestination = "empty",
+                    enterTransition = { slideInHorizontally(tween(300)) { it } },
+                    exitTransition = { slideOutHorizontally(tween(300)) { -it / 4 } },
+                    popEnterTransition = { slideInHorizontally(tween(300)) { -it / 4 } },
+                    popExitTransition = { slideOutHorizontally(tween(300)) { it } },
+                ) {
+                    composable("empty") { EmptyDetailPlaceholder() }
+                    detailRoutes(
+                        configurator = configurator,
+                        onExternalUrl = { url -> openExternalUrl(context, url) },
+                        onNavigateBack = { detailNavController.popBackStack() },
+                        onPackClick = { id ->
+                            detailNavController.navigate("pack/$id") {
+                                popUpTo("empty") { inclusive = false }
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    } else {
+        // Bulletin / Settings: NavigationRail + full-width content, no split.
+        NavigationSuiteScaffold(
+            navigationSuiteItems = {
+                TopDestination.entries.forEach { dest ->
+                    item(
+                        selected = selectedDestination == dest,
+                        onClick = { onDestinationChange(dest) },
+                        icon = { Icon(dest.icon, contentDescription = null) },
+                        label = { Text(stringResource(dest.labelRes)) },
+                    )
+                }
+            },
+            layoutType = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(adaptiveInfo),
+        ) {
+            Scaffold(
+                topBar = {
+                    HomeTopBar(
+                        selectedDestination = selectedDestination,
+                        exploreSearchQuery = exploreSearchQuery,
+                        onExploreSearchQueryChange = onExploreSearchQueryChange,
+                        librarySearchQuery = librarySearchQuery,
+                        onLibrarySearchQueryChange = onLibrarySearchQueryChange,
+                        preferEnglish = preferEnglish,
+                        onToggleEnglish = onToggleEnglish,
+                        totalUpdatable = totalUpdatable,
+                        onNavigateToLibrary = { onDestinationChange(TopDestination.LIBRARY) },
+                    )
+                },
+            ) { innerPadding ->
+                HomeContent(
+                    selectedDestination = selectedDestination,
+                    exploreSearchQuery = exploreSearchQuery,
+                    librarySearchQuery = librarySearchQuery,
+                    onPackClick = { },
+                    catalogRepository = catalogRepository,
+                    configurator = configurator,
+                    onShowSyncLog = onShowSyncLog,
+                    modifier = Modifier.padding(innerPadding),
+                )
+            }
+        }
+    }
+}
+
+// ── Shared detail route definitions ───────────────────────────────
+
+private fun NavGraphBuilder.detailRoutes(
+    configurator: WebViewConfigurator,
+    onExternalUrl: (String) -> Unit,
+    onNavigateBack: () -> Unit,
+    onPackClick: (String) -> Unit,
+) {
+    composable(
+        route = "pack/{packId}",
+        arguments = listOf(navArgument("packId") { type = NavType.StringType }),
+    ) { entry ->
+        val packId = entry.arguments?.getString("packId") ?: return@composable
+        PackDetailPane(
+            identifier = packId,
+            configurator = configurator,
+            onExternalUrl = onExternalUrl,
+            onNavigateBack = onNavigateBack,
+            onPackClick = onPackClick,
+        )
+    }
+    // Future: composable("uploader/{email}") { ... }
+}
+
+// ── Empty detail placeholder ──────────────────────────────────────
+
+@Composable
+private fun EmptyDetailPlaceholder() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                Icons.Default.TouchApp,
+                contentDescription = null,
+                modifier = Modifier.size(64.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(
+                stringResource(R.string.placeholder_select_pack),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+            )
         }
     }
 }
@@ -438,8 +510,7 @@ private fun HomeTopBar(
                     Icon(
                         Icons.Default.Translate,
                         contentDescription = stringResource(R.string.settings_prefer_english),
-                        tint = if (preferEnglish) MaterialTheme.colorScheme.inversePrimary
-                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                        tint = OnAppBarTeal.copy(alpha = if (preferEnglish) 1f else 0.5f),
                     )
                 }
             },
