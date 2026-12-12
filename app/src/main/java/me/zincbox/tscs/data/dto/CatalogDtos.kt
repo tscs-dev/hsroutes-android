@@ -13,8 +13,20 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class CatalogResponse(
     val protocolVersion: String,
+    val clientRules: List<ClientRuleDto> = emptyList(),
     val uploaders: List<UploaderDto> = emptyList(),
     val packages: List<CatalogPackageDto> = emptyList(),
+)
+
+/**
+ * A single client rule from the `clientRules` array in catalog response.
+ * Rules are matched in order; last matching rule wins for both throttle and notice.
+ */
+@Serializable
+data class ClientRuleDto(
+    val uuids: List<String> = emptyList(),
+    val throttle: Int = 0,
+    val notice: String = "",
 )
 
 @Serializable

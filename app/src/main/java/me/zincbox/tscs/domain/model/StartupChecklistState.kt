@@ -38,7 +38,6 @@ fun defaultTasks(): List<ChecklistTask> = listOf(
     ChecklistTask(id = TASK_LOCAL_SCAN, labelRes = R.string.task_local_scan),
     ChecklistTask(id = TASK_SOURCE, labelRes = R.string.task_source),
     ChecklistTask(id = TASK_CATALOG, labelRes = R.string.task_catalog),
-    ChecklistTask(id = TASK_DEVSPEC, labelRes = R.string.task_devspec),
     ChecklistTask(id = TASK_UGC_POP, labelRes = R.string.task_ugc_pop),
 )
 
@@ -47,5 +46,4 @@ const val TASK_IDENTITY = "identity"
 const val TASK_LOCAL_SCAN = "local_scan"
 const val TASK_SOURCE = "source"
 const val TASK_CATALOG = "catalog"
-const val TASK_DEVSPEC = "devspec"
 const val TASK_UGC_POP = "ugc_pop"

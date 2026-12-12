@@ -10,6 +10,7 @@ import kotlinx.serialization.json.Json
 import me.zincbox.tscs.data.cache.CatalogSnapshotCache
 import me.zincbox.tscs.data.dto.CatalogPackageDto
 import me.zincbox.tscs.data.dto.CatalogResponse
+import me.zincbox.tscs.data.dto.ClientRuleDto
 import me.zincbox.tscs.data.dto.PackDetailResponse
 import me.zincbox.tscs.data.dto.UgcPopEntry
 import me.zincbox.tscs.data.dto.UploaderDto
@@ -53,18 +54,37 @@ class CatalogRepository @Inject constructor(
         _state.update { it.copy(source = result.activeSource, endpoints = result.endpoints) }
     }
 
-    fun updateCatalog(response: CatalogResponse, isOffline: Boolean) {
+    fun updateCatalog(response: CatalogResponse, isOffline: Boolean, devSpec: DevSpec? = null) {
         _state.update {
             it.copy(
                 uploaders = response.uploaders.associateBy { u -> u.email },
                 packages = response.packages.associateBy { p -> p.identifier },
                 isOfflineSnapshot = isOffline,
+                devSpec = devSpec ?: it.devSpec,
             )
         }
     }
 
     fun updateDevSpec(devSpec: DevSpec) {
         _state.update { it.copy(devSpec = devSpec) }
+    }
+
+    /**
+     * Resolves [ClientRuleDto] list into a [DevSpec] using last-match-wins semantics.
+     * A rule matches if its `uuids` contains `"*"` or the client's own [uuid].
+     */
+    fun resolveClientRules(rules: List<ClientRuleDto>, uuid: String): DevSpec {
+        var throttle = 0
+        var notice: String? = null
+        val lowerUuid = uuid.lowercase()
+        for (rule in rules) {
+            val matches = rule.uuids.any { it == "*" || it.lowercase() == lowerUuid }
+            if (matches) {
+                throttle = rule.throttle
+                notice = rule.notice.ifBlank { null }
+            }
+        }
+        return DevSpec(throttleValue = throttle, noticeRaw = notice)
     }
 
     fun updateUgcPopRanks(ranks: List<UgcPopEntry>) {
@@ -80,7 +100,7 @@ class CatalogRepository @Inject constructor(
 
     sealed class SyncResult {
         data class Fresh(val response: CatalogResponse, val etag: String?) : SyncResult()
-        data object NotModified : SyncResult()
+        data class NotModified(val cachedResponse: CatalogResponse?) : SyncResult()
         data class Error(val message: String, val cause: Throwable? = null) : SyncResult()
     }
 
@@ -113,7 +133,7 @@ class CatalogRepository @Inject constructor(
                             updateCatalog(cached, isOffline = false)
                             logger.info(TAG, "304 cache hit: ${cached.packages.size} packages, ${cached.uploaders.size} uploaders")
                         }
-                        SyncResult.NotModified
+                        SyncResult.NotModified(cached)
                     }
                     200 -> {
                         val body = response.body?.string()
@@ -166,9 +186,10 @@ class CatalogRepository @Inject constructor(
         }
 
     /** Loads the offline snapshot into memory (for "enter offline" fallback). */
-    suspend fun loadOfflineSnapshot(): Boolean {
+    suspend fun loadOfflineSnapshot(uuid: String? = null): Boolean {
         val cached = snapshotCache.readSnapshot() ?: return false
-        updateCatalog(cached, isOffline = true)
+        val devSpec = if (uuid != null) resolveClientRules(cached.clientRules, uuid) else null
+        updateCatalog(cached, isOffline = true, devSpec = devSpec)
         logger.info(TAG, "Loaded offline snapshot: ${cached.packages.size} packages")
         return true
     }

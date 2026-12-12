@@ -404,7 +404,13 @@ fun PackDetailPane(
 
             Spacer(Modifier.height(8.dp))
             MetadataRow(stringResource(R.string.detail_label_id), pack.identifier)
-            if (pack.uploader.isNotBlank()) {
+            val originEmail = currentState.detailResponse?.originEmail ?: ""
+            if (originEmail.isNotBlank()) {
+                MetadataRow(stringResource(R.string.detail_label_origin_contact), originEmail)
+                if (pack.uploader.isNotBlank()) {
+                    MetadataRow(stringResource(R.string.detail_label_repost_contact), pack.uploader)
+                }
+            } else if (pack.uploader.isNotBlank()) {
                 MetadataRow(stringResource(R.string.detail_label_contact), pack.uploader)
             }
             val packHomepage = currentState.homepage

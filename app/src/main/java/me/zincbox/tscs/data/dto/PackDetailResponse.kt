@@ -15,6 +15,7 @@ data class PackDetailResponse(
     val homepage: String = "",
     val autoOpen: Boolean = false,
     val disallowSwitchTrain: Boolean = false,
+    val originEmail: String = "",
     val files: List<PackFileDto> = emptyList(),
 )
 

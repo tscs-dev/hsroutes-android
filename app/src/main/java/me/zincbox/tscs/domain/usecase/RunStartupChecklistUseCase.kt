@@ -1,16 +1,10 @@
 package me.zincbox.tscs.domain.usecase
 
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.supervisorScope
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.int
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import me.zincbox.tscs.core.common.AppLogger
 import me.zincbox.tscs.core.common.Version
 import me.zincbox.tscs.core.common.toUserFriendlyString
@@ -21,7 +15,6 @@ import me.zincbox.tscs.core.storage.ExternalWorkspace
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
 import me.zincbox.tscs.data.repository.CatalogRepository
-import me.zincbox.tscs.data.repository.DevSpec
 import me.zincbox.tscs.data.repository.SourceDiscoveryService
 import me.zincbox.tscs.data.repository.UgcRepository
 import me.zincbox.tscs.di.CatalogHttpClient
@@ -29,7 +22,6 @@ import me.zincbox.tscs.domain.model.ChecklistPhase
 import me.zincbox.tscs.domain.model.ChecklistTask
 import me.zincbox.tscs.domain.model.StartupChecklistState
 import me.zincbox.tscs.domain.model.TASK_CATALOG
-import me.zincbox.tscs.domain.model.TASK_DEVSPEC
 import me.zincbox.tscs.domain.model.TASK_IDENTITY
 import me.zincbox.tscs.domain.model.TASK_LOCAL_SCAN
 import me.zincbox.tscs.domain.model.TASK_PERMISSION
@@ -37,7 +29,6 @@ import me.zincbox.tscs.domain.model.TASK_SOURCE
 import me.zincbox.tscs.domain.model.TASK_UGC_POP
 import me.zincbox.tscs.domain.model.TaskStatus
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -59,7 +50,6 @@ class RunStartupChecklistUseCase @Inject constructor(
     private val interceptor: ClientMetadataInterceptor,
     private val prefs: AppPreferencesDataSource,
     @CatalogHttpClient private val httpClient: OkHttpClient,
-    private val json: Json,
     private val logger: AppLogger,
 ) {
     enum class NotificationPhaseResult { NEEDS_CHECK, GRANTED, SKIPPED }
@@ -158,7 +148,7 @@ class RunStartupChecklistUseCase @Inject constructor(
         }
 
         if (state.value.tasks.first { it.id == TASK_SOURCE }.status == TaskStatus.FAILED) {
-            val hasSnapshot = catalogRepository.loadOfflineSnapshot()
+            val hasSnapshot = catalogRepository.loadOfflineSnapshot(identityManager.currentUuid.value)
             state.update { it.copy(phase = ChecklistPhase.FAILED, hasOfflineSnapshot = hasSnapshot) }
             return
         }
@@ -169,22 +159,23 @@ class RunStartupChecklistUseCase @Inject constructor(
         supervisorScope {
             val catalogJob = async {
                 runTask(state, TASK_CATALOG, critical = true) {
+                    val uuid = identityManager.currentUuid.value
                     when (val result = catalogRepository.syncCatalog()) {
                         is CatalogRepository.SyncResult.Fresh -> {
-                            logger.info("Catalog", "Fresh catalog loaded (${result.response.packages.size} packages)")
-                            // Check CatalogResponse protocolVersion
+                            val devSpec = catalogRepository.resolveClientRules(result.response.clientRules, uuid)
+                            catalogRepository.updateDevSpec(devSpec)
+                            logger.info("Catalog", "Catalog loaded (${result.response.packages.size} packages)")
                             checkCatalogProtocolVersion(result.response.protocolVersion)
                         }
-                        is CatalogRepository.SyncResult.NotModified ->
-                            logger.info("Catalog", "304 Not Modified — cache is current")
+                        is CatalogRepository.SyncResult.NotModified -> {
+                            val cachedRules = result.cachedResponse?.clientRules ?: emptyList()
+                            val devSpec = catalogRepository.resolveClientRules(cachedRules, uuid)
+                            catalogRepository.updateDevSpec(devSpec)
+                            logger.info("Catalog", "304, cache is current")
+                        }
                         is CatalogRepository.SyncResult.Error ->
                             throw RuntimeException(result.message, result.cause)
                     }
-                }
-            }
-            val devspecJob = async {
-                runTask(state, TASK_DEVSPEC, critical = false) {
-                    fetchDevSpec()
                 }
             }
             val ugcJob = async {
@@ -205,45 +196,15 @@ class RunStartupChecklistUseCase @Inject constructor(
                 }
             }
             catalogJob.await()
-            devspecJob.await()
             ugcJob.await()
         }
 
         val catalogTask = state.value.tasks.first { it.id == TASK_CATALOG }
         if (catalogTask.status == TaskStatus.FAILED) {
-            val hasSnapshot = catalogRepository.loadOfflineSnapshot()
+            val hasSnapshot = catalogRepository.loadOfflineSnapshot(identityManager.currentUuid.value)
             state.update { it.copy(phase = ChecklistPhase.FAILED, hasOfflineSnapshot = hasSnapshot) }
         } else {
             state.update { it.copy(phase = ChecklistPhase.DONE, canProceed = true) }
-        }
-    }
-
-    // ── DevSpec fetch ──────────────────────────────────────────────
-
-    private suspend fun fetchDevSpec() = withContext(Dispatchers.IO) {
-        val apiUrl = catalogRepository.state.value.source?.apiUrl ?: return@withContext
-        val uuid = identityManager.currentUuid.value
-        val url = "$apiUrl/index/devspec.json"
-
-        val request = Request.Builder().url(url).build()
-        httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return@withContext
-            val body = response.body?.string() ?: return@withContext
-            val root = json.parseToJsonElement(body).jsonObject
-
-            val throttleObj = root["Throttle"]?.jsonObject
-            val throttle = throttleObj?.get(uuid)?.jsonPrimitive?.int
-                ?: throttleObj?.get("*")?.jsonPrimitive?.int
-                ?: 0
-
-            val notice = if (throttle != 0 && root.containsKey("Notice_Throttled")) {
-                root["Notice_Throttled"]?.jsonPrimitive?.content
-            } else {
-                root["Notice"]?.jsonPrimitive?.content
-            }
-
-            catalogRepository.updateDevSpec(DevSpec(throttle, notice))
-            logger.info("DevSpec", "throttle=$throttle, notice=${if (notice != null) "${notice.take(50)}…" else "none"}")
         }
     }
 

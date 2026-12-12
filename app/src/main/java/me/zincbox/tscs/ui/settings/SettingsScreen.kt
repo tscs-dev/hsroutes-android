@@ -17,6 +17,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -101,11 +107,13 @@ fun SettingsScreen(
             subtitle = stringResource(R.string.settings_prefer_english_desc),
             checked = state.preferEnglish,
             onCheckedChange = viewModel::setPreferEnglish,
+            leadingIcon = Icons.Default.Translate,
         )
         SwitchListItem(
             title = stringResource(R.string.settings_pop_sort),
             checked = state.popSort,
             onCheckedChange = viewModel::setPopSort,
+            leadingIcon = Icons.AutoMirrored.Filled.TrendingUp,
         )
 
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
@@ -114,11 +122,13 @@ fun SettingsScreen(
         SectionHeader(stringResource(R.string.settings_section_network_storage))
 
         ListItem(
+            leadingContent = settingsLeadingContent(Icons.Default.Refresh),
             supportingContent = { Text(stringResource(R.string.settings_refresh_data_desc)) },
             modifier = Modifier.clickable(onClick = onRequestFullReload),
         ) { Text(stringResource(R.string.settings_refresh_data)) }
 
         ListItem(
+            leadingContent = settingsLeadingContent(Icons.Default.Storage),
             supportingContent = { Text(stringResource(R.string.settings_cache_management_desc)) },
             modifier = Modifier.clickable(onClick = onNavigateToCacheManagement),
         ) { Text(stringResource(R.string.settings_cache_management)) }
@@ -129,6 +139,7 @@ fun SettingsScreen(
             onCheckedChange = viewModel::setUseUgcSource,
         )
         ListItem(
+            leadingContent = settingsLeadingContent(null),
             modifier = Modifier.clickable { showSourceDialog = true },
         ) { Text(stringResource(R.string.settings_source_config)) }
 
@@ -147,6 +158,7 @@ fun SettingsScreen(
         }
         Box {
             ListItem(
+                leadingContent = settingsLeadingContent(null),
                 supportingContent = { Text(stringResource(R.string.settings_game_mode_desc, gameModeLabel, state.detectedGameLabel)) },
                 modifier = Modifier.clickable { gameModeExpanded = true },
             ) { Text(stringResource(R.string.settings_game_mode)) }
@@ -180,6 +192,7 @@ fun SettingsScreen(
 
         // Check update
         ListItem(
+            leadingContent = settingsLeadingContent(Icons.Default.SystemUpdate),
             supportingContent = {
                 Text(
                     state.updateError
@@ -193,12 +206,14 @@ fun SettingsScreen(
         ) { Text(stringResource(R.string.settings_check_update)) }
 
         ListItem(
+            leadingContent = settingsLeadingContent(null),
             supportingContent = { Text(stringResource(R.string.settings_diag_log_desc)) },
             modifier = Modifier.clickable(onClick = onShowSyncLog),
         ) { Text(stringResource(R.string.settings_diag_log)) }
 
         // UUID
         ListItem(
+            leadingContent = settingsLeadingContent(null),
             supportingContent = {
                 Text(state.uuid.ifBlank { stringResource(R.string.settings_uuid_generating) })
             },
@@ -242,14 +257,27 @@ private fun SwitchListItem(
     subtitle: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    leadingIcon: ImageVector? = null,
 ) {
     ListItem(
+        leadingContent = settingsLeadingContent(leadingIcon),
         supportingContent = if (subtitle != null) {
             { Text(subtitle) }
         } else null,
         trailingContent = { Switch(checked = checked, onCheckedChange = onCheckedChange) },
         modifier = Modifier.clickable { onCheckedChange(!checked) },
     ) { Text(title) }
+}
+
+@Composable
+private fun settingsLeadingContent(icon: ImageVector?): @Composable (() -> Unit)? {
+    return {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
+        } else {
+            Spacer(Modifier.size(24.dp))
+        }
+    }
 }
 
 // ── Source server edit dialog ─────────────────────────────────────

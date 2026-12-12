@@ -31,7 +31,6 @@
     <string name="task_local_scan">扫描本地内容</string>
     <string name="task_source">加载索引</string>
     <string name="task_catalog">加载作品目录</string>
-    <string name="task_devspec">加载设备策略</string>
     <string name="task_ugc_pop">加载用户交互数据</string>
 
     <!-- Explore Screen -->
@@ -102,6 +101,8 @@
     <string name="detail_label_uploader">上传者</string>
     <string name="detail_label_origin">原作者</string>
     <string name="detail_label_contact">联系</string>
+    <string name="detail_label_origin_contact">原作者联系</string>
+    <string name="detail_label_repost_contact">转载联系</string>
     <string name="detail_label_homepage">主页</string>
     <string name="detail_label_uploader_homepage">作者主页</string>
     <string name="tab_description">简介</string>

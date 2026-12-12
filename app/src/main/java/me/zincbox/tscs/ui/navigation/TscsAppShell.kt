@@ -127,6 +127,8 @@ fun TscsAppShell(
     var showSyncLog by remember { mutableStateOf(false) }
     var exploreSearchQuery by rememberSaveable { mutableStateOf("") }
     var librarySearchQuery by rememberSaveable { mutableStateOf("") }
+    var exploreSearchActive by rememberSaveable { mutableStateOf(false) }
+    var librarySearchActive by rememberSaveable { mutableStateOf(false) }
     val preferEnglish by prefs.preferEnglish.collectAsState(initial = false)
     val onToggleEnglish: () -> Unit = { scope.launch { prefs.setPreferEnglish(!preferEnglish) } }
 
@@ -213,12 +215,22 @@ fun TscsAppShell(
     if (isCompact) {
         CompactShell(
             selectedDestination = selectedDestination,
-            onDestinationChange = { dest -> gatedNavigate { selectedDestination = dest } },
+            onDestinationChange = { dest ->
+                gatedNavigate {
+                    exploreSearchActive = false
+                    librarySearchActive = false
+                    selectedDestination = dest
+                }
+            },
             adaptiveInfo = adaptiveInfo,
             exploreSearchQuery = exploreSearchQuery,
             onExploreSearchQueryChange = { exploreSearchQuery = it },
+            exploreSearchActive = exploreSearchActive,
+            onExploreSearchActiveChange = { exploreSearchActive = it },
             librarySearchQuery = librarySearchQuery,
             onLibrarySearchQueryChange = { librarySearchQuery = it },
+            librarySearchActive = librarySearchActive,
+            onLibrarySearchActiveChange = { librarySearchActive = it },
             preferEnglish = preferEnglish,
             onToggleEnglish = onToggleEnglish,
             fabContentDesc = fabContentDesc,
@@ -235,12 +247,22 @@ fun TscsAppShell(
     } else {
         WideShell(
             selectedDestination = selectedDestination,
-            onDestinationChange = { dest -> gatedNavigate { selectedDestination = dest } },
+            onDestinationChange = { dest ->
+                gatedNavigate {
+                    exploreSearchActive = false
+                    librarySearchActive = false
+                    selectedDestination = dest
+                }
+            },
             adaptiveInfo = adaptiveInfo,
             exploreSearchQuery = exploreSearchQuery,
             onExploreSearchQueryChange = { exploreSearchQuery = it },
+            exploreSearchActive = exploreSearchActive,
+            onExploreSearchActiveChange = { exploreSearchActive = it },
             librarySearchQuery = librarySearchQuery,
             onLibrarySearchQueryChange = { librarySearchQuery = it },
+            librarySearchActive = librarySearchActive,
+            onLibrarySearchActiveChange = { librarySearchActive = it },
             preferEnglish = preferEnglish,
             onToggleEnglish = onToggleEnglish,
             fabContentDesc = fabContentDesc,
@@ -267,8 +289,12 @@ private fun CompactShell(
     adaptiveInfo: androidx.compose.material3.adaptive.WindowAdaptiveInfo,
     exploreSearchQuery: String,
     onExploreSearchQueryChange: (String) -> Unit,
+    exploreSearchActive: Boolean,
+    onExploreSearchActiveChange: (Boolean) -> Unit,
     librarySearchQuery: String,
     onLibrarySearchQueryChange: (String) -> Unit,
+    librarySearchActive: Boolean,
+    onLibrarySearchActiveChange: (Boolean) -> Unit,
     preferEnglish: Boolean,
     onToggleEnglish: () -> Unit,
     fabContentDesc: String,
@@ -318,8 +344,12 @@ private fun CompactShell(
                             selectedDestination = selectedDestination,
                             exploreSearchQuery = exploreSearchQuery,
                             onExploreSearchQueryChange = onExploreSearchQueryChange,
+                            exploreSearchActive = exploreSearchActive,
+                            onExploreSearchActiveChange = onExploreSearchActiveChange,
                             librarySearchQuery = librarySearchQuery,
                             onLibrarySearchQueryChange = onLibrarySearchQueryChange,
+                            librarySearchActive = librarySearchActive,
+                            onLibrarySearchActiveChange = onLibrarySearchActiveChange,
                             preferEnglish = preferEnglish,
                             onToggleEnglish = onToggleEnglish,
                             totalUpdatable = totalUpdatable,
@@ -395,8 +425,12 @@ private fun WideShell(
     adaptiveInfo: androidx.compose.material3.adaptive.WindowAdaptiveInfo,
     exploreSearchQuery: String,
     onExploreSearchQueryChange: (String) -> Unit,
+    exploreSearchActive: Boolean,
+    onExploreSearchActiveChange: (Boolean) -> Unit,
     librarySearchQuery: String,
     onLibrarySearchQueryChange: (String) -> Unit,
+    librarySearchActive: Boolean,
+    onLibrarySearchActiveChange: (Boolean) -> Unit,
     preferEnglish: Boolean,
     onToggleEnglish: () -> Unit,
     fabContentDesc: String,
@@ -450,8 +484,12 @@ private fun WideShell(
                         selectedDestination = selectedDestination,
                         exploreSearchQuery = exploreSearchQuery,
                         onExploreSearchQueryChange = onExploreSearchQueryChange,
+                        exploreSearchActive = exploreSearchActive,
+                        onExploreSearchActiveChange = onExploreSearchActiveChange,
                         librarySearchQuery = librarySearchQuery,
                         onLibrarySearchQueryChange = onLibrarySearchQueryChange,
+                        librarySearchActive = librarySearchActive,
+                        onLibrarySearchActiveChange = onLibrarySearchActiveChange,
                         preferEnglish = preferEnglish,
                         onToggleEnglish = onToggleEnglish,
                         totalUpdatable = totalUpdatable,
@@ -609,16 +647,24 @@ private fun HomeTopBar(
     selectedDestination: TopDestination,
     exploreSearchQuery: String,
     onExploreSearchQueryChange: (String) -> Unit,
+    exploreSearchActive: Boolean,
+    onExploreSearchActiveChange: (Boolean) -> Unit,
     librarySearchQuery: String,
     onLibrarySearchQueryChange: (String) -> Unit,
+    librarySearchActive: Boolean,
+    onLibrarySearchActiveChange: (Boolean) -> Unit,
     preferEnglish: Boolean,
     onToggleEnglish: () -> Unit,
     totalUpdatable: Int,
     onNavigateToLibrary: () -> Unit,
 ) {
+    val appTitle = stringResource(R.string.app_title)
     when (selectedDestination) {
         TopDestination.EXPLORE -> TscsTopAppBar(
-            searchEnabled = true,
+            title = appTitle,
+            searchable = true,
+            isSearchActive = exploreSearchActive,
+            onSearchActiveChange = onExploreSearchActiveChange,
             searchQuery = exploreSearchQuery,
             onSearchQueryChange = onExploreSearchQueryChange,
             searchPlaceholder = stringResource(R.string.search_placeholder),
@@ -633,13 +679,16 @@ private fun HomeTopBar(
             },
         )
         TopDestination.LIBRARY -> TscsTopAppBar(
-            searchEnabled = true,
+            title = appTitle,
+            searchable = true,
+            isSearchActive = librarySearchActive,
+            onSearchActiveChange = onLibrarySearchActiveChange,
             searchQuery = librarySearchQuery,
             onSearchQueryChange = onLibrarySearchQueryChange,
             searchPlaceholder = stringResource(R.string.search_placeholder),
         )
         TopDestination.BULLETIN -> TscsTopAppBar(
-            title = stringResource(R.string.nav_bulletin),
+            title = appTitle,
             actions = {
                 if (totalUpdatable > 0) {
                     IconButton(onClick = onNavigateToLibrary) {
@@ -658,7 +707,7 @@ private fun HomeTopBar(
             },
         )
         TopDestination.SETTINGS -> TscsTopAppBar(
-            title = stringResource(R.string.nav_settings),
+            title = appTitle,
         )
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -22,8 +23,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
@@ -32,32 +37,71 @@ import me.zincbox.tscs.R
 import me.zincbox.tscs.ui.theme.AppBarTeal
 import me.zincbox.tscs.ui.theme.OnAppBarTeal
 
+/**
+ * Top app bar with optional search toggle.
+ *
+ * When [searchable] is true, a search icon appears in the actions area.
+ * Clicking it switches the bar into search mode ([isSearchActive] = true),
+ * where the title area becomes a text field and a back arrow closes it.
+ *
+ * When [searchable] is false, the bar displays [title] / [titleContent] as usual.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TscsTopAppBar(
-    searchEnabled: Boolean = false,
+    title: String = "",
+    titleContent: @Composable (() -> Unit)? = null,
+    searchable: Boolean = false,
+    isSearchActive: Boolean = false,
+    onSearchActiveChange: (Boolean) -> Unit = {},
     searchQuery: String = "",
     onSearchQueryChange: (String) -> Unit = {},
     searchPlaceholder: String = "",
-    title: String = "",
-    titleContent: @Composable (() -> Unit)? = null,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     TopAppBar(
         title = {
-            when {
-                searchEnabled -> SearchField(
+            if (searchable && isSearchActive) {
+                SearchField(
                     query = searchQuery,
                     onQueryChange = onSearchQueryChange,
                     placeholder = searchPlaceholder,
                 )
-                titleContent != null -> titleContent()
-                else -> Text(title)
+            } else {
+                if (titleContent != null) titleContent() else Text(title)
             }
         },
-        navigationIcon = navigationIcon,
-        actions = actions,
+        navigationIcon = {
+            if (searchable && isSearchActive) {
+                IconButton(onClick = {
+                    onSearchQueryChange("")
+                    onSearchActiveChange(false)
+                }) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.cd_clear_search),
+                        tint = OnAppBarTeal,
+                    )
+                }
+            } else {
+                navigationIcon()
+            }
+        },
+        actions = {
+            if (searchable && !isSearchActive) {
+                IconButton(onClick = { onSearchActiveChange(true) }) {
+                    Icon(
+                        Icons.Default.Search,
+                        contentDescription = stringResource(R.string.search_placeholder),
+                        tint = OnAppBarTeal,
+                    )
+                }
+            }
+            if (!(searchable && isSearchActive)) {
+                actions()
+            }
+        },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = AppBarTeal,
             titleContentColor = OnAppBarTeal,
@@ -73,12 +117,16 @@ private fun SearchField(
     onQueryChange: (String) -> Unit,
     placeholder: String,
 ) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+
     BasicTextField(
         value = query,
         onValueChange = onQueryChange,
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = OnAppBarTeal),
         cursorBrush = SolidColor(OnAppBarTeal),
+        modifier = Modifier.focusRequester(focusRequester),
         decorationBox = { innerTextField ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
