@@ -40,7 +40,11 @@ class UserAgentProvider @Inject constructor(
 
     private val versionCode: Long by lazy {
         try {
-            context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+            } else {
+                context.packageManager.getPackageInfo(context.packageName, 0).versionCode.toLong()
+            }
         } catch (_: Exception) {
             0L
         }

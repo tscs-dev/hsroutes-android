@@ -277,7 +277,7 @@ private fun CompactShell(
     }
 }
 
-// ── Wide: Rail grouped with left pane, right pane independent ─────
+// ── Wide: Rail outside Row, content areas equal-width ─────────────
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -312,64 +312,62 @@ private fun WideShell(
         ?.destination?.route != "empty"
     BackHandler(canPopDetail) { detailNavController.popBackStack() }
 
-    val showSplitLayout = selectedDestination == TopDestination.EXPLORE
-            || selectedDestination == TopDestination.LIBRARY
-
-    if (showSplitLayout) {
+    // NavigationRail lives outside the Row so it doesn't participate
+    // in the weight split — both content areas get exactly 50% of the
+    // remaining space after the Rail.
+    NavigationSuiteScaffold(
+        navigationSuiteItems = {
+            TopDestination.entries.forEach { dest ->
+                item(
+                    selected = selectedDestination == dest,
+                    onClick = { onDestinationChange(dest) },
+                    icon = { Icon(dest.icon, contentDescription = null) },
+                    label = { Text(stringResource(dest.labelRes)) },
+                )
+            }
+        },
+        layoutType = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(adaptiveInfo),
+    ) {
         Row(Modifier.fillMaxSize()) {
-            // ── Left: NavigationRail + list (equal weight) ────────
-            NavigationSuiteScaffold(
-                navigationSuiteItems = {
-                    TopDestination.entries.forEach { dest ->
-                        item(
-                            selected = selectedDestination == dest,
-                            onClick = { onDestinationChange(dest) },
-                            icon = { Icon(dest.icon, contentDescription = null) },
-                            label = { Text(stringResource(dest.labelRes)) },
-                        )
-                    }
-                },
-                layoutType = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(adaptiveInfo),
-                modifier = Modifier.weight(1f),
-            ) {
-                Scaffold(
-                    topBar = {
-                        HomeTopBar(
-                            selectedDestination = selectedDestination,
-                            exploreSearchQuery = exploreSearchQuery,
-                            onExploreSearchQueryChange = onExploreSearchQueryChange,
-                            librarySearchQuery = librarySearchQuery,
-                            onLibrarySearchQueryChange = onLibrarySearchQueryChange,
-                            preferEnglish = preferEnglish,
-                            onToggleEnglish = onToggleEnglish,
-                            totalUpdatable = totalUpdatable,
-                            onNavigateToLibrary = { onDestinationChange(TopDestination.LIBRARY) },
-                        )
-                    },
-                    floatingActionButton = {
-                        if (selectedDestination == TopDestination.EXPLORE) {
-                            FloatingActionButton(onClick = launchGame) {
-                                Icon(Icons.Default.RocketLaunch, contentDescription = fabContentDesc)
-                            }
-                        }
-                    },
-                ) { innerPadding ->
-                    HomeContent(
+            // ── Left pane: list with its own AppBar ───────────────
+            Scaffold(
+                topBar = {
+                    HomeTopBar(
                         selectedDestination = selectedDestination,
                         exploreSearchQuery = exploreSearchQuery,
+                        onExploreSearchQueryChange = onExploreSearchQueryChange,
                         librarySearchQuery = librarySearchQuery,
-                        onPackClick = onPackClick,
-                        catalogRepository = catalogRepository,
-                        configurator = configurator,
-                        onShowSyncLog = onShowSyncLog,
-                        modifier = Modifier.padding(innerPadding),
+                        onLibrarySearchQueryChange = onLibrarySearchQueryChange,
+                        preferEnglish = preferEnglish,
+                        onToggleEnglish = onToggleEnglish,
+                        totalUpdatable = totalUpdatable,
+                        onNavigateToLibrary = { onDestinationChange(TopDestination.LIBRARY) },
                     )
-                }
+                },
+                floatingActionButton = {
+                    if (selectedDestination == TopDestination.EXPLORE) {
+                        FloatingActionButton(onClick = launchGame) {
+                            Icon(Icons.Default.RocketLaunch, contentDescription = fabContentDesc)
+                        }
+                    }
+                },
+                modifier = Modifier.weight(1f),
+            ) { innerPadding ->
+                HomeContent(
+                    selectedDestination = selectedDestination,
+                    exploreSearchQuery = exploreSearchQuery,
+                    librarySearchQuery = librarySearchQuery,
+                    onPackClick = onPackClick,
+                    catalogRepository = catalogRepository,
+                    configurator = configurator,
+                    onShowSyncLog = onShowSyncLog,
+                    modifier = Modifier.padding(innerPadding),
+                )
             }
 
             VerticalDivider(Modifier.fillMaxHeight())
 
-            // ── Right: detail NavHost (equal weight) ──────────────
+            // ── Right pane: detail NavHost ─────────────────────────
             Box(Modifier.weight(1f)) {
                 NavHost(
                     navController = detailNavController,
@@ -391,48 +389,6 @@ private fun WideShell(
                         },
                     )
                 }
-            }
-        }
-    } else {
-        // Bulletin / Settings: NavigationRail + full-width content, no split.
-        NavigationSuiteScaffold(
-            navigationSuiteItems = {
-                TopDestination.entries.forEach { dest ->
-                    item(
-                        selected = selectedDestination == dest,
-                        onClick = { onDestinationChange(dest) },
-                        icon = { Icon(dest.icon, contentDescription = null) },
-                        label = { Text(stringResource(dest.labelRes)) },
-                    )
-                }
-            },
-            layoutType = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(adaptiveInfo),
-        ) {
-            Scaffold(
-                topBar = {
-                    HomeTopBar(
-                        selectedDestination = selectedDestination,
-                        exploreSearchQuery = exploreSearchQuery,
-                        onExploreSearchQueryChange = onExploreSearchQueryChange,
-                        librarySearchQuery = librarySearchQuery,
-                        onLibrarySearchQueryChange = onLibrarySearchQueryChange,
-                        preferEnglish = preferEnglish,
-                        onToggleEnglish = onToggleEnglish,
-                        totalUpdatable = totalUpdatable,
-                        onNavigateToLibrary = { onDestinationChange(TopDestination.LIBRARY) },
-                    )
-                },
-            ) { innerPadding ->
-                HomeContent(
-                    selectedDestination = selectedDestination,
-                    exploreSearchQuery = exploreSearchQuery,
-                    librarySearchQuery = librarySearchQuery,
-                    onPackClick = { },
-                    catalogRepository = catalogRepository,
-                    configurator = configurator,
-                    onShowSyncLog = onShowSyncLog,
-                    modifier = Modifier.padding(innerPadding),
-                )
             }
         }
     }
