@@ -1,6 +1,8 @@
 package me.zincbox.tscs.ui.library
 
-import android.widget.Toast
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -23,10 +25,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SystemUpdateAlt
+import androidx.compose.material.icons.filled.Train
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -55,30 +58,30 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import me.zincbox.tscs.R
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.database.DownloadStatus
+import me.zincbox.tscs.core.storage.ParsedLocalFile
 import me.zincbox.tscs.domain.model.DelistedPackInfo
 import me.zincbox.tscs.domain.model.DownloadTaskState
 import me.zincbox.tscs.domain.model.RichPack
 import me.zincbox.tscs.ui.component.LegacyAppBanner
 import me.zincbox.tscs.ui.component.PlatformBadge
 import me.zincbox.tscs.ui.component.BadgeStatus
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Train
-import me.zincbox.tscs.core.storage.ParsedLocalFile
 
 @Composable
 fun LibraryScreen(
     searchQuery: String,
     onPackClick: (String) -> Unit,
+    onNavigateToTrainSwitch: () -> Unit = {},
+    onImportZip: (Uri) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
@@ -86,6 +89,12 @@ fun LibraryScreen(
     val context = LocalContext.current
     var deleteTarget by remember { mutableStateOf<DeleteTarget?>(null) }
     val listState = rememberLazyListState()
+
+    val zipPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) onImportZip(uri)
+    }
 
     LaunchedEffect(searchQuery) { viewModel.setSearchQuery(searchQuery) }
 
@@ -175,18 +184,20 @@ fun LibraryScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     FilledTonalButton(onClick = {
-                        Toast.makeText(context, context.getString(R.string.toast_zip_import_next_version), Toast.LENGTH_SHORT).show()
+                        zipPickerLauncher.launch(arrayOf(
+                            "application/zip",
+                            "application/x-zip-compressed",
+                            "application/octet-stream",
+                        ))
                     }) {
                         Icon(Icons.Default.Add, null)
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.btn_import_zip))
                     }
-                    FilledTonalButton(onClick = {
-                        Toast.makeText(context, context.getString(R.string.toast_workshop_next_version), Toast.LENGTH_SHORT).show()
-                    }) {
-                        Icon(Icons.Default.Build, null)
+                    FilledTonalButton(onClick = onNavigateToTrainSwitch) {
+                        Icon(Icons.Default.SwapHoriz, null)
                         Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.btn_workshop))
+                        Text(stringResource(R.string.btn_train_switch))
                     }
                     Spacer(Modifier.weight(1f))
                     IconButton(onClick = { viewModel.refreshInventory() }) {

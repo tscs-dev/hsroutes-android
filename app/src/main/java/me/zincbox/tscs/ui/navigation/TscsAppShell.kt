@@ -1,6 +1,7 @@
 package me.zincbox.tscs.ui.navigation
 
 import android.app.Activity
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Train
 import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,11 +36,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -68,14 +73,18 @@ import me.zincbox.tscs.core.storage.GameEnvironmentDetector
 import me.zincbox.tscs.core.webview.WebViewConfigurator
 import me.zincbox.tscs.data.repository.CatalogRepository
 import me.zincbox.tscs.domain.usecase.LaunchGameUseCase
+import me.zincbox.tscs.ui.MainViewModel
+import me.zincbox.tscs.ui.PendingAction
 import me.zincbox.tscs.ui.bulletin.BulletinScreen
 import me.zincbox.tscs.ui.component.SyncLogBottomSheet
 import me.zincbox.tscs.ui.component.TscsTopAppBar
 import me.zincbox.tscs.ui.detail.PackDetailPane
 import me.zincbox.tscs.ui.explore.ExploreScreen
+import me.zincbox.tscs.ui.importzip.ImportZipDialog
 import me.zincbox.tscs.ui.library.LibraryScreen
 import me.zincbox.tscs.ui.settings.CacheManagementScreen
 import me.zincbox.tscs.ui.settings.SettingsScreen
+import me.zincbox.tscs.ui.trainswitch.TrainSwitchScreen
 import me.zincbox.tscs.ui.uploader.UploaderProfilePane
 import me.zincbox.tscs.ui.theme.OnAppBarTeal
 
@@ -96,6 +105,7 @@ fun TscsAppShell(
     logger: AppLogger,
     prefs: AppPreferencesDataSource,
     totalUpdatable: Int,
+    mainViewModel: MainViewModel,
     onRequestFullReload: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -119,6 +129,51 @@ fun TscsAppShell(
     var librarySearchQuery by rememberSaveable { mutableStateOf("") }
     val preferEnglish by prefs.preferEnglish.collectAsState(initial = false)
     val onToggleEnglish: () -> Unit = { scope.launch { prefs.setPreferEnglish(!preferEnglish) } }
+
+    // ── Train switch busy gate ────────────────────────────────────
+    var isTrainSwitchBusy by remember { mutableStateOf(false) }
+    var showBusyBlockDialog by remember { mutableStateOf(false) }
+    var pendingGatedNavigation: (() -> Unit)? by remember { mutableStateOf(null) }
+
+    fun gatedNavigate(action: () -> Unit) {
+        if (isTrainSwitchBusy) {
+            pendingGatedNavigation = action
+            showBusyBlockDialog = true
+        } else {
+            action()
+        }
+    }
+
+    if (showBusyBlockDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showBusyBlockDialog = false
+                pendingGatedNavigation = null
+            },
+            title = { Text(stringResource(R.string.train_switch_busy_title)) },
+            text = { Text(stringResource(R.string.train_switch_busy_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showBusyBlockDialog = false
+                    pendingGatedNavigation = null
+                }) {
+                    Text(stringResource(android.R.string.ok))
+                }
+            },
+        )
+    }
+
+    // ── Import ZIP dialog ─────────────────────────────────────────
+    var importZipUri by remember { mutableStateOf<Uri?>(null) }
+    if (importZipUri != null) {
+        ImportZipDialog(
+            uri = importZipUri!!,
+            onDismiss = { importZipUri = null },
+        )
+    }
+
+    // ── PendingAction consumption ─────────────────────────────────
+    val pendingAction by mainViewModel.pendingAction.collectAsState()
 
     if (showSyncLog) {
         SyncLogBottomSheet(logger = logger, onDismiss = { showSyncLog = false })
@@ -158,7 +213,7 @@ fun TscsAppShell(
     if (isCompact) {
         CompactShell(
             selectedDestination = selectedDestination,
-            onDestinationChange = { selectedDestination = it },
+            onDestinationChange = { dest -> gatedNavigate { selectedDestination = dest } },
             adaptiveInfo = adaptiveInfo,
             exploreSearchQuery = exploreSearchQuery,
             onExploreSearchQueryChange = { exploreSearchQuery = it },
@@ -173,11 +228,14 @@ fun TscsAppShell(
             onShowSyncLog = { showSyncLog = true },
             totalUpdatable = totalUpdatable,
             onRequestFullReload = onRequestFullReload,
+            onTrainSwitchBusyChanged = { isTrainSwitchBusy = it },
+            onImportZip = { uri -> importZipUri = uri },
+            mainViewModel = mainViewModel,
         )
     } else {
         WideShell(
             selectedDestination = selectedDestination,
-            onDestinationChange = { selectedDestination = it },
+            onDestinationChange = { dest -> gatedNavigate { selectedDestination = dest } },
             adaptiveInfo = adaptiveInfo,
             exploreSearchQuery = exploreSearchQuery,
             onExploreSearchQueryChange = { exploreSearchQuery = it },
@@ -192,6 +250,9 @@ fun TscsAppShell(
             onShowSyncLog = { showSyncLog = true },
             totalUpdatable = totalUpdatable,
             onRequestFullReload = onRequestFullReload,
+            onTrainSwitchBusyChanged = { isTrainSwitchBusy = it },
+            onImportZip = { uri -> importZipUri = uri },
+            mainViewModel = mainViewModel,
         )
     }
 }
@@ -217,9 +278,14 @@ private fun CompactShell(
     onShowSyncLog: () -> Unit,
     totalUpdatable: Int,
     onRequestFullReload: () -> Unit,
+    onTrainSwitchBusyChanged: (Boolean) -> Unit,
+    onImportZip: (Uri) -> Unit,
+    mainViewModel: MainViewModel,
 ) {
     val context = LocalContext.current
     val navController = rememberNavController()
+
+    ConsumePendingAction(mainViewModel, navController, onImportZip)
 
     // NavHost is the outermost layer so that detail routes replace
     // the entire screen, covering the bottom NavigationBar.
@@ -278,6 +344,8 @@ private fun CompactShell(
                         onShowSyncLog = onShowSyncLog,
                         onRequestFullReload = onRequestFullReload,
                         onNavigateToCacheManagement = { navController.navigate("cache_management") },
+                        onNavigateToTrainSwitch = { packId -> navController.navigate("train_switch?packId=${packId ?: ""}") },
+                        onImportZip = onImportZip,
                         modifier = Modifier.padding(innerPadding),
                     )
                 }
@@ -291,6 +359,20 @@ private fun CompactShell(
             )
         }
 
+        // Train switch route — covers bottom nav like detail routes
+        composable(
+            route = "train_switch?packId={packId}",
+            arguments = listOf(navArgument("packId") { type = NavType.StringType; defaultValue = "" }),
+        ) { entry ->
+            val packId = entry.arguments?.getString("packId")?.takeIf { it.isNotBlank() }
+            TrainSwitchScreen(
+                preSelectedRoutePackId = packId,
+                onNavigateBack = { navController.popBackStack() },
+                onBusyChanged = onTrainSwitchBusyChanged,
+                onLaunchGame = launchGame,
+            )
+        }
+
         // Detail routes live outside NavigationSuiteScaffold → no bottom nav.
         detailRoutes(
             configurator = configurator,
@@ -298,6 +380,7 @@ private fun CompactShell(
             onNavigateBack = { navController.popBackStack() },
             onPackClick = { id -> navController.navigate("pack/$id") },
             onUploaderClick = { email -> navController.navigate("uploader/$email") },
+            onNavigateToTrainSwitch = { packId -> navController.navigate("train_switch?packId=${packId ?: ""}") },
         )
     }
 }
@@ -323,9 +406,14 @@ private fun WideShell(
     onShowSyncLog: () -> Unit,
     totalUpdatable: Int,
     onRequestFullReload: () -> Unit,
+    onTrainSwitchBusyChanged: (Boolean) -> Unit,
+    onImportZip: (Uri) -> Unit,
+    mainViewModel: MainViewModel,
 ) {
     val context = LocalContext.current
     val detailNavController = rememberNavController()
+
+    ConsumePendingAction(mainViewModel, detailNavController, onImportZip)
 
     val onPackClick: (String) -> Unit = { id ->
         detailNavController.navigate("pack/$id") {
@@ -393,6 +481,12 @@ private fun WideShell(
                             popUpTo("empty") { inclusive = false }
                         }
                     },
+                    onNavigateToTrainSwitch = { packId ->
+                        detailNavController.navigate("train_switch?packId=${packId ?: ""}") {
+                            popUpTo("empty") { inclusive = false }
+                        }
+                    },
+                    onImportZip = onImportZip,
                     modifier = Modifier.padding(innerPadding),
                 )
             }
@@ -415,12 +509,29 @@ private fun WideShell(
                             onNavigateBack = { detailNavController.popBackStack() },
                         )
                     }
+                    composable(
+                        route = "train_switch?packId={packId}",
+                        arguments = listOf(navArgument("packId") { type = NavType.StringType; defaultValue = "" }),
+                    ) { entry ->
+                        val packId = entry.arguments?.getString("packId")?.takeIf { it.isNotBlank() }
+                        TrainSwitchScreen(
+                            preSelectedRoutePackId = packId,
+                            onNavigateBack = { detailNavController.popBackStack() },
+                            onBusyChanged = onTrainSwitchBusyChanged,
+                            onLaunchGame = launchGame,
+                        )
+                    }
                     detailRoutes(
                         configurator = configurator,
                         onExternalUrl = { url -> openExternalUrl(context, url) },
                         onNavigateBack = { detailNavController.popBackStack() },
                         onPackClick = { id -> detailNavController.navigate("pack/$id") },
                         onUploaderClick = { email -> detailNavController.navigate("uploader/$email") },
+                        onNavigateToTrainSwitch = { packId ->
+                            detailNavController.navigate("train_switch?packId=${packId ?: ""}") {
+                                popUpTo("empty") { inclusive = false }
+                            }
+                        },
                     )
                 }
             }
@@ -436,6 +547,7 @@ private fun NavGraphBuilder.detailRoutes(
     onNavigateBack: () -> Unit,
     onPackClick: (String) -> Unit,
     onUploaderClick: (String) -> Unit,
+    onNavigateToTrainSwitch: (String?) -> Unit,
 ) {
     composable(
         route = "pack/{packId}",
@@ -449,6 +561,7 @@ private fun NavGraphBuilder.detailRoutes(
             onNavigateBack = onNavigateBack,
             onPackClick = onPackClick,
             onUploaderClick = onUploaderClick,
+            onNavigateToTrainSwitch = { onNavigateToTrainSwitch(packId) },
         )
     }
     composable(
@@ -561,6 +674,8 @@ private fun HomeContent(
     onShowSyncLog: () -> Unit,
     onRequestFullReload: () -> Unit,
     onNavigateToCacheManagement: () -> Unit,
+    onNavigateToTrainSwitch: (String?) -> Unit,
+    onImportZip: (Uri) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when (selectedDestination) {
@@ -573,6 +688,8 @@ private fun HomeContent(
         TopDestination.LIBRARY -> LibraryScreen(
             searchQuery = librarySearchQuery,
             onPackClick = onPackClick,
+            onNavigateToTrainSwitch = { onNavigateToTrainSwitch(null) },
+            onImportZip = onImportZip,
             modifier = modifier,
         )
         TopDestination.BULLETIN -> BulletinScreen(
@@ -586,6 +703,29 @@ private fun HomeContent(
             onNavigateToCacheManagement = onNavigateToCacheManagement,
             modifier = modifier,
         )
+    }
+}
+
+/** Consumes [PendingAction] from [MainViewModel] and dispatches navigation or dialog. */
+@Composable
+private fun ConsumePendingAction(
+    mainViewModel: MainViewModel,
+    navController: NavHostController,
+    onImportZip: (Uri) -> Unit,
+) {
+    val action by mainViewModel.pendingAction.collectAsState()
+    LaunchedEffect(action) {
+        when (val a = action) {
+            is PendingAction.OpenPack -> {
+                navController.navigate("pack/${a.packId}")
+                mainViewModel.consumeAction()
+            }
+            is PendingAction.ImportZip -> {
+                onImportZip(a.uri)
+                mainViewModel.consumeAction()
+            }
+            null -> { }
+        }
     }
 }
 

@@ -1,0 +1,203 @@
+package me.zincbox.tscs.ui.trainswitch
+
+import android.os.StatFs
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import me.zincbox.tscs.core.common.GamePlatform
+import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
+import me.zincbox.tscs.core.storage.ExternalWorkspace
+import me.zincbox.tscs.core.storage.HmmsimInventoryManager
+import me.zincbox.tscs.core.storage.ParsedLocalFile
+import me.zincbox.tscs.core.storage.ZipInspectResult
+import me.zincbox.tscs.core.storage.ZipInspectionCache
+import me.zincbox.tscs.data.repository.CatalogRepository
+import me.zincbox.tscs.domain.model.LocalPackInfo
+import me.zincbox.tscs.domain.model.SwitchResult
+import me.zincbox.tscs.domain.model.TrainSwitchUiState
+import me.zincbox.tscs.domain.usecase.TrainSwitchEngine
+import javax.inject.Inject
+
+@HiltViewModel
+class TrainSwitchViewModel @Inject constructor(
+    private val inventoryManager: HmmsimInventoryManager,
+    private val inspectionCache: ZipInspectionCache,
+    private val catalogRepo: CatalogRepository,
+    private val engine: TrainSwitchEngine,
+    private val workspace: ExternalWorkspace,
+    private val prefs: AppPreferencesDataSource,
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(TrainSwitchUiState())
+    val state: StateFlow<TrainSwitchUiState> = _state.asStateFlow()
+
+    private var switchJob: Job? = null
+
+    /**
+     * Loads H2 packs with ZIP inspection data. Called once when the screen appears.
+     * If [preSelectedRoutePackId] is non-null, auto-selects and jumps to step 2.
+     */
+    fun initialize(preSelectedRoutePackId: String?) {
+        viewModelScope.launch {
+            _state.update { it.copy(isLoadingPacks = true) }
+
+            val inventory = inventoryManager.inventory.value
+            val english = try { prefs.preferEnglish.first() } catch (_: Exception) { false }
+            val catalogPacks = catalogRepo.state.value.packages
+
+            val h2Bcs = inventory.bcsGrouped
+                .filter { (key, _) -> key.platform == GamePlatform.HMMSIM }
+                .flatMap { (_, files) -> files }
+                .distinctBy { it.file.absolutePath }
+
+            val packs = h2Bcs.mapNotNull { bcs -> buildLocalPackInfo(bcs, english, catalogPacks) }
+            _state.update { it.copy(h2Packs = packs, isLoadingPacks = false) }
+
+            if (preSelectedRoutePackId != null) {
+                val preSelected = packs.find { it.packId == preSelectedRoutePackId && it.canSwitchTrain }
+                if (preSelected != null) {
+                    _state.update { it.copy(selectedRoutePack = preSelected, step = 2) }
+                }
+            }
+        }
+    }
+
+    private suspend fun buildLocalPackInfo(
+        bcs: ParsedLocalFile.ManagedBcs,
+        english: Boolean,
+        catalogPacks: Map<String, me.zincbox.tscs.data.dto.CatalogPackageDto>,
+    ): LocalPackInfo? {
+        val result = inspectionCache.getOrInspect(bcs.file)
+        val inspected = result as? ZipInspectResult.Inspected ?: return null
+
+        val catalogPack = catalogPacks[bcs.packId]
+        val displayName = when {
+            english && catalogPack != null && catalogPack.nameEn.isNotBlank() -> catalogPack.nameEn
+            catalogPack != null && catalogPack.nameLo.isNotBlank() -> catalogPack.nameLo
+            else -> bcs.packId
+        }
+
+        return LocalPackInfo(
+            file = bcs.file,
+            packId = bcs.packId,
+            version = bcs.version,
+            sizeBytes = bcs.sizeBytes,
+            displayName = displayName,
+            canSwitchTrain = inspected.canSwitchTrain,
+            isValidHmmsimPack = inspected.isValidHmmsimPack,
+            trainFolders = inspected.trainFolders,
+        )
+    }
+
+    fun selectRoutePack(pack: LocalPackInfo) {
+        _state.update { it.copy(selectedRoutePack = pack) }
+    }
+
+    fun selectTrainPack(pack: LocalPackInfo) {
+        _state.update {
+            it.copy(
+                selectedTrainPack = pack,
+                availableTrainFolders = pack.trainFolders,
+                selectedTrains = emptySet(),
+            )
+        }
+    }
+
+    fun toggleTrain(trainName: String) {
+        _state.update {
+            val current = it.selectedTrains
+            val updated = if (trainName in current) current - trainName else current + trainName
+            it.copy(selectedTrains = updated)
+        }
+    }
+
+    fun removeTrain(trainName: String) {
+        _state.update { it.copy(selectedTrains = it.selectedTrains - trainName) }
+    }
+
+    fun goToStep(step: Int) {
+        _state.update { it.copy(step = step) }
+    }
+
+    fun startSwitch() {
+        val current = _state.value
+        val routePack = current.selectedRoutePack ?: return
+        val trainPack = current.selectedTrainPack ?: return
+        val trains = current.selectedTrains.toList().sorted()
+        if (trains.isEmpty()) return
+
+        // Check available storage
+        val hmmsimDir = workspace.getHmmsimDir()
+        val requiredBytes = routePack.sizeBytes + trainPack.sizeBytes
+        try {
+            val stat = StatFs(hmmsimDir.path)
+            if (stat.availableBytes < requiredBytes) {
+                val reqMb = requiredBytes / (1024 * 1024)
+                val availMb = stat.availableBytes / (1024 * 1024)
+                _state.update {
+                    it.copy(
+                        step = 4,
+                        isRunning = false,
+                        result = SwitchResult.Error("存储空间不足（需要 ${reqMb}MB，可用 ${availMb}MB）"),
+                    )
+                }
+                return
+            }
+        } catch (_: Exception) { /* proceed if StatFs fails */ }
+
+        _state.update { it.copy(step = 4, isRunning = true, progress = null, result = null) }
+
+        switchJob = viewModelScope.launch {
+            val result = engine.execute(
+                routePackFile = routePack.file,
+                trainPackFile = trainPack.file,
+                selectedTrains = trains,
+                routePackId = routePack.packId,
+                onProgress = { progress ->
+                    _state.update { it.copy(progress = progress) }
+                },
+            )
+
+            result.fold(
+                onSuccess = { file ->
+                    _state.update { it.copy(isRunning = false, result = SwitchResult.Success(file)) }
+                },
+                onFailure = { e ->
+                    _state.update {
+                        it.copy(
+                            isRunning = false,
+                            result = SwitchResult.Error(TrainSwitchEngine.formatExceptionChain(e)),
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun retrySwitch() {
+        _state.update { it.copy(result = null) }
+        startSwitch()
+    }
+
+    /**
+     * Cancels the running switch operation and cleans up.
+     * Called when the user confirms leaving during an active operation.
+     */
+    fun cancelOperation() {
+        switchJob?.cancel()
+        switchJob = null
+        _state.update { it.copy(isRunning = false, result = null) }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        switchJob?.cancel()
+    }
+}

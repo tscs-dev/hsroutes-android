@@ -117,6 +117,7 @@ fun PackDetailPane(
     onNavigateBack: (() -> Unit)? = null,
     onPackClick: ((String) -> Unit)? = null,
     onUploaderClick: ((String) -> Unit)? = null,
+    onNavigateToTrainSwitch: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: PackDetailViewModel = hiltViewModel(),
 ) {
@@ -519,7 +520,7 @@ fun PackDetailPane(
                             viewModel.cancelDownload(currentState.identifier, platform)
                         },
                         onVersionPicker = { versionPickerPlatform = platform },
-                        onSwitchTrain = { },
+                        onSwitchTrain = { onNavigateToTrainSwitch?.invoke() },
                     )
                     Spacer(Modifier.height(8.dp))
                 }

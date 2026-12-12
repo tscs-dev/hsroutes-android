@@ -31,6 +31,8 @@ import me.zincbox.tscs.core.common.toUserFriendlyString
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.core.database.DownloadTaskEntity
 import me.zincbox.tscs.core.storage.ExternalWorkspace
+import me.zincbox.tscs.core.storage.ZipInspectResult
+import me.zincbox.tscs.core.storage.ZipInspectionCache
 import me.zincbox.tscs.data.repository.DownloadRepository
 import me.zincbox.tscs.data.repository.TelemetryRepository
 import me.zincbox.tscs.data.repository.UgcRepository
@@ -84,6 +86,7 @@ class PackDetailViewModel @Inject constructor(
     private val workspace: ExternalWorkspace,
     private val telemetryRepo: TelemetryRepository,
     private val logger: AppLogger,
+    private val zipInspectionCache: ZipInspectionCache,
 ) : ViewModel() {
 
     private val _identifier = MutableStateFlow("")
@@ -91,6 +94,12 @@ class PackDetailViewModel @Inject constructor(
     private val _descriptionHtml = MutableStateFlow<String?>(null)
     private val _isDetailLoading = MutableStateFlow(true)
     private val _detailError = MutableStateFlow<String?>(null)
+
+    /**
+     * Precise canSwitchTrain per platform, populated asynchronously
+     * via [ZipInspectionCache] after inventory changes.
+     */
+    private val _preciseCanSwitchTrain = MutableStateFlow<Map<GamePlatform, Boolean>>(emptyMap())
 
     // Download action UI state
     private val _webSheetAction = MutableStateFlow<me.zincbox.tscs.domain.model.PreDownloadAction.ShowWebSheet?>(null)
@@ -110,6 +119,7 @@ class PackDetailViewModel @Inject constructor(
         gameDetector.effectivePlatform,
         prefs.preferEnglish,
         prefs.useUgcSource,
+        _preciseCanSwitchTrain,
     ) { args ->
         @Suppress("UNCHECKED_CAST")
         val id = args[0] as String
@@ -123,11 +133,12 @@ class PackDetailViewModel @Inject constructor(
         val effective = args[8] as GamePlatform?
         val english = args[9] as Boolean
         val ugcEnabled = args[10] as Boolean
+        val preciseSwitch = args[11] as Map<GamePlatform, Boolean>
 
         val pack = catalog.packages[id]
         val uploader = pack?.let { catalog.uploaders[it.uploader] }
 
-        val platformStates = buildPlatformStates(id, detail, inventory, tasks)
+        val platformStates = buildPlatformStates(id, detail, inventory, tasks, preciseSwitch)
 
         val ugcPop = if (ugcEnabled) catalog.ugcPopMap[id] else null
 
@@ -159,6 +170,7 @@ class PackDetailViewModel @Inject constructor(
         _identifier.value = identifier
         _isDetailLoading.value = true
         _detailError.value = null
+        refreshCanSwitchTrain(identifier)
 
         viewModelScope.launch {
             supervisorScope {
@@ -328,11 +340,28 @@ class PackDetailViewModel @Inject constructor(
         _webSheetAction.value = null
     }
 
+    /** Triggers precise canSwitchTrain check via [ZipInspectionCache]. */
+    private fun refreshCanSwitchTrain(packId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val inventory = inventoryManager.inventory.value
+            val key = PackPlatformKey(packId, GamePlatform.HMMSIM)
+            val bcsFile = inventory.activeVersions[key]?.file
+            if (bcsFile != null && bcsFile.exists()) {
+                val result = zipInspectionCache.getOrInspect(bcsFile)
+                val canSwitch = result is ZipInspectResult.Inspected && result.canSwitchTrain
+                _preciseCanSwitchTrain.value = mapOf(GamePlatform.HMMSIM to canSwitch)
+            } else {
+                _preciseCanSwitchTrain.value = mapOf(GamePlatform.HMMSIM to false)
+            }
+        }
+    }
+
     private fun buildPlatformStates(
         packId: String,
         detail: PackDetailResponse?,
         inventory: me.zincbox.tscs.domain.model.LocalInventory,
         tasks: List<me.zincbox.tscs.core.database.DownloadTaskEntity>,
+        preciseCanSwitchTrain: Map<GamePlatform, Boolean>,
     ): Map<GamePlatform, DetailPlatformState> {
         val files = detail?.files ?: return emptyMap()
         val grouped = files.groupBy { GamePlatform.fromApiName(it.platform) }
@@ -347,13 +376,15 @@ class PackDetailViewModel @Inject constructor(
                 try { Version(latest.version) > installed } catch (_: Exception) { false }
             } else false
             val task = tasks.find { it.packId == packId && it.platform == platform.apiName }
+            val canSwitch = preciseCanSwitchTrain[platform]
+                ?: (platform == GamePlatform.HMMSIM && installed != null)
             platform to DetailPlatformState(
                 installedVersion = installed,
                 latestFile = latest,
                 allFiles = sorted,
                 hasUpdate = hasUpdate,
                 downloadTask = task?.toDomainState(),
-                canSwitchTrain = platform == GamePlatform.HMMSIM && installed != null,
+                canSwitchTrain = canSwitch,
             )
         }.toMap()
     }
