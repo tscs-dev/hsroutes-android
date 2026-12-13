@@ -71,10 +71,24 @@
     <string name="download_status_failed">下载失败</string>
     <string name="cd_uninstall">卸载</string>
     <string name="cd_delete">删除</string>
-    <string name="hl_needs_import">需在软件内导入</string>
+    <string name="hl_needs_import">需在 Hmmsim 软件内导入</string>
     <string name="delisted_version_info">v%1$s (在远程一侧已不存在)</string>
     <string name="switched_route_label">列车替换: %s</string>
     <string name="switched_route_parent">亲代作品: %s</string>
+    <string name="library_sort_label">排序</string>
+    <string name="library_sort_default">默认</string>
+    <string name="library_sort_recent">最近修改</string>
+    <string name="library_sort_size">占用空间</string>
+    <string name="library_sort_name">名称</string>
+    <string name="library_sort_chip_value">排序: %s</string>
+    <string name="library_chip_updatable_count">可更新 (%d)</string>
+    <string name="btn_view_updates">查看</string>
+    <string name="section_installed_packs">已安装作品</string>
+    <string name="section_other_local_files">其他本地文件</string>
+    <string name="library_section_count">%d 项</string>
+    <string name="library_tag_delisted">在远程一侧已不存在</string>
+    <string name="library_tag_external">外部导入</string>
+    <string name="cd_open_detail">查看详情</string>
 
     <!-- Author Avatar -->
     <string name="role_original_author">原作者</string>
