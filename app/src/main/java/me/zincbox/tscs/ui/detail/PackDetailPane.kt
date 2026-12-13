@@ -126,7 +126,7 @@ fun PackDetailPane(
     }
 
     // Uninstall confirmation dialog
-    uninstallConfirm?.let { [packId, platform] ->
+    uninstallConfirm?.let { (packId, platform) ->
         AlertDialog(
             onDismissRequest = { viewModel.dismissUninstallConfirm() },
             title = { Text(stringResource(R.string.dialog_uninstall_title)) },
@@ -171,7 +171,7 @@ fun PackDetailPane(
                 platform = platform,
                 files = pState.allFiles,
                 installedVersion = pState.installedVersion,
-                onVersionSelected = { file ->
+                onSelect = { file ->
                     versionPickerPlatform = null
                     viewModel.startDownload(platform, file, isUpdate = false)
                 },
@@ -375,7 +375,7 @@ fun PackDetailPane(
                 }
 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for ([platform, _] in currentState.platformStates) {
+                    for ((platform, _) in currentState.platformStates) {
                         val pBadge = currentState.platformStates[platform]?.let { ps ->
                             when {
                                 ps.downloadTask?.status in setOf(DownloadStatus.PENDING, DownloadStatus.RUNNING, DownloadStatus.VERIFYING) -> BadgeStatus.DOWNLOADING

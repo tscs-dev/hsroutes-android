@@ -60,7 +60,7 @@ object TlsTrustConfig {
         private val bundledTm: X509TrustManager = run {
             val cf = CertificateFactory.getInstance("X.509")
             val ks = KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null, null) }
-            for ([alias, resId] in listOf("isrg_x1" to R.raw.isrg_root_x1, "isrg_x2" to R.raw.isrg_root_x2)) {
+            for ((alias, resId) in listOf("isrg_x1" to R.raw.isrg_root_x1, "isrg_x2" to R.raw.isrg_root_x2)) {
                 val stream: InputStream = context.resources.openRawResource(resId)
                 stream.use { ks.setCertificateEntry(alias, cf.generateCertificate(it)) }
             }

@@ -33,6 +33,8 @@ import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.exp
+import kotlin.math.roundToLong
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -244,6 +246,8 @@ class PackTransferExecutor @Inject constructor(
         var lastProgressUpdateMs = 0L
         var windowStartMs = System.currentTimeMillis()
         var windowStartBytes = downloaded
+        var emaSpeed = 0.0
+        var emaInitialized = false
 
         body.byteStream().use { input ->
             FileOutputStream(partFile, existingBytes > 0).use { fos ->
@@ -265,9 +269,19 @@ class PackTransferExecutor @Inject constructor(
                     val now = System.currentTimeMillis()
                     if (now - lastProgressUpdateMs >= PROGRESS_INTERVAL_MS) {
                         val windowDurationMs = now - windowStartMs
-                        val speed = if (windowDurationMs > 0) {
-                            (downloaded - windowStartBytes) * 1000 / windowDurationMs
-                        } else 0L
+                        val instantSpeed = if (windowDurationMs > 0) {
+                            (downloaded - windowStartBytes) * 1000.0 / windowDurationMs
+                        } else 0.0
+
+                        emaSpeed = if (!emaInitialized) {
+                            emaInitialized = true
+                            instantSpeed
+                        } else {
+                            val alpha = 1.0 - exp(-windowDurationMs / PROGRESS_EMA_TAU_MS)
+                            alpha * instantSpeed + (1.0 - alpha) * emaSpeed
+                        }
+
+                        val speed = emaSpeed.roundToLong().coerceAtLeast(0L)
 
                         downloadRepo.updateProgress(
                             task.packId, task.platform,
@@ -436,7 +450,8 @@ class PackTransferExecutor @Inject constructor(
 
     companion object {
         private const val TAG = "TransferExecutor"
-        private const val PROGRESS_INTERVAL_MS = 250L
+        private const val PROGRESS_INTERVAL_MS = 500L
+        private const val PROGRESS_EMA_TAU_MS = 3000.0
         private const val EOCD_SEARCH_WINDOW = 65536L + 22L
     }
 }

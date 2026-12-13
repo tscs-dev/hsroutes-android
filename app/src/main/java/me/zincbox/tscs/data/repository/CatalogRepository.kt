@@ -77,7 +77,7 @@ class CatalogRepository @Inject constructor(
         var throttle = 0
         var notice: String? = null
         val lowerUuid = uuid.lowercase()
-        for ((val uuids, val throttle1 = throttle, val notice1 = notice) in rules) {
+        for ((uuids, throttle1, notice1) in rules) {
             val matches = uuids.any { it == "*" || it.lowercase() == lowerUuid }
             if (matches) {
                 throttle = throttle1

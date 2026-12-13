@@ -59,7 +59,7 @@ fun SyncLogBottomSheet(
             if (entries.isEmpty()) {
                 append("(empty)")
             } else {
-                for ([index, entry] in entries.withIndex()) {
+                for ((index, entry) in entries.withIndex()) {
                     val ts = dateFormat.format(Date(entry.timestamp))
                     val color = when (entry.level) {
                         AppLogger.Level.ERROR -> errorColor

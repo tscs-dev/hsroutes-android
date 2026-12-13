@@ -375,7 +375,7 @@ class PackDetailViewModel @Inject constructor(
         val files = detail?.files ?: return emptyMap()
         val grouped = files.groupBy { GamePlatform.fromApiName(it.platform) }
 
-        return grouped.mapNotNull { [platform, fileList] ->
+        return grouped.mapNotNull { (platform, fileList) ->
             platform ?: return@mapNotNull null
             val sorted = fileList.sortedByDescending { try { Version(it.version) } catch (_: Exception) { Version("0") } }
             val latest = sorted.firstOrNull()

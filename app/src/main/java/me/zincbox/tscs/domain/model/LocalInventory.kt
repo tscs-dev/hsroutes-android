@@ -50,9 +50,9 @@ data class LocalInventory(
 
             val grouped = bcs
                 .groupBy { PackPlatformKey(it.packId, it.platform) }
-                .mapValues { [_, list] -> list.sortedByDescending { it.version } }
+                .mapValues { (_, list) -> list.sortedByDescending { it.version } }
 
-            val active = grouped.mapValues { [_, list] -> list.first() }
+            val active = grouped.mapValues { (_, list) -> list.first() }
 
             return LocalInventory(
                 allFiles = files,

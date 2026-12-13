@@ -450,12 +450,12 @@ private fun InstalledPackCard(
     val name = if (preferEnglish && pack.catalog.nameEn.isNotBlank())
         pack.catalog.nameEn else pack.catalog.nameLo
 
-    val platformsWithFiles = pack.platformStates.filter { [_, ps] -> ps.localFiles.isNotEmpty() }
+    val platformsWithFiles = pack.platformStates.filter { (_, ps) -> ps.localFiles.isNotEmpty() }
 
     ElevatedCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         if (platformsWithFiles.size <= 1) {
             // ── Single-platform compact layout: actions vertically centred ──
-            val [platform, pState] = platformsWithFiles.entries.first()
+            val (platform, pState) = platformsWithFiles.entries.first()
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(12.dp),
@@ -488,8 +488,8 @@ private fun InstalledPackCard(
             // ── Multi-platform layout: title + divider-separated rows ──
             Column(modifier = Modifier.padding(12.dp)) {
                 Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                for ([_, entry] in platformsWithFiles.entries.withIndex()) {
-                    val [platform, pState] = entry
+                for ((_, entry) in platformsWithFiles.entries.withIndex()) {
+                    val (platform, pState) = entry
                     HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         PlatformBadge(

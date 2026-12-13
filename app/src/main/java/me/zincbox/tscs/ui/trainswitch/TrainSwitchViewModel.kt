@@ -54,8 +54,8 @@ class TrainSwitchViewModel @Inject constructor(
             val catalogPacks = catalogRepo.state.value.packages
 
             val h2Bcs = inventory.bcsGrouped
-                .filter { [key, _] -> key.platform == GamePlatform.HMMSIM }
-                .flatMap { [_, files] -> files }
+                .filter { (key, _) -> key.platform == GamePlatform.HMMSIM }
+                .flatMap { (_, files) -> files }
                 .distinctBy { it.file.absolutePath }
 
             val packs = h2Bcs.map { bcs -> buildLocalPackInfo(bcs, english, catalogPacks) }

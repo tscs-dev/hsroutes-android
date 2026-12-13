@@ -97,7 +97,7 @@ class SourceDiscoveryService @Inject constructor(
         }
 
         while (queue.isNotEmpty()) {
-            val [baseUrl, depth] = queue.removeFirst()
+            val (baseUrl, depth) = queue.removeFirst()
             if (depth > MAX_INDEX_DEPTH) continue
             val sourcesUrl = "$baseUrl/sources.json"
             if (!visitedUrls.add(sourcesUrl)) continue

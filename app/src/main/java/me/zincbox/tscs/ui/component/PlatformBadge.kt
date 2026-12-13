@@ -46,7 +46,7 @@ fun PlatformBadge(
     val shape = RoundedCornerShape(6.dp)
     val colors = MaterialTheme.colorScheme
 
-    val [bgColor, textColor, suffix] = when (status) {
+    val (bgColor, textColor, suffix) = when (status) {
         BadgeStatus.DOWNLOADING -> Triple(
             if (isEffective) colors.primaryContainer else colors.surfaceVariant,
             if (isEffective) colors.onPrimaryContainer else colors.onSurfaceVariant,

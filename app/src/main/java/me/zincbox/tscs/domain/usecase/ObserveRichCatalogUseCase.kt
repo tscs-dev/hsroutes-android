@@ -39,7 +39,7 @@ class ObserveRichCatalogUseCase @Inject constructor(
 
             val platformStates = mutableMapOf<GamePlatform, PlatformLocalState>()
 
-            for ([apiName, summary] in pkg.latestFiles) {
+            for ((apiName, summary) in pkg.latestFiles) {
                 val gp = GamePlatform.fromApiName(apiName) ?: continue
                 val key = PackPlatformKey(pkg.identifier, gp)
 

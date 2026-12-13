@@ -127,7 +127,7 @@ fun PackCard(
                             .weight(1f)
                             .wrapContentWidth(unbounded = true, align = Alignment.Start),
                     ) {
-                        for ([platform, pState] in pack.platformStates) {
+                        for ((platform, pState) in pack.platformStates) {
                             PlatformBadge(
                                 platform = platform,
                                 status = pState.toBadgeStatus(),
