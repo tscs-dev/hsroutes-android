@@ -40,9 +40,9 @@ enum class BadgeStatus {
 @Composable
 fun PlatformBadge(
     platform: GamePlatform,
+    modifier: Modifier = Modifier,
     status: BadgeStatus = BadgeStatus.NOT_INSTALLED,
     isEffective: Boolean = false,
-    modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(6.dp)
     val colors = MaterialTheme.colorScheme

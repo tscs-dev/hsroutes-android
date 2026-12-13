@@ -74,9 +74,9 @@ import kotlin.time.Duration.Companion.milliseconds
 @Composable
 fun SettingsScreen(
     onShowSyncLog: () -> Unit,
+    modifier: Modifier = Modifier,
     onRequestFullReload: () -> Unit = {},
     onNavigateToCacheManagement: () -> Unit = {},
-    modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()

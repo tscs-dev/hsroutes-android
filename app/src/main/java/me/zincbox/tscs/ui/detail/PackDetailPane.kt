@@ -87,6 +87,7 @@ import me.zincbox.tscs.ui.theme.LocalHqImageLoader
 import kotlinx.coroutines.launch
 import me.zincbox.tscs.core.common.GamePlatform
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import me.zincbox.tscs.core.webview.UgcChildWindowCallbacks
@@ -114,11 +115,11 @@ fun PackDetailPane(
     identifier: String,
     configurator: WebViewConfigurator,
     onExternalUrl: (String) -> Unit,
+    modifier: Modifier = Modifier,
     onNavigateBack: (() -> Unit)? = null,
     onPackClick: ((String) -> Unit)? = null,
     onUploaderClick: ((String) -> Unit)? = null,
     onNavigateToTrainSwitch: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
     viewModel: PackDetailViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(identifier) { viewModel.loadPack(identifier) }
@@ -235,8 +236,8 @@ fun PackDetailPane(
     val uploader = currentState.uploader
     val ugcPop = currentState.ugcPop
 
-    val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
     val density = LocalDensity.current
+    val screenHeightDp = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
     val statusBarHeight = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
     val navBarHeight = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
 
@@ -455,11 +456,13 @@ fun PackDetailPane(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = screenHeightDp - collapsedHeight)
+                .defaultMinSize(minHeight = screenHeightDp - collapsedHeight - navBarHeight - statusBarHeight)
                 .onGloballyPositioned { coords ->
                     downloadSectionY = coords.positionInParent().y.toInt()
                 },
         ) {
+            Spacer(Modifier.height(8.dp))
+
             SecondaryScrollableTabRow(
                 selectedTabIndex = TAB_DOWNLOAD,
                 edgePadding = 16.dp,

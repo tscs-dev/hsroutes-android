@@ -109,7 +109,6 @@ class ImportZipViewModel @Inject constructor(
     }
 
     override fun onCleared() {
-        super.onCleared()
         importJob?.cancel()
         importUseCase.cleanup()
     }

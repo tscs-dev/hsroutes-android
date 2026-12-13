@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import me.zincbox.tscs.R
+import androidx.core.net.toUri
 
 /**
  * Gate that checks for external storage permission and shows a prompt
@@ -99,7 +100,7 @@ fun StoragePermissionGate(
                     if (Build.VERSION.SDK_INT >= 30) {
                         val intent = Intent(
                             Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                            Uri.parse("package:${context.packageName}")
+                            "package:${context.packageName}".toUri()
                         )
                         manageStorageLauncher.launch(intent)
                     } else {

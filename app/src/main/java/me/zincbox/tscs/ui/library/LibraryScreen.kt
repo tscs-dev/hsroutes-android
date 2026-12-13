@@ -80,9 +80,9 @@ import me.zincbox.tscs.ui.component.BadgeStatus
 fun LibraryScreen(
     searchQuery: String,
     onPackClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
     onNavigateToTrainSwitch: () -> Unit = {},
     onImportZip: (Uri) -> Unit = {},
-    modifier: Modifier = Modifier,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()

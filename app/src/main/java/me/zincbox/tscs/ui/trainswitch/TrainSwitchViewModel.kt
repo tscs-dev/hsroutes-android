@@ -198,7 +198,6 @@ class TrainSwitchViewModel @Inject constructor(
     }
 
     override fun onCleared() {
-        super.onCleared()
         switchJob?.cancel()
     }
 }

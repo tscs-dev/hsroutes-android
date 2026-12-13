@@ -22,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import me.zincbox.tscs.R
+import java.util.Locale
 
 @Composable
 fun ImportZipDialog(
@@ -159,7 +160,7 @@ fun ImportZipDialog(
 
 private fun formatImportSize(bytes: Long): String {
     val mb = bytes / (1024.0 * 1024.0)
-    return if (mb >= 1024) String.format("%.1f GB", mb / 1024.0)
-    else if (mb >= 1) String.format("%.1f MB", mb)
-    else String.format("%.0f KB", bytes / 1024.0)
+    return if (mb >= 1024) String.format(Locale.ROOT, "%.1f GB", mb / 1024.0)
+    else if (mb >= 1) String.format(Locale.ROOT, "%.1f MB", mb)
+    else String.format(Locale.ROOT, "%.0f KB", bytes / 1024.0)
 }

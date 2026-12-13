@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import me.zincbox.tscs.R
+import androidx.core.net.toUri
 
 /**
  * Non-blocking banner shown when the legacy `tk.zbx1425.bvecontentservice`
@@ -65,7 +66,7 @@ fun LegacyAppBanner(modifier: Modifier = Modifier) {
                 )
                 TextButton(onClick = {
                     val intent = Intent(Intent.ACTION_DELETE).apply {
-                        data = Uri.parse("package:tk.zbx1425.bvecontentservice")
+                        data = "package:tk.zbx1425.bvecontentservice".toUri()
                     }
                     context.startActivity(intent)
                 }) {

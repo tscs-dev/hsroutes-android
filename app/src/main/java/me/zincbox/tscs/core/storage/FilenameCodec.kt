@@ -3,6 +3,7 @@ package me.zincbox.tscs.core.storage
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.Version
 import java.io.File
+import java.util.Locale
 
 /**
  * Encodes / decodes the zero-width-character BCS filename convention.
@@ -42,7 +43,7 @@ object FilenameCodec {
     fun encodeInvisibleString(src: String): String {
         val sb = StringBuilder()
         for (c in src) {
-            var str = String.format("%02d", Integer.parseInt(Integer.toString(c.code, 8)))
+            var str = String.format(Locale.ROOT, "%02d", Integer.parseInt(Integer.toString(c.code, 8)))
             for (i in BCS_MAGIC_CHAR.indices) {
                 str = str.replace((0x30 + i).toChar(), BCS_MAGIC_CHAR[i])
             }

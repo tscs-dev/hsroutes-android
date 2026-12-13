@@ -23,6 +23,7 @@ import me.zincbox.tscs.core.network.UserAgentProvider
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+import androidx.core.net.toUri
 
 /**
  * WebView display scenarios per general-plan §5.3 security matrix.
@@ -290,7 +291,7 @@ class WebViewConfigurator @Inject constructor(
             }
 
             override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
-                val host = error.url?.let { android.net.Uri.parse(it).host } ?: ""
+                val host = error.url?.toUri()?.host ?: ""
                 if (IpLiteralUtils.isIpLiteral(host)) {
                     handler.proceed()
                 } else {

@@ -28,6 +28,7 @@ import me.zincbox.tscs.core.webview.BulletinJsBridgeCallbacks
 import me.zincbox.tscs.core.webview.WebViewConfigurator
 import me.zincbox.tscs.core.webview.WebViewScenario
 import me.zincbox.tscs.data.repository.CatalogRepository
+import androidx.core.net.toUri
 
 /**
  * Bulletin / homepage screen. Loads the source's homepage URL in a Scenario 2
@@ -90,7 +91,7 @@ fun BulletinScreen(
                         scenario = WebViewScenario.BULLETIN,
                         onExternalUrl = { url ->
                             try {
-                                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                ctx.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
                             } catch (_: Exception) { }
                         },
                         bulletinJsBridgeCallbacks = object : BulletinJsBridgeCallbacks {

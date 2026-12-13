@@ -92,6 +92,7 @@ import me.zincbox.tscs.ui.settings.SettingsScreen
 import me.zincbox.tscs.ui.trainswitch.TrainSwitchScreen
 import me.zincbox.tscs.ui.uploader.UploaderProfilePane
 import me.zincbox.tscs.ui.theme.OnAppBarTeal
+import androidx.core.net.toUri
 
 enum class TopDestination(@StringRes val labelRes: Int, val icon: ImageVector) {
     BULLETIN(R.string.nav_bulletin, Icons.Default.Newspaper),
@@ -834,10 +835,10 @@ private fun HomeContent(
     onNavigateToCacheManagement: () -> Unit,
     onNavigateToTrainSwitch: (String?) -> Unit,
     onImportZip: (Uri) -> Unit,
+    modifier: Modifier = Modifier,
     onBulletinLocalesReady: (String, String) -> Unit = { _, _ -> },
     pendingBulletinLocaleChange: String? = null,
     onPendingBulletinLocaleChangeConsumed: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     when (selectedDestination) {
         TopDestination.EXPLORE -> ExploreScreen(
@@ -895,7 +896,7 @@ private fun ConsumePendingAction(
 
 private fun openExternalUrl(context: android.content.Context, url: String) {
     try {
-        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, url.toUri())
         context.startActivity(intent)
     } catch (_: Exception) { }
 }

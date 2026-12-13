@@ -31,8 +31,8 @@ import kotlin.math.absoluteValue
 fun AuthorAvatarChip(
     name: String,
     role: String,
-    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
 ) {
     val initials = remember(name) { deriveInitials(name) }
     val bgColor = remember(name) { AVATAR_PALETTE[avatarColorIndex(name)] }

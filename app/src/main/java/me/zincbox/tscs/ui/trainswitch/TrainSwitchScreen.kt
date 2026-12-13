@@ -69,6 +69,7 @@ import me.zincbox.tscs.domain.model.SwitchResult
 import me.zincbox.tscs.domain.usecase.TrainSwitchEngine
 import me.zincbox.tscs.ui.component.TscsTopAppBar
 import me.zincbox.tscs.ui.theme.OnAppBarTeal
+import java.util.Locale
 
 private const val TOTAL_STEPS = 4
 
@@ -708,8 +709,8 @@ private fun filterPacks(packs: List<LocalPackInfo>, query: String): List<LocalPa
 private fun formatSize(bytes: Long): String {
     val mb = bytes / (1024.0 * 1024.0)
     return if (mb >= 1024) {
-        String.format("%.1f GB", mb / 1024.0)
+        String.format(Locale.ROOT, "%.1f GB", mb / 1024.0)
     } else {
-        String.format("%.1f MB", mb)
+        String.format(Locale.ROOT, "%.1f MB", mb)
     }
 }

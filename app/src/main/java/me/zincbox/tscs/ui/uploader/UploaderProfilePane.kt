@@ -64,9 +64,9 @@ fun UploaderProfilePane(
     email: String,
     configurator: WebViewConfigurator,
     onExternalUrl: (String) -> Unit,
+    modifier: Modifier = Modifier,
     onNavigateBack: (() -> Unit)? = null,
     onPackClick: ((String) -> Unit)? = null,
-    modifier: Modifier = Modifier,
     viewModel: UploaderProfileViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(email) { viewModel.loadUploader(email) }

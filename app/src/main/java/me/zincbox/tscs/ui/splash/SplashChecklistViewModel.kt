@@ -26,6 +26,7 @@ import me.zincbox.tscs.domain.model.StartupChecklistState
 import me.zincbox.tscs.domain.usecase.RunStartupChecklistUseCase
 import me.zincbox.tscs.domain.usecase.RunStartupChecklistUseCase.NotificationPhaseResult
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.milliseconds
 
 sealed interface NavigationTarget {
     data object Main : NavigationTarget
@@ -106,7 +107,7 @@ class SplashChecklistViewModel @Inject constructor(
 
             if (_state.value.phase == ChecklistPhase.DONE) {
                 // Brief delay so user can see all green checks
-                kotlinx.coroutines.delay(800)
+                kotlinx.coroutines.delay(800.milliseconds)
                 _navigationEvent.emit(NavigationTarget.Main)
 
                 // Post-checklist async tasks

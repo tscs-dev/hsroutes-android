@@ -55,8 +55,8 @@ import me.zincbox.tscs.ui.component.PackCard
 fun ExploreScreen(
     searchQuery: String,
     onPackClick: (String) -> Unit,
-    onRequestFullReload: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onRequestFullReload: () -> Unit = {},
     viewModel: ExploreViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()

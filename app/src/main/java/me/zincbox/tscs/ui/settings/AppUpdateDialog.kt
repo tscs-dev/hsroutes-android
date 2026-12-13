@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import me.zincbox.tscs.R
 import me.zincbox.tscs.data.dto.UpdateClientInfo
+import androidx.core.net.toUri
 
 /**
  * Dialog showing available app update details with download link.
@@ -51,7 +52,7 @@ fun AppUpdateDialog(
             if (downloadUrl.isNotBlank()) {
                 TextButton(onClick = {
                     try {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)))
+                        context.startActivity(Intent(Intent.ACTION_VIEW, downloadUrl.toUri()))
                     } catch (_: Exception) { }
                     onDismiss()
                 }) { Text(stringResource(R.string.btn_go_download)) }

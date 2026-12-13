@@ -35,6 +35,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.coroutineContext
 import kotlin.random.Random
+import kotlin.time.Duration.Companion.milliseconds
 
 /** Outcome of a single download-transfer attempt. */
 sealed class TransferResult {
@@ -167,7 +168,7 @@ class PackTransferExecutor @Inject constructor(
     ): TransferResult {
         updateStatus(task, DownloadStatus.RUNNING)
         notificationManager.notify(notifId, notificationManager.buildProgressNotification(task))
-        delay(Random.nextLong(5000, 10001))
+        delay(Random.nextLong(5000, 10001).milliseconds)
         return fail(task, notifId, startTimeMs, "Connection reset by peer")
     }
 
