@@ -4,7 +4,7 @@ import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.Version
 
 /**
- * Result of [ResolveDownloadActionUseCase]: determines what happens when the
+ * Result of [me.zincbox.tscs.domain.usecase.ResolveDownloadActionUseCase]: determines what happens when the
  * user taps a download / update button for a specific (pack, platform, file).
  */
 sealed class PreDownloadAction {
@@ -37,7 +37,7 @@ sealed class PreDownloadAction {
     ) : PreDownloadAction()
 }
 
-/** Determines the WebView behaviour inside [PreDownloadWebSheet]. */
+/** Determines the WebView behaviour inside [me.zincbox.tscs.ui.detail.PreDownloadWebSheet]. */
 enum class WebSheetMode {
     /** `sourceChoose == true`: fileUrl with `?src=choose&fetch=3.1.6`; any download trigger enqueues. */
     SOURCE_CHOOSE,
@@ -50,7 +50,7 @@ enum class WebSheetMode {
 }
 
 /**
- * All parameters needed to create a [DownloadTaskEntity] and schedule
+ * All parameters needed to create a [me.zincbox.tscs.core.database.DownloadTaskEntity] and schedule
  * a background download job.
  */
 data class EnqueueParams(

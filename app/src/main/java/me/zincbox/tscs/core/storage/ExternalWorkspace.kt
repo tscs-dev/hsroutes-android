@@ -5,7 +5,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
-import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -66,11 +65,6 @@ class ExternalWorkspace @Inject constructor(
 
     fun getTempDir(): File = File(getWorkspaceDir(), "temp")
 
-    fun getDirForPlatform(platform: GamePlatform): File = when (platform) {
-        GamePlatform.HMMSIM -> getHmmsimDir()
-        GamePlatform.HMMSIM_LEGACY -> getLegacyDownloadDir()
-    }
-
     // ── Initialisation ─────────────────────────────────────────────────
 
     /**
@@ -94,7 +88,7 @@ class ExternalWorkspace @Inject constructor(
      * Atomically moves [source] to [target].
      *
      * Prefers [File.renameTo] (metadata-level, zero-copy on the same mount).
-     * Falls back to buffered copy + rename + delete when [renameTo] returns
+     * Falls back to buffered copy + rename + delete when [File.renameTo] returns
      * false (e.g. cross-mount moves to an external SD card).
      */
     suspend fun moveAtomically(source: File, target: File) = withContext(Dispatchers.IO) {

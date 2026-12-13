@@ -153,7 +153,7 @@ class TrainSwitchEngine @Inject constructor(
                     FileOutputStream(partFile).use { fos ->
                         val bos = BufferedOutputStream(fos, 65536)
                         val out = ZipOutputStream(bos)
-                        try {
+                        out.use { out ->
                             val usedEntryNames = mutableSetOf<String>()
 
                             // ── Phase 1: Copy railway/* (excluding railway/route/*) ──
@@ -221,8 +221,6 @@ class TrainSwitchEngine @Inject constructor(
                             out.finish()
                             bos.flush()
                             fos.fd.sync()
-                        } finally {
-                            out.close()
                         }
                     }
                 }

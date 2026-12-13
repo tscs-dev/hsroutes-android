@@ -1,7 +1,6 @@
 package me.zincbox.tscs.ui.settings
 
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -14,9 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import me.zincbox.tscs.R
 import me.zincbox.tscs.data.dto.UpdateClientInfo
-import androidx.core.net.toUri
 
 /**
  * Dialog showing available app update details with download link.

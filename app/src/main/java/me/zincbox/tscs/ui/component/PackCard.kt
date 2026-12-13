@@ -4,11 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
@@ -26,7 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -34,27 +30,25 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
-import coil3.PlatformContext
-import coil3.SingletonImageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.crossfade
-import me.zincbox.tscs.ui.theme.LocalHqImageLoader
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.domain.model.PlatformLocalState
 import me.zincbox.tscs.domain.model.RichPack
+import me.zincbox.tscs.ui.theme.LocalHqImageLoader
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Compact card for a package in Explore / Library lists.
  * Displays thumbnail, name, author, platform badges, and UGC stats.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PackCard(
     pack: RichPack,
@@ -133,7 +127,7 @@ fun PackCard(
                             .weight(1f)
                             .wrapContentWidth(unbounded = true, align = Alignment.Start),
                     ) {
-                        for ((platform, pState) in pack.platformStates) {
+                        for ([platform, pState] in pack.platformStates) {
                             PlatformBadge(
                                 platform = platform,
                                 status = pState.toBadgeStatus(),

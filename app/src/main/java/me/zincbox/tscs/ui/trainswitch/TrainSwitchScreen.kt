@@ -28,15 +28,12 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.RocketLaunch
-import androidx.compose.material.icons.filled.Train
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -73,7 +70,6 @@ import java.util.Locale
 
 private const val TOTAL_STEPS = 4
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrainSwitchScreen(
     preSelectedRoutePackId: String?,
@@ -375,7 +371,6 @@ private fun Step3SelectTrainFolders(
         LazyColumn(modifier = Modifier.weight(1f)) {
             items(folders, key = { it }) { folder ->
                 ListItem(
-                    headlineContent = { Text(folder) },
                     leadingContent = {
                         Checkbox(
                             checked = folder in selectedTrains,
@@ -383,7 +378,7 @@ private fun Step3SelectTrainFolders(
                         )
                     },
                     modifier = Modifier.clickable { onToggle(folder) },
-                )
+                ) { Text(folder) }
             }
         }
 
@@ -568,12 +563,6 @@ private fun PackSelectionItem(
 ) {
     val alpha = if (enabled) 1f else 0.45f
     ListItem(
-        headlineContent = {
-            Text(
-                pack.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
-            )
-        },
         supportingContent = {
             Text(
                 "v${pack.version} · ${formatSize(pack.sizeBytes)}",
@@ -585,7 +574,12 @@ private fun PackSelectionItem(
         },
         trailingContent = trailing,
         modifier = Modifier.clickable(enabled = enabled, onClick = onClick),
-    )
+    ) {
+        Text(
+            pack.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
+        )
+    }
 }
 
 @Composable

@@ -7,9 +7,8 @@ package me.zincbox.tscs.core.common
  * before numeric comparison. Segments are compared left-to-right; missing segments
  * are treated as 0, so Version("1.0") == Version("1.0.0").
  */
-class Version(raw: String) : Comparable<Version> {
+class Version(val raw: String) : Comparable<Version> {
 
-    val raw: String = raw
     private val numericPart: String
     private val segments: List<Int>
 

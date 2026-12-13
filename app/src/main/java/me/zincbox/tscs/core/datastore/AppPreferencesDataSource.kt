@@ -64,10 +64,6 @@ class AppPreferencesDataSource @Inject constructor(
         store.edit { it[Keys.USE_UGC_SOURCE] = value }
     }
 
-    suspend fun setChooseSource(value: Boolean) {
-        store.edit { it[Keys.CHOOSE_SOURCE] = value }
-    }
-
     suspend fun setUseIndexServer(value: Boolean) {
         store.edit { it[Keys.USE_INDEX_SERVER] = value }
     }

@@ -3,7 +3,6 @@ package me.zincbox.tscs.data.repository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import me.zincbox.tscs.data.dto.UpdateClientInfo
 import me.zincbox.tscs.di.CatalogHttpClient
@@ -33,7 +32,7 @@ class UpdateRepository @Inject constructor(
                 if (!response.isSuccessful) {
                     return@withContext Result.failure(RuntimeException("HTTP ${response.code}"))
                 }
-                val body = response.body?.string() ?: "{}"
+                val body = response.body.string()
                 val root = json.parseToJsonElement(body).jsonObject
                 val androidObj = root[ARCH_KEY]?.jsonObject
                     ?: return@withContext Result.success(null)

@@ -34,7 +34,7 @@ class DownloadScheduler @Inject constructor(
 ) {
     /**
      * Schedules a background download for the given `(packId, platform)`.
-     * The corresponding [DownloadTaskEntity] must already be persisted in Room.
+     * The corresponding [me.zincbox.tscs.core.database.DownloadTaskEntity] must already be persisted in Room.
      */
     fun schedule(packId: String, platform: String) {
         if (Build.VERSION.SDK_INT >= 34) {

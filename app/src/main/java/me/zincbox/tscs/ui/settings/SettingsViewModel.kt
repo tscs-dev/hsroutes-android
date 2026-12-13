@@ -1,11 +1,10 @@
 package me.zincbox.tscs.ui.settings
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -13,15 +12,14 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import me.zincbox.tscs.BuildConfig
+import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.AppLogger
 import me.zincbox.tscs.core.common.Version
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.identity.DeviceIdentityManager
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
-import me.zincbox.tscs.R
 import me.zincbox.tscs.data.dto.UpdateClientInfo
 import me.zincbox.tscs.data.repository.UpdateRepository
-import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 
 data class SettingsUiState(
@@ -45,8 +43,8 @@ data class SettingsUiState(
 class SettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val prefs: AppPreferencesDataSource,
-    private val identityManager: DeviceIdentityManager,
-    private val gameDetector: GameEnvironmentDetector,
+    identityManager: DeviceIdentityManager,
+    gameDetector: GameEnvironmentDetector,
     private val updateRepo: UpdateRepository,
     private val logger: AppLogger,
 ) : ViewModel() {

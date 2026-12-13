@@ -1,6 +1,7 @@
 package me.zincbox.tscs.core.common
 
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VersionTest {

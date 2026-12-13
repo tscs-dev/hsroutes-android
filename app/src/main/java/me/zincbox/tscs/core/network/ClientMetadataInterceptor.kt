@@ -14,7 +14,7 @@ import javax.inject.Singleton
  * OkHttp **Application Interceptor** that injects all `X-BCS-*` headers,
  * `User-Agent`, and `Referer` into every request.
  *
- * Registered via [OkHttpClient.Builder.addInterceptor] so that headers
+ * Registered via [okhttp3.OkHttpClient.Builder.addInterceptor] so that headers
  * survive multi-hop 301/302/303/307/308 redirects.
  *
  * If the caller has already set a header (e.g. `X-BCS-CHECKSUM` for download,
@@ -27,8 +27,7 @@ class ClientMetadataInterceptor @Inject constructor(
 ) : Interceptor {
 
     /**
-     * Cached from [AppPreferencesDataSource.preferEnglish] at startup.
-     * Updated by Settings page via [setCachedPreferEnglish].
+     * Cached from [me.zincbox.tscs.core.datastore.AppPreferencesDataSource.preferEnglish] at startup.
      */
     @Volatile
     var cachedPreferEnglish: Boolean = false

@@ -32,11 +32,11 @@ data class UploaderProfileUiState(
 
 @HiltViewModel
 class UploaderProfileViewModel @Inject constructor(
-    private val observeRichCatalog: ObserveRichCatalogUseCase,
-    private val catalogRepo: CatalogRepository,
+    observeRichCatalog: ObserveRichCatalogUseCase,
+    catalogRepo: CatalogRepository,
     private val contentRepo: ContentRepository,
-    private val prefs: AppPreferencesDataSource,
-    private val gameDetector: GameEnvironmentDetector,
+    prefs: AppPreferencesDataSource,
+    gameDetector: GameEnvironmentDetector,
 ) : ViewModel() {
 
     private val _email = MutableStateFlow("")

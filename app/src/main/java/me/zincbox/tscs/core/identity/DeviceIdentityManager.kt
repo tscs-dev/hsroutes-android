@@ -54,25 +54,6 @@ class DeviceIdentityManager @Inject constructor(
 
     // ── Pre-permission fast path ───────────────────────────────────────
 
-    /**
-     * Returns a UUID without requiring external-storage access.
-     * If Slot 0 is confirmed, returns that value; otherwise derives
-     * a deterministic temporary UUID from ANDROID_ID (never persisted
-     * to Slot 0 at this stage to avoid overwriting a real identity
-     * that might exist in external storage).
-     */
-    suspend fun getPrePermissionUuid(): String {
-        val confirmed = store.data.map { it[Keys.CONFIRMED_UUID] }.first()
-        val isConfirmed = store.data.map { it[Keys.IS_CONFIRMED] ?: false }.first()
-        if (isConfirmed && !confirmed.isNullOrBlank()) {
-            _currentUuid.value = confirmed
-            return confirmed
-        }
-        val temp = generateFallbackUuid()
-        _currentUuid.value = temp
-        return temp
-    }
-
     // ── Full quorum reconciliation (requires storage permission) ──────
 
     /**
@@ -90,9 +71,9 @@ class DeviceIdentityManager @Inject constructor(
         val slotPresent = modernSlots.count { it != null }
         val legacyCount = legacyVotes.size
         val source = when {
-            modernSlots.count { it?.lowercase() == winner.lowercase() } >= 2 -> "modern majority"
-            slot0?.lowercase() == winner.lowercase() -> "slot0"
-            legacyVotes.any { it.lowercase() == winner.lowercase() } -> "legacy recovery"
+            modernSlots.count { it.equals(winner, ignoreCase = true) } >= 2 -> "modern majority"
+            slot0.equals(winner, ignoreCase = true) -> "slot0"
+            legacyVotes.any { it.equals(winner, ignoreCase = true) } -> "legacy recovery"
             else -> "new generation"
         }
         logger.info(TAG, "Result: ${winner.take(8)}…, Source=$source (slot0=${slot0 != null}, new=$slotPresent/3, old=$legacyCount)")

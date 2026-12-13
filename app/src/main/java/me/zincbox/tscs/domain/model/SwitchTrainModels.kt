@@ -6,7 +6,7 @@ import java.io.File
 
 /**
  * Lightweight info about a local H2 pack for the train-switch UI.
- * Combines data from [ParsedLocalFile] and optionally from the catalog.
+ * Combines data from [me.zincbox.tscs.core.storage.ParsedLocalFile] and optionally from the catalog.
  */
 data class LocalPackInfo(
     val file: File,

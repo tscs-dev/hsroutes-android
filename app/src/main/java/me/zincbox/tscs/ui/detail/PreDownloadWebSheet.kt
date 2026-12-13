@@ -25,16 +25,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import me.zincbox.tscs.R
 import androidx.compose.ui.viewinterop.AndroidView
+import me.zincbox.tscs.R
 import me.zincbox.tscs.core.webview.OnDownloadIntercepted
 import me.zincbox.tscs.core.webview.WebViewConfigurator
-import me.zincbox.tscs.core.webview.enforceLightContent
 import me.zincbox.tscs.core.webview.WebViewScenario
+import me.zincbox.tscs.core.webview.enforceLightContent
 import me.zincbox.tscs.domain.model.EnqueueParams
 import me.zincbox.tscs.domain.model.WebSheetMode
 
@@ -104,7 +103,7 @@ fun PreDownloadWebSheet(
                             configurator.configure(
                                 webView = this,
                                 scenario = WebViewScenario.PRE_DOWNLOAD,
-                                onDownloadIntercepted = OnDownloadIntercepted { dlUrl, cookie, referer, userAgent ->
+                                onDownloadIntercepted = { dlUrl, cookie, referer, userAgent ->
                                     // For bcs://startDownload with empty URL, use the original file URL
                                     val resolvedUrl = dlUrl.ifBlank { params.entryDownloadUrl }
                                     onDownloadIntercepted(resolvedUrl, cookie, referer, userAgent)

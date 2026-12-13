@@ -31,111 +31,9 @@ class ResolveDownloadActionUseCase @Inject constructor(
     private val prefs: AppPreferencesDataSource,
     private val permissionHelper: StoragePermissionHelper,
 ) {
-    /**
-     * Resolves the download action for the given pack / platform / file combination.
-     *
-     * @param pack      The catalog package entry.
-     * @param file      The specific file (version) to download.
-     * @param platform  The target game platform.
-     * @param isUpdate  `true` for one-click update to latest; `false` for manual version pick.
-     */
-    suspend fun resolve(
-        pack: CatalogPackageDto,
-        file: PackFileDto,
-        platform: GamePlatform,
-        isUpdate: Boolean,
-    ): PreDownloadAction {
-        // ── Step 1: Storage permission guard ─────────────────────────
-        if (!permissionHelper.hasPermission()) {
-            throw StorageNotGrantedException()
-        }
-
-        // ── Step 2: Version conflict check ───────────────────────────
-        if (!isUpdate) {
-            val key = PackPlatformKey(pack.identifier, platform)
-            val active = inventoryManager.inventory.value.activeVersions[key]
-            if (active != null) {
-                return PreDownloadAction.BlockedNeedUninstall(
-                    packId = pack.identifier,
-                    platform = platform,
-                    installedVersion = active.version,
-                )
-            }
-        }
-
-        // ── Step 3: Build EnqueueParams ──────────────────────────────
-        val devSpec = catalogRepo.state.value.devSpec
-        val params = EnqueueParams(
-            packId = pack.identifier,
-            platform = platform,
-            authorEmail = pack.uploader,
-            targetVersion = file.version,
-            isUpdate = isUpdate,
-            titleLo = pack.nameLo,
-            titleEn = pack.nameEn,
-            thumbnailUrl = pack.thumbnail,
-            entryDownloadUrl = file.fileUrl,
-            referer = file.referer,
-            throttleValue = devSpec.throttleValue,
-        )
-
-        // ── Step 4: Flag-based routing (priority order per §7.1) ─────
-
-        // 4a. noFile → browse only
-        if (file.noFile) {
-            val homepage = pack.resolveHomepage(file)
-            return PreDownloadAction.BrowseOnly(homepage)
-        }
-
-        // 4b. sourceChoose (default true) — only if user hasn't disabled it
-        val userChooseSource = prefs.chooseSource.first()
-        if (file.sourceChoose && userChooseSource) {
-            val sourceUrl = buildSourceChooseUrl(file.fileUrl)
-            return PreDownloadAction.ShowWebSheet(
-                url = sourceUrl,
-                mode = WebSheetMode.SOURCE_CHOOSE,
-                params = params,
-                showContinueButton = false,
-            )
-        }
-
-        // 4c. guidedDownload
-        if (file.guidedDownload) {
-            val url = file.fileUrl.ifBlank { pack.resolveHomepage(file) }
-            return PreDownloadAction.ShowWebSheet(
-                url = url,
-                mode = WebSheetMode.GUIDED_DOWNLOAD,
-                params = params,
-                showContinueButton = false,
-            )
-        }
-
-        // 4d. autoOpen + forceView
-        if (file.forceView) {
-            // forceView implies autoOpen per the flag hierarchy
-            val url = pack.resolveHomepage(file).ifBlank { file.fileUrl }
-            return PreDownloadAction.ShowWebSheet(
-                url = url,
-                mode = WebSheetMode.FORCE_VIEW,
-                params = params,
-                showContinueButton = false,
-            )
-        }
-
-        // 4e. autoOpen only (without forceView)
-        // Note: autoOpen is a package-level flag on PackDetailResponse;
-        // when calling this use case from the detail page, check autoOpen
-        // on the detail response and pass it through the file dto.
-        // For catalog-level quick actions, autoOpen is not available,
-        // so we check the file URL emptiness as a proxy.
-        // The actual autoOpen flag handling is integrated at call site.
-
-        // 4f. All flags false → direct enqueue
-        return PreDownloadAction.DirectEnqueue(params)
-    }
 
     /**
-     * Variant that accepts an explicit `autoOpen` flag (from [PackDetailResponse]).
+     * Variant that accepts an explicit `autoOpen` flag (from [me.zincbox.tscs.data.dto.PackDetailResponse]).
      * This is the full-featured version called from the detail page.
      */
     suspend fun resolveWithDetailFlags(
@@ -237,11 +135,11 @@ class ResolveDownloadActionUseCase @Inject constructor(
 
     /**
      * Resolves a homepage URL for the pack. The `homepage` field is on
-     * [PackDetailResponse] but not on [CatalogPackageDto], so for catalog-level
+     * [me.zincbox.tscs.data.dto.PackDetailResponse] but not on [CatalogPackageDto], so for catalog-level
      * usage we fall back to empty string (caller should provide homepage
      * from the detail response when available).
      */
-    private fun CatalogPackageDto.resolveHomepage(file: PackFileDto): String {
+    private fun resolveHomepage(file: PackFileDto): String {
         // homepage is available on PackDetailResponse, not on catalog DTO.
         // For pre-download routing the caller supplies it via the file or
         // passes it separately. Fall back to file URL as last resort.

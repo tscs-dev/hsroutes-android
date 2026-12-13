@@ -6,7 +6,9 @@ import me.zincbox.tscs.core.storage.FilenameCodec.BCS_CHANGETRAIN_SUFFIX
 import me.zincbox.tscs.core.storage.FilenameCodec.BCS_DELIMITER
 import me.zincbox.tscs.core.storage.FilenameCodec.BCS_MAGIC_CHAR
 import me.zincbox.tscs.core.storage.FilenameCodec.BCS_SUFFIX
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 

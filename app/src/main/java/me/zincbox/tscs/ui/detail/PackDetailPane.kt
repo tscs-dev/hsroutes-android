@@ -4,37 +4,34 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Comment
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
@@ -42,8 +39,6 @@ import androidx.compose.material3.LeadingIconTab
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SecondaryScrollableTabRow
-import androidx.compose.material3.SecondaryTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,42 +53,36 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import me.zincbox.tscs.R
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
-import androidx.compose.ui.graphics.painter.ColorPainter
-import me.zincbox.tscs.ui.theme.LocalHqImageLoader
-import kotlinx.coroutines.launch
+import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.GamePlatform
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.core.webview.UgcChildWindowCallbacks
 import me.zincbox.tscs.core.webview.WebViewConfigurator
 import me.zincbox.tscs.core.webview.WebViewScenario
-import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.ui.component.AuthorAvatarChip
 import me.zincbox.tscs.ui.component.BadgeStatus
 import me.zincbox.tscs.ui.component.ClickableMetadataRow
@@ -101,15 +90,14 @@ import me.zincbox.tscs.ui.component.MetadataRow
 import me.zincbox.tscs.ui.component.PlatformBadge
 import me.zincbox.tscs.ui.component.RichContentRenderer
 import me.zincbox.tscs.ui.theme.AppBarTeal
+import me.zincbox.tscs.ui.theme.LocalHqImageLoader
 import me.zincbox.tscs.ui.theme.OnAppBarTeal
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 private const val TAB_DOWNLOAD = 0
-private const val TAB_COMMENTS = 1
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun PackDetailPane(
     identifier: String,
@@ -138,7 +126,7 @@ fun PackDetailPane(
     }
 
     // Uninstall confirmation dialog
-    uninstallConfirm?.let { (packId, platform) ->
+    uninstallConfirm?.let { [packId, platform] ->
         AlertDialog(
             onDismissRequest = { viewModel.dismissUninstallConfirm() },
             title = { Text(stringResource(R.string.dialog_uninstall_title)) },
@@ -201,7 +189,6 @@ fun PackDetailPane(
     // they stay in the composition tree and preserve positions across
     // detail <-> comments transitions.
     val scrollState = rememberScrollState()
-    val coroutineScope = rememberCoroutineScope()
     var downloadSectionY by remember { mutableIntStateOf(0) }
     val expandedHeight = 220.dp
     val collapsedHeight = TopAppBarDefaults.LargeAppBarCollapsedHeight
@@ -214,7 +201,7 @@ fun PackDetailPane(
         BackHandler { showComments = false }
         UgcCommentsScreen(
             packName = name,
-            url = currentState.ugcWebUrl!!,
+            url = currentState.ugcWebUrl,
             configurator = configurator,
             onBack = { showComments = false },
         )
@@ -309,9 +296,12 @@ fun PackDetailPane(
                     },
                     expandedHeight = expandedHeight,
                     scrollBehavior = scrollBehavior,
-                    colors = TopAppBarDefaults.largeTopAppBarColors(
+                    colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = Color.Transparent,
                         scrolledContainerColor = Color.Transparent,
+                        navigationIconContentColor = Color.Unspecified,
+                        titleContentColor = Color.Unspecified,
+                        actionIconContentColor = Color.Unspecified
                     ),
                 )
             }
@@ -385,7 +375,7 @@ fun PackDetailPane(
                 }
 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for ((platform, _) in currentState.platformStates) {
+                    for ([platform, _] in currentState.platformStates) {
                         val pBadge = currentState.platformStates[platform]?.let { ps ->
                             when {
                                 ps.downloadTask?.status in setOf(DownloadStatus.PENDING, DownloadStatus.RUNNING, DownloadStatus.VERIFYING) -> BadgeStatus.DOWNLOADING
@@ -541,7 +531,6 @@ fun PackDetailPane(
 
 
 /** Full-screen UGC comments page with two-line AppBar. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun UgcCommentsScreen(
     packName: String,
@@ -655,7 +644,6 @@ private fun UgcCommentsScreen(
 }
 
 /** Full-screen dialog hosting the OAuth child WebView (e.g. GitHub login via Utterances). */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OAuthChildDialog(
     childWebView: WebView,

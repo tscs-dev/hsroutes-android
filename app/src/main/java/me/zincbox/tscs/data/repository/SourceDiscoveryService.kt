@@ -97,7 +97,7 @@ class SourceDiscoveryService @Inject constructor(
         }
 
         while (queue.isNotEmpty()) {
-            val (baseUrl, depth) = queue.removeFirst()
+            val [baseUrl, depth] = queue.removeFirst()
             if (depth > MAX_INDEX_DEPTH) continue
             val sourcesUrl = "$baseUrl/sources.json"
             if (!visitedUrls.add(sourcesUrl)) continue
@@ -110,7 +110,7 @@ class SourceDiscoveryService @Inject constructor(
             } catch (e: Exception) {
                 log.add("  Failed: ${e.javaClass.simpleName}: ${e.message}")
                 logger.warn(TAG, "Failed $sourcesUrl: ${e.message}")
-                mirrorErrors.add(RuntimeException("$sourcesUrl", e))
+                mirrorErrors.add(RuntimeException(sourcesUrl, e))
                 continue
             }
 
@@ -246,7 +246,7 @@ class SourceDiscoveryService @Inject constructor(
             if (!response.isSuccessful) {
                 throw RuntimeException("HTTP ${response.code} for $url")
             }
-            return response.body?.string() ?: throw RuntimeException("Empty body for $url")
+            return response.body.string()
         }
     }
 

@@ -105,35 +105,10 @@ class CacheManagementViewModel @Inject constructor(
         }
     }
 
-    fun clearDescriptionCache() {
-        contentRepository.clearCache()
-    }
-
     fun clearDownloadTemp() {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { clearOrphanPartFiles() }
             refreshSizesSilent()
-        }
-    }
-
-    fun clearAll() {
-        viewModelScope.launch {
-            _state.value = _state.value.copy(isClearing = true)
-            withContext(Dispatchers.IO) {
-                lqDiskCache.clear()
-                hqDiskCache.clear()
-            }
-            sharedMemoryCache.clear()
-            catalogSnapshotCache.clear()
-            zipInspectionCache.clearCache()
-            contentRepository.clearCache()
-            withContext(Dispatchers.IO) {
-                clearOrphanPartFiles()
-                val tempDir = workspace.getTempDir()
-                if (tempDir.exists()) tempDir.listFiles()?.forEach { it.delete() }
-            }
-            _state.value = _state.value.copy(isClearing = false)
-            refreshSizes()
         }
     }
 

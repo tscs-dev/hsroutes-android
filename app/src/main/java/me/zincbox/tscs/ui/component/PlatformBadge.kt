@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,7 +46,7 @@ fun PlatformBadge(
     val shape = RoundedCornerShape(6.dp)
     val colors = MaterialTheme.colorScheme
 
-    val (bgColor, textColor, suffix) = when (status) {
+    val [bgColor, textColor, suffix] = when (status) {
         BadgeStatus.DOWNLOADING -> Triple(
             if (isEffective) colors.primaryContainer else colors.surfaceVariant,
             if (isEffective) colors.onPrimaryContainer else colors.onSurfaceVariant,

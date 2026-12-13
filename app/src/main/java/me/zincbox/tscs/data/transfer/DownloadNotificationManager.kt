@@ -113,7 +113,7 @@ class DownloadNotificationManager @Inject constructor(
     companion object {
         const val CHANNEL_ID = "download_channel"
 
-        /** Must be called once during [Application.onCreate]. */
+        /** Must be called once during [android.app.Application.onCreate]. */
         fun createNotificationChannel(context: Context) {
             val channel = NotificationChannel(
                 CHANNEL_ID,

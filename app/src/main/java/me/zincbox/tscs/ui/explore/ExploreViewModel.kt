@@ -37,10 +37,10 @@ data class ExploreUiState(
 
 @HiltViewModel
 class ExploreViewModel @Inject constructor(
-    private val observeRichCatalog: ObserveRichCatalogUseCase,
+    observeRichCatalog: ObserveRichCatalogUseCase,
     private val catalogRepo: CatalogRepository,
     private val prefs: AppPreferencesDataSource,
-    private val gameDetector: GameEnvironmentDetector,
+    gameDetector: GameEnvironmentDetector,
 ) : ViewModel() {
 
     private val searchQuery = MutableStateFlow("")
@@ -107,9 +107,7 @@ class ExploreViewModel @Inject constructor(
     fun setSearchQuery(query: String) { searchQuery.value = query }
     fun setPlatformFilter(p: GamePlatform?) { platformFilter.value = p }
     fun setInstallFilter(f: InstallFilter) { installFilter.value = f }
-    fun setUploaderFilter(email: String?) { uploaderFilter.value = email }
     fun togglePopSort() { viewModelScope.launch { prefs.setPopSort(!state.value.sortByPop) } }
-    fun setPreferEnglish(v: Boolean) { viewModelScope.launch { prefs.setPreferEnglish(v) } }
 
     fun refresh() {
         viewModelScope.launch {
@@ -139,8 +137,7 @@ class ExploreViewModel @Inject constructor(
     }
 
     private fun matchesPlatform(pack: RichPack, filter: GamePlatform?): Boolean {
-        if (filter == null) return true
-        return pack.platformStates.containsKey(filter)
+        return filter == null || pack.platformStates.containsKey(filter)
     }
 
     private fun matchesInstall(pack: RichPack, filter: InstallFilter): Boolean = when (filter) {

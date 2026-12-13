@@ -25,12 +25,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.zincbox.tscs.R
@@ -59,7 +59,7 @@ fun SyncLogBottomSheet(
             if (entries.isEmpty()) {
                 append("(empty)")
             } else {
-                for ((index, entry) in entries.withIndex()) {
+                for ([index, entry] in entries.withIndex()) {
                     val ts = dateFormat.format(Date(entry.timestamp))
                     val color = when (entry.level) {
                         AppLogger.Level.ERROR -> errorColor

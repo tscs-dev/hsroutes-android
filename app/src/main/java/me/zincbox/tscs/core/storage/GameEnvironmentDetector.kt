@@ -41,7 +41,7 @@ enum class DetectedGame {
 @Singleton
 class GameEnvironmentDetector @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val prefs: AppPreferencesDataSource,
+    prefs: AppPreferencesDataSource,
 ) {
     private val _detectedGame = MutableStateFlow(DetectedGame.NONE)
     val detectedGame: StateFlow<DetectedGame> = _detectedGame.asStateFlow()

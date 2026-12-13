@@ -11,5 +11,4 @@ data class LocaleText(
     fun choose(preferEnglish: Boolean): String =
         if (preferEnglish && en.isNotBlank()) en else lo
 
-    fun isBlank(): Boolean = lo.isBlank() && en.isBlank()
 }

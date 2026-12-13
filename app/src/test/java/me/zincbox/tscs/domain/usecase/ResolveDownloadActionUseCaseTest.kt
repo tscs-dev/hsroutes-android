@@ -1,6 +1,5 @@
 package me.zincbox.tscs.domain.usecase
 
-import kotlinx.coroutines.test.runTest
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.Version
 import me.zincbox.tscs.core.storage.ParsedLocalFile
@@ -12,7 +11,9 @@ import me.zincbox.tscs.domain.model.LocalInventory
 import me.zincbox.tscs.domain.model.PackPlatformKey
 import me.zincbox.tscs.domain.model.PreDownloadAction
 import me.zincbox.tscs.domain.model.WebSheetMode
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File

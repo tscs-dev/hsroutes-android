@@ -1,7 +1,6 @@
 package me.zincbox.tscs.ui.bulletin
 
 import android.content.Intent
-import android.net.Uri
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
@@ -22,13 +21,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.net.toUri
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.webview.BulletinJsBridgeCallbacks
 import me.zincbox.tscs.core.webview.WebViewConfigurator
 import me.zincbox.tscs.core.webview.WebViewScenario
 import me.zincbox.tscs.data.repository.CatalogRepository
-import androidx.core.net.toUri
 
 /**
  * Bulletin / homepage screen. Loads the source's homepage URL in a Scenario 2

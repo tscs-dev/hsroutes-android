@@ -5,7 +5,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import me.zincbox.tscs.core.identity.DeviceIdentityManager
 import me.zincbox.tscs.data.dto.UgcPopEntry
-import me.zincbox.tscs.data.dto.UgcQueryResult
 import me.zincbox.tscs.di.CatalogHttpClient
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -42,21 +41,6 @@ class UgcRepository @Inject constructor(
 
     suspend fun reportDownload(packId: String, version: String, authorEmail: String) {
         runAction(packId, version, authorEmail, "download")
-    }
-
-    suspend fun queryStats(
-        packId: String,
-        version: String,
-        authorEmail: String,
-    ): Result<UgcQueryResult> = withContext(Dispatchers.IO) {
-        val url = buildUrl(packId, version, authorEmail, "query")
-            ?: return@withContext Result.failure(IllegalStateException("No UGC server"))
-        try {
-            val body = fetchString(url)
-            Result.success(json.decodeFromString<UgcQueryResult>(body))
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
     }
 
     /** Returns the full UGC web URL (no act param) for WebView rendering. */
@@ -96,7 +80,7 @@ class UgcRepository @Inject constructor(
     private fun fetchString(url: String): String {
         val request = Request.Builder().url(url).build()
         httpClient.newCall(request).execute().use { response ->
-            return response.body?.string() ?: ""
+            return response.body.string()
         }
     }
 }

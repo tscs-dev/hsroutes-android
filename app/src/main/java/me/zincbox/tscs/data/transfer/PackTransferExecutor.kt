@@ -3,25 +3,25 @@ package me.zincbox.tscs.data.transfer
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.AppLogger
-import me.zincbox.tscs.core.common.toUserFriendlyString
 import me.zincbox.tscs.core.common.GamePlatform
+import me.zincbox.tscs.core.common.toUserFriendlyString
 import me.zincbox.tscs.core.crypto.ChecksumSigner
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.core.database.DownloadTaskEntity
 import me.zincbox.tscs.core.identity.DeviceIdentityManager
-import me.zincbox.tscs.core.storage.FilenameCodec
-import me.zincbox.tscs.core.storage.HmmsimInventoryManager
-import me.zincbox.tscs.core.storage.HmmsimInstaller
-import me.zincbox.tscs.core.storage.LegacyInstaller
-import me.zincbox.tscs.core.storage.ParsedLocalFile
-import me.zincbox.tscs.core.storage.PlatformInstaller
 import me.zincbox.tscs.core.network.RedirectCookieJar
+import me.zincbox.tscs.core.storage.FilenameCodec
+import me.zincbox.tscs.core.storage.HmmsimInstaller
+import me.zincbox.tscs.core.storage.HmmsimInventoryManager
+import me.zincbox.tscs.core.storage.LegacyInstaller
+import me.zincbox.tscs.core.storage.PlatformInstaller
 import me.zincbox.tscs.data.repository.DownloadRepository
 import me.zincbox.tscs.data.repository.TelemetryRepository
 import me.zincbox.tscs.data.repository.UgcRepository
@@ -33,7 +33,6 @@ import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.coroutines.coroutineContext
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -75,7 +74,7 @@ class PackTransferExecutor @Inject constructor(
      * Executes a download task identified by `(packId, platform)`.
      * Blocks on the semaphore until a slot is available. This method
      * is cancellation-aware and will return [TransferResult.Paused] if
-     * the coroutine is cancelled or the task status is set to [PAUSED].
+     * the coroutine is cancelled or the task status is set to [DownloadStatus.PAUSED].
      */
     suspend fun execute(packId: String, platform: String): TransferResult {
         semaphore.acquire()
@@ -205,7 +204,6 @@ class PackTransferExecutor @Inject constructor(
                 416 -> {
                     // Range not satisfiable — delete .part and retry once without Range
                     partFile.delete()
-                    existingBytes = 0L
                     val retryRequest = buildDownloadRequest(task, 0L)
                     val retryResponse = httpClient.newCall(retryRequest).execute()
                     return retryResponse.use {
@@ -232,7 +230,7 @@ class PackTransferExecutor @Inject constructor(
         existingBytes: Long,
         notifId: Int,
     ): TransferResult? {
-        val body = response.body ?: throw RuntimeException("Empty response body")
+        val body = response.body
         val contentLength = body.contentLength()
         val totalBytes = if (contentLength > 0) existingBytes + contentLength else 0L
 
@@ -249,7 +247,7 @@ class PackTransferExecutor @Inject constructor(
 
         body.byteStream().use { input ->
             FileOutputStream(partFile, existingBytes > 0).use { fos ->
-                while (coroutineContext.isActive) {
+                while (currentCoroutineContext().isActive) {
                     // Check if the user paused
                     val currentTask = downloadRepo.getByKey(task.packId, task.platform)
                     if (currentTask?.status == DownloadStatus.PAUSED) {
@@ -292,7 +290,7 @@ class PackTransferExecutor @Inject constructor(
             }
         }
 
-        if (!coroutineContext.isActive) {
+        if (!currentCoroutineContext().isActive) {
             updateStatus(task, DownloadStatus.PAUSED)
             notificationManager.cancel(notifId)
             return TransferResult.Paused
@@ -380,19 +378,19 @@ class PackTransferExecutor @Inject constructor(
 
     // ── Old version cleanup ───────────────────────────────────────
 
-    private suspend fun cleanupOldVersions(packId: String, platform: GamePlatform) {
+    private fun cleanupOldVersions(packId: String, platform: GamePlatform) {
         val inventory = inventoryManager.inventory.value
         val key = me.zincbox.tscs.domain.model.PackPlatformKey(packId, platform)
         val existingFiles = inventory.bcsGrouped[key] ?: return
 
         // Keep only the freshly installed version (which hasn't been scanned yet).
         // Delete all pre-existing standard pack files for this (packId, platform).
-        for (bcs in existingFiles) {
+        for ((file) in existingFiles) {
             try {
-                bcs.file.delete()
-                logger.info(TAG, "Cleaned up old version: ${bcs.file.name}")
+                file.delete()
+                logger.info(TAG, "Cleaned up old version: ${file.name}")
             } catch (e: Exception) {
-                logger.warn(TAG, "Failed to delete old file ${bcs.file.name}: ${e.message}")
+                logger.warn(TAG, "Failed to delete old file ${file.name}: ${e.message}")
             }
         }
     }

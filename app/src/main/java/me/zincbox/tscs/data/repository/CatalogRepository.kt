@@ -77,11 +77,11 @@ class CatalogRepository @Inject constructor(
         var throttle = 0
         var notice: String? = null
         val lowerUuid = uuid.lowercase()
-        for (rule in rules) {
-            val matches = rule.uuids.any { it == "*" || it.lowercase() == lowerUuid }
+        for ((val uuids, val throttle1 = throttle, val notice1 = notice) in rules) {
+            val matches = uuids.any { it == "*" || it.lowercase() == lowerUuid }
             if (matches) {
-                throttle = rule.throttle
-                notice = rule.notice.ifBlank { null }
+                throttle = throttle1
+                notice = notice1.ifBlank { null }
             }
         }
         return DevSpec(throttleValue = throttle, noticeRaw = notice)
@@ -136,8 +136,7 @@ class CatalogRepository @Inject constructor(
                         SyncResult.NotModified(cached)
                     }
                     200 -> {
-                        val body = response.body?.string()
-                            ?: return@use SyncResult.Error("Empty response body")
+                        val body = response.body.string()
                         val catalog = json.decodeFromString<CatalogResponse>(body)
                         val etag = response.header("ETag")
                         updateCatalog(catalog, isOffline = false)
@@ -173,8 +172,7 @@ class CatalogRepository @Inject constructor(
                     .build()
                 httpClient.newCall(request).execute().use { response ->
                     if (response.isSuccessful) {
-                        val body = response.body?.string()
-                            ?: return@use Result.failure(RuntimeException("Empty response body"))
+                        val body = response.body.string()
                         Result.success(json.decodeFromString<PackDetailResponse>(body))
                     } else {
                         Result.failure(RuntimeException("HTTP ${response.code}"))

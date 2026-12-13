@@ -32,7 +32,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -40,10 +39,9 @@ import androidx.compose.ui.unit.dp
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.database.DownloadStatus
-import me.zincbox.tscs.ui.component.PlatformBadge
 import me.zincbox.tscs.ui.component.BadgeStatus
+import me.zincbox.tscs.ui.component.PlatformBadge
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlatformActionCard(
     platform: GamePlatform,
@@ -169,7 +167,7 @@ fun PlatformActionCard(
                 // Active download status text + cancel
                 if (isActive) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val statusText = when (task!!.status) {
+                        val statusText = when (task.status) {
                             DownloadStatus.VERIFYING -> stringResource(R.string.detail_verifying)
                             DownloadStatus.PENDING -> stringResource(R.string.detail_pending)
                             else -> {
@@ -199,7 +197,7 @@ fun PlatformActionCard(
                         color = errorColor,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    if (!task!!.errorMessage.isNullOrBlank()) {
+                    if (!task.errorMessage.isNullOrBlank()) {
                         Spacer(Modifier.height(4.dp))
                         Box(
                             modifier = Modifier

@@ -46,7 +46,6 @@ import me.zincbox.tscs.ui.theme.OnAppBarTeal
  *
  * When [searchable] is false, the bar displays [title] / [titleContent] as usual.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TscsTopAppBar(
     title: String = "",

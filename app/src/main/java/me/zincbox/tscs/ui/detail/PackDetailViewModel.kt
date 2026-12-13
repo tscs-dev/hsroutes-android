@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -14,11 +13,20 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
+import me.zincbox.tscs.core.common.AppLogger
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.Version
+import me.zincbox.tscs.core.common.toUserFriendlyString
+import me.zincbox.tscs.core.database.DownloadTaskEntity
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
+import me.zincbox.tscs.core.storage.ExternalWorkspace
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
+import me.zincbox.tscs.core.storage.HmmsimInstaller
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
+import me.zincbox.tscs.core.storage.LegacyInstaller
+import me.zincbox.tscs.core.storage.PlatformInstaller
+import me.zincbox.tscs.core.storage.ZipInspectResult
+import me.zincbox.tscs.core.storage.ZipInspectionCache
 import me.zincbox.tscs.data.dto.CatalogPackageDto
 import me.zincbox.tscs.data.dto.PackDetailResponse
 import me.zincbox.tscs.data.dto.PackFileDto
@@ -26,16 +34,6 @@ import me.zincbox.tscs.data.dto.UgcPopEntry
 import me.zincbox.tscs.data.dto.UploaderDto
 import me.zincbox.tscs.data.repository.CatalogRepository
 import me.zincbox.tscs.data.repository.ContentRepository
-import me.zincbox.tscs.core.common.AppLogger
-import me.zincbox.tscs.core.common.toUserFriendlyString
-import me.zincbox.tscs.core.database.DownloadStatus
-import me.zincbox.tscs.core.database.DownloadTaskEntity
-import me.zincbox.tscs.core.storage.ExternalWorkspace
-import me.zincbox.tscs.core.storage.HmmsimInstaller
-import me.zincbox.tscs.core.storage.LegacyInstaller
-import me.zincbox.tscs.core.storage.PlatformInstaller
-import me.zincbox.tscs.core.storage.ZipInspectResult
-import me.zincbox.tscs.core.storage.ZipInspectionCache
 import me.zincbox.tscs.data.repository.DownloadRepository
 import me.zincbox.tscs.data.repository.TelemetryRepository
 import me.zincbox.tscs.data.repository.UgcRepository
@@ -83,7 +81,7 @@ class PackDetailViewModel @Inject constructor(
     private val downloadRepo: DownloadRepository,
     private val inventoryManager: HmmsimInventoryManager,
     private val downloadScheduler: DownloadScheduler,
-    private val gameDetector: GameEnvironmentDetector,
+    gameDetector: GameEnvironmentDetector,
     private val prefs: AppPreferencesDataSource,
     private val resolveAction: ResolveDownloadActionUseCase,
     private val workspace: ExternalWorkspace,
@@ -107,8 +105,8 @@ class PackDetailViewModel @Inject constructor(
     private val _preciseCanSwitchTrain = MutableStateFlow<Map<GamePlatform, Boolean>>(emptyMap())
 
     // Download action UI state
-    private val _webSheetAction = MutableStateFlow<me.zincbox.tscs.domain.model.PreDownloadAction.ShowWebSheet?>(null)
-    val webSheetAction: StateFlow<me.zincbox.tscs.domain.model.PreDownloadAction.ShowWebSheet?> = _webSheetAction
+    private val _webSheetAction = MutableStateFlow<PreDownloadAction.ShowWebSheet?>(null)
+    val webSheetAction: StateFlow<PreDownloadAction.ShowWebSheet?> = _webSheetAction
     private val _uninstallConfirm = MutableStateFlow<Pair<String, GamePlatform>?>(null)
     val uninstallConfirm: StateFlow<Pair<String, GamePlatform>?> = _uninstallConfirm
 
@@ -133,7 +131,7 @@ class PackDetailViewModel @Inject constructor(
         val html = args[3] as String?
         val loading = args[4] as Boolean
         val error = args[5] as String?
-        val tasks = args[6] as List<me.zincbox.tscs.core.database.DownloadTaskEntity>
+        val tasks = args[6] as List<DownloadTaskEntity>
         val inventory = args[7] as me.zincbox.tscs.domain.model.LocalInventory
         val effective = args[8] as GamePlatform?
         val english = args[9] as Boolean
@@ -329,9 +327,9 @@ class PackDetailViewModel @Inject constructor(
             val files = inventory.bcsGrouped[key] ?: emptyList()
             val installer = installerFor(platform)
             var deleted = 0
-            for (bcs in files) {
+            for ((file) in files) {
                 try {
-                    if (installer.uninstall(bcs.file)) deleted++
+                    if (installer.uninstall(file)) deleted++
                 } catch (_: Exception) {}
             }
             if (deleted > 0) {
@@ -371,21 +369,20 @@ class PackDetailViewModel @Inject constructor(
         packId: String,
         detail: PackDetailResponse?,
         inventory: me.zincbox.tscs.domain.model.LocalInventory,
-        tasks: List<me.zincbox.tscs.core.database.DownloadTaskEntity>,
+        tasks: List<DownloadTaskEntity>,
         preciseCanSwitchTrain: Map<GamePlatform, Boolean>,
     ): Map<GamePlatform, DetailPlatformState> {
         val files = detail?.files ?: return emptyMap()
         val grouped = files.groupBy { GamePlatform.fromApiName(it.platform) }
 
-        return grouped.mapNotNull { (platform, fileList) ->
+        return grouped.mapNotNull { [platform, fileList] ->
             platform ?: return@mapNotNull null
             val sorted = fileList.sortedByDescending { try { Version(it.version) } catch (_: Exception) { Version("0") } }
             val latest = sorted.firstOrNull()
             val key = PackPlatformKey(packId, platform)
             val installed = inventory.activeVersions[key]?.version
-            val hasUpdate = if (installed != null && latest != null) {
-                try { Version(latest.version) > installed } catch (_: Exception) { false }
-            } else false
+            val hasUpdate =
+                installed != null && latest != null && try { Version(latest.version) > installed } catch (_: Exception) { false }
             val task = tasks.find { it.packId == packId && it.platform == platform.apiName }
             val canSwitch = preciseCanSwitchTrain[platform]
                 ?: (platform == GamePlatform.HMMSIM && installed != null)
@@ -402,6 +399,6 @@ class PackDetailViewModel @Inject constructor(
 
     companion object {
 
-        private val TAG = "PackDetail"
+        private const val TAG = "PackDetail"
     }
 }

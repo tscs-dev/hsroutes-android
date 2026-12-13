@@ -46,7 +46,7 @@ class ContentRepository @Inject constructor(
                             RuntimeException("HTTP ${response.code} for $url")
                         )
                     }
-                    val html = response.body?.string() ?: ""
+                    val html = response.body.string()
                     cache.put(cacheKey, html)
                     Result.success(html)
                 }

@@ -1,7 +1,6 @@
 package me.zincbox.tscs.ui.uploader
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -58,7 +57,6 @@ import me.zincbox.tscs.ui.component.deriveInitials
 import me.zincbox.tscs.ui.theme.AppBarTeal
 import me.zincbox.tscs.ui.theme.OnAppBarTeal
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UploaderProfilePane(
     email: String,

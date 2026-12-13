@@ -1,8 +1,8 @@
 package me.zincbox.tscs.data.cache
 
 import kotlinx.serialization.json.Json
-import me.zincbox.tscs.data.dto.CatalogPlatformSummary
 import me.zincbox.tscs.data.dto.CatalogPackageDto
+import me.zincbox.tscs.data.dto.CatalogPlatformSummary
 import me.zincbox.tscs.data.dto.CatalogResponse
 import me.zincbox.tscs.data.dto.UploaderDto
 import org.junit.Assert.assertEquals

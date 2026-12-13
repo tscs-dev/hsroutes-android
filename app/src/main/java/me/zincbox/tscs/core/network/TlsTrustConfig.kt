@@ -1,7 +1,6 @@
 package me.zincbox.tscs.core.network
 
 import android.content.Context
-import androidx.annotation.Keep
 import me.zincbox.tscs.R
 import java.io.InputStream
 import java.net.Socket
@@ -61,7 +60,7 @@ object TlsTrustConfig {
         private val bundledTm: X509TrustManager = run {
             val cf = CertificateFactory.getInstance("X.509")
             val ks = KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null, null) }
-            for ((alias, resId) in listOf("isrg_x1" to R.raw.isrg_root_x1, "isrg_x2" to R.raw.isrg_root_x2)) {
+            for ([alias, resId] in listOf("isrg_x1" to R.raw.isrg_root_x1, "isrg_x2" to R.raw.isrg_root_x2)) {
                 val stream: InputStream = context.resources.openRawResource(resId)
                 stream.use { ks.setCertificateEntry(alias, cf.generateCertificate(it)) }
             }
@@ -124,20 +123,6 @@ object TlsTrustConfig {
             delegate.checkServerTrusted(chain, authType)
         }
 
-        /**
-         * Retained by R8 (via @Keep) so that OkHttp's reflective lookup of the
-         * three-arg overload succeeds at runtime.
-         */
-        @Keep
-        fun checkServerTrusted(
-            chain: Array<out X509Certificate>,
-            authType: String,
-            host: String,
-        ): List<X509Certificate> {
-            checkServerTrustedInternal(chain, authType, host)
-            return chain.toList()
-        }
-
         private fun checkServerTrustedInternal(
             chain: Array<out X509Certificate>,
             authType: String,
@@ -161,8 +146,7 @@ object TlsTrustConfig {
      */
     class IpAwareHostnameVerifier : HostnameVerifier {
         override fun verify(hostname: String, session: SSLSession): Boolean {
-            if (okhttp3.internal.tls.OkHostnameVerifier.verify(hostname, session)) return true
-            return IpLiteralUtils.isIpLiteral(hostname)
+            return okhttp3.internal.tls.OkHostnameVerifier.verify(hostname, session) || IpLiteralUtils.isIpLiteral(hostname)
         }
     }
 }

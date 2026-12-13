@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.zincbox.tscs.core.common.GamePlatform
+import me.zincbox.tscs.core.common.toUserFriendlyString
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.storage.ExternalWorkspace
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
@@ -22,7 +23,6 @@ import me.zincbox.tscs.data.repository.CatalogRepository
 import me.zincbox.tscs.domain.model.LocalPackInfo
 import me.zincbox.tscs.domain.model.SwitchResult
 import me.zincbox.tscs.domain.model.TrainSwitchUiState
-import me.zincbox.tscs.core.common.toUserFriendlyString
 import me.zincbox.tscs.domain.usecase.TrainSwitchEngine
 import javax.inject.Inject
 
@@ -54,8 +54,8 @@ class TrainSwitchViewModel @Inject constructor(
             val catalogPacks = catalogRepo.state.value.packages
 
             val h2Bcs = inventory.bcsGrouped
-                .filter { (key, _) -> key.platform == GamePlatform.HMMSIM }
-                .flatMap { (_, files) -> files }
+                .filter { [key, _] -> key.platform == GamePlatform.HMMSIM }
+                .flatMap { [_, files] -> files }
                 .distinctBy { it.file.absolutePath }
 
             val packs = h2Bcs.map { bcs -> buildLocalPackInfo(bcs, english, catalogPacks) }

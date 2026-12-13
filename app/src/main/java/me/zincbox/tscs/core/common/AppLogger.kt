@@ -1,5 +1,6 @@
 package me.zincbox.tscs.core.common
 
+import me.zincbox.tscs.core.common.AppLogger.Companion.MAX_ENTRIES
 import javax.inject.Inject
 import javax.inject.Singleton
 

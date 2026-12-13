@@ -16,8 +16,11 @@ import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
+import me.zincbox.tscs.core.storage.HmmsimInstaller
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
+import me.zincbox.tscs.core.storage.LegacyInstaller
 import me.zincbox.tscs.core.storage.ParsedLocalFile
+import me.zincbox.tscs.core.storage.PlatformInstaller
 import me.zincbox.tscs.data.repository.CatalogRepository
 import me.zincbox.tscs.data.repository.DownloadRepository
 import me.zincbox.tscs.data.repository.TelemetryRepository
@@ -27,9 +30,6 @@ import me.zincbox.tscs.domain.model.DownloadTaskState
 import me.zincbox.tscs.domain.model.PackPlatformKey
 import me.zincbox.tscs.domain.model.RichPack
 import me.zincbox.tscs.domain.model.toDomainState
-import me.zincbox.tscs.core.storage.HmmsimInstaller
-import me.zincbox.tscs.core.storage.LegacyInstaller
-import me.zincbox.tscs.core.storage.PlatformInstaller
 import me.zincbox.tscs.domain.usecase.ObserveRichCatalogUseCase
 import java.io.File
 import javax.inject.Inject
@@ -50,14 +50,14 @@ data class LibraryUiState(
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
-    private val observeRichCatalog: ObserveRichCatalogUseCase,
+    observeRichCatalog: ObserveRichCatalogUseCase,
     private val inventoryManager: HmmsimInventoryManager,
     private val downloadRepo: DownloadRepository,
     private val catalogRepo: CatalogRepository,
     private val downloadScheduler: DownloadScheduler,
     private val telemetryRepo: TelemetryRepository,
-    private val gameDetector: GameEnvironmentDetector,
-    private val prefs: AppPreferencesDataSource,
+    gameDetector: GameEnvironmentDetector,
+    prefs: AppPreferencesDataSource,
     @HmmsimInstaller private val hmmsimInstaller: PlatformInstaller,
     @LegacyInstaller private val legacyInstaller: PlatformInstaller,
 ) : ViewModel() {
@@ -191,8 +191,8 @@ class LibraryViewModel @Inject constructor(
             val key = PackPlatformKey(packId, platform)
             val files = inventoryManager.inventory.value.bcsGrouped[key] ?: return@launch
             val installer = installerFor(platform)
-            for (bcs in files) {
-                installer.uninstall(bcs.file)
+            for ((file) in files) {
+                installer.uninstall(file)
             }
             inventoryManager.refresh()
             telemetryRepo.reportPackageRemove("${packId}_${files.firstOrNull()?.version ?: "?"}")

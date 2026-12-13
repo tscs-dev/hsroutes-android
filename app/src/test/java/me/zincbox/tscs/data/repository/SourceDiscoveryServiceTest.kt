@@ -1,7 +1,6 @@
 package me.zincbox.tscs.data.repository
 
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -115,7 +114,7 @@ class SourceDiscoveryServiceTest {
 
     private fun parseServers(rawJson: String): ParseResult {
         var activeSource: ActiveSource? = null
-        var homepage: String? = null
+        var homepage: String?
         var ugcServer: String? = null
         var updateServer: String? = null
         var telemetryServer: String? = null

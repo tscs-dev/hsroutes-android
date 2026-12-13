@@ -14,9 +14,6 @@ class DownloadRepository @Inject constructor(
 ) {
     fun observeAll(): Flow<List<DownloadTaskEntity>> = dao.observeAll()
 
-    fun observeByKey(packId: String, platform: String): Flow<DownloadTaskEntity?> =
-        dao.observeByKey(packId, platform)
-
     suspend fun getAll(): List<DownloadTaskEntity> = dao.getAll()
 
     suspend fun getByKey(packId: String, platform: String): DownloadTaskEntity? =

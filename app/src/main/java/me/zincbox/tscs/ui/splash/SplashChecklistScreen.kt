@@ -49,13 +49,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -76,9 +75,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -88,6 +87,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import kotlinx.coroutines.delay
 import me.zincbox.tscs.R
@@ -96,9 +96,7 @@ import me.zincbox.tscs.domain.model.ChecklistTask
 import me.zincbox.tscs.domain.model.TASK_PERMISSION
 import me.zincbox.tscs.domain.model.TaskStatus
 import kotlin.time.Duration.Companion.milliseconds
-import androidx.core.net.toUri
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SplashChecklistScreen(
     onNavigateToMain: () -> Unit,
@@ -143,11 +141,7 @@ fun SplashChecklistScreen(
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        val shouldShowRationale = if (Build.VERSION.SDK_INT >= 33 && activity != null) {
-            activity.shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            false
-        }
+        val shouldShowRationale = Build.VERSION.SDK_INT >= 33 && activity != null && activity.shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)
         viewModel.onNotificationPermissionResult(granted, shouldShowRationale)
     }
 
@@ -563,7 +557,6 @@ private fun TaskStatusBadge(status: TaskStatus) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SplashActionBottomSheet(
     phase: ChecklistPhase,
@@ -740,19 +733,3 @@ private fun BouncingArrowDown(color: Color) {
     )
 }
 
-@Composable
-private fun PulsingDot(color: Color) {
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-    val alpha by infiniteTransition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "pulse_alpha",
-    )
-    Canvas(modifier = Modifier.size(7.dp)) {
-        drawCircle(color = color.copy(alpha = alpha))
-    }
-}

@@ -5,10 +5,8 @@ import kotlinx.coroutines.flow.combine
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.Version
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
-import me.zincbox.tscs.core.storage.ParsedLocalFile
 import me.zincbox.tscs.data.repository.CatalogRepository
 import me.zincbox.tscs.data.repository.DownloadRepository
-import me.zincbox.tscs.domain.model.DownloadTaskState
 import me.zincbox.tscs.domain.model.PackPlatformKey
 import me.zincbox.tscs.domain.model.PlatformLocalState
 import me.zincbox.tscs.domain.model.RichPack
@@ -41,7 +39,7 @@ class ObserveRichCatalogUseCase @Inject constructor(
 
             val platformStates = mutableMapOf<GamePlatform, PlatformLocalState>()
 
-            for ((apiName, summary) in pkg.latestFiles) {
+            for ([apiName, summary] in pkg.latestFiles) {
                 val gp = GamePlatform.fromApiName(apiName) ?: continue
                 val key = PackPlatformKey(pkg.identifier, gp)
 
@@ -50,11 +48,9 @@ class ObserveRichCatalogUseCase @Inject constructor(
                 val installedVersion = activeLocal?.version
 
                 val remoteVersion = summary.version
-                val hasUpdate = if (installedVersion != null && remoteVersion.isNotBlank()) {
-                    try {
-                        Version(remoteVersion) > installedVersion
-                    } catch (_: Exception) { false }
-                } else false
+                val hasUpdate = installedVersion != null && remoteVersion.isNotBlank() && try {
+                    Version(remoteVersion) > installedVersion
+                } catch (_: Exception) { false }
 
                 val downloadTask = taskMap[pkg.identifier to gp.apiName]
 

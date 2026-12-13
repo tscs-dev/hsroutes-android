@@ -15,7 +15,7 @@ data class LocalInventory(
     val allFiles: List<ParsedLocalFile>,
     /**
      * [ManagedBcs][ParsedLocalFile.ManagedBcs] entries grouped by
-     * `(packId, platform)`, ordered by [Version] descending within each group.
+     * `(packId, platform)`, ordered by [me.zincbox.tscs.core.common.Version] descending within each group.
      */
     val bcsGrouped: Map<PackPlatformKey, List<ParsedLocalFile.ManagedBcs>>,
     /** The highest-version file per `(packId, platform)`. */
@@ -50,9 +50,9 @@ data class LocalInventory(
 
             val grouped = bcs
                 .groupBy { PackPlatformKey(it.packId, it.platform) }
-                .mapValues { (_, list) -> list.sortedByDescending { it.version } }
+                .mapValues { [_, list] -> list.sortedByDescending { it.version } }
 
-            val active = grouped.mapValues { (_, list) -> list.first() }
+            val active = grouped.mapValues { [_, list] -> list.first() }
 
             return LocalInventory(
                 allFiles = files,

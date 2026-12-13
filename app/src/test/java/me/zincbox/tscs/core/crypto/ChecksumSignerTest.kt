@@ -1,6 +1,7 @@
 package me.zincbox.tscs.core.crypto
 
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import java.text.SimpleDateFormat
 import java.util.Base64

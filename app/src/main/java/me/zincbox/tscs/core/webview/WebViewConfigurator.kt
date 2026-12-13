@@ -4,14 +4,15 @@ import android.graphics.Color
 import android.net.http.SslError
 import android.os.Build
 import android.webkit.CookieManager
-import android.webkit.JavascriptInterface
 import android.webkit.DownloadListener
+import android.webkit.JavascriptInterface
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.core.net.toUri
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import me.zincbox.tscs.BuildConfig
@@ -23,7 +24,6 @@ import me.zincbox.tscs.core.network.UserAgentProvider
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
-import androidx.core.net.toUri
 
 /**
  * WebView display scenarios per general-plan §5.3 security matrix.
@@ -40,14 +40,14 @@ enum class WebViewScenario {
 }
 
 /**
- * Callback interface for download interception events within a [PRE_DOWNLOAD] WebView.
+ * Callback interface for download interception events within a [WebViewScenario.PRE_DOWNLOAD] WebView.
  */
 fun interface OnDownloadIntercepted {
     fun onIntercepted(url: String, cookie: String?, referer: String?, userAgent: String?)
 }
 
 /**
- * Callback interface for `window.bcs` JS Bridge in [RICH_DESCRIPTION] scenarios.
+ * Callback interface for `window.bcs` JS Bridge in [WebViewScenario.RICH_DESCRIPTION] scenarios.
  */
 interface BcsJsBridgeCallbacks {
     fun onResizeView(heightPx: Int)
@@ -55,7 +55,7 @@ interface BcsJsBridgeCallbacks {
 }
 
 /**
- * Callback interface for `window.bcs` JS Bridge in [BULLETIN] scenarios.
+ * Callback interface for `window.bcs` JS Bridge in [WebViewScenario.BULLETIN] scenarios.
  * Called from the JavaBridge thread — implementations must post to main thread if needed.
  */
 interface BulletinJsBridgeCallbacks {
@@ -64,7 +64,7 @@ interface BulletinJsBridgeCallbacks {
 }
 
 /**
- * Callback interface for multi-window management in [UGC_COMMENT] scenarios.
+ * Callback interface for multi-window management in [WebViewScenario.UGC_COMMENT] scenarios.
  * Used for GitHub OAuth popup handling via Utterances.
  */
 interface UgcChildWindowCallbacks {
@@ -301,13 +301,13 @@ class WebViewConfigurator @Inject constructor(
         }
 
         // DownloadListener for file downloads triggered by the page
-        webView.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimetype, contentLength ->
+        webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, contentLength ->
             val cookie = CookieManager.getInstance().getCookie(url)
             onDownloadIntercepted?.onIntercepted(
                 url = url, cookie = cookie,
                 referer = webView.url, userAgent = userAgent,
             )
-        })
+        }
     }
 
     // ── Scenario 4: UGC comment section ───────────────────────────

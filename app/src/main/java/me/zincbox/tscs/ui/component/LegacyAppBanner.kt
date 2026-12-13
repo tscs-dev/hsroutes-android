@@ -1,7 +1,6 @@
 package me.zincbox.tscs.ui.component
 
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,8 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import me.zincbox.tscs.R
 import androidx.core.net.toUri
+import me.zincbox.tscs.R
 
 /**
  * Non-blocking banner shown when the legacy `tk.zbx1425.bvecontentservice`
