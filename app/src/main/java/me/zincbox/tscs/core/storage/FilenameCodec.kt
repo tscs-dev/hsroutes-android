@@ -131,6 +131,7 @@ object FilenameCodec {
             if (parts.size > 3) {
                 val parentPackId = parts[1]
                 val trainSummary = parts[2]
+                    .trim().removePrefix("(").removeSuffix(")")
                 return ParsedLocalFile.SwitchedRoute(
                     file = file, platform = platform,
                     parentPackId = parentPackId, trainSummary = trainSummary,

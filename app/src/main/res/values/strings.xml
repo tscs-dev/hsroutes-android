@@ -72,6 +72,7 @@
     <string name="cd_uninstall">卸载</string>
     <string name="cd_delete">删除</string>
     <string name="hl_needs_import">需在 Hmmsim 软件内导入</string>
+    <string name="hl_needs_import_short">需导入</string>
     <string name="delisted_version_info">v%1$s (在远程一侧已不存在)</string>
     <string name="switched_route_label">列车替换: %s</string>
     <string name="switched_route_parent">亲代作品: %s</string>

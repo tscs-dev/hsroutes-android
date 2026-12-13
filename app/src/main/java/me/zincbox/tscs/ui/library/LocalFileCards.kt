@@ -128,7 +128,7 @@ fun OrphanedSwitchedCard(
             PlatformBadge(platform = route.platform, status = BadgeStatus.INSTALLED_LATEST)
             Spacer(Modifier.width(8.dp))
             Text(
-                text = route.trainSummary,
+                text = route.parentPackId,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Medium,
                 color = colors.onSurface,
@@ -145,7 +145,7 @@ fun OrphanedSwitchedCard(
                 Text(text = formatBytes(route.sizeBytes), style = metaStyle, color = colors.onSurfaceVariant)
             }
             Text(
-                text = stringResource(R.string.switched_route_parent, route.parentPackId),
+                text = stringResource(R.string.switched_route_label, route.trainSummary),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
                 maxLines = 1,
