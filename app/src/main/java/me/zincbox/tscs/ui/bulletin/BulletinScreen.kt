@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,13 +24,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import me.zincbox.tscs.R
+import me.zincbox.tscs.core.webview.BulletinJsBridgeCallbacks
 import me.zincbox.tscs.core.webview.WebViewConfigurator
 import me.zincbox.tscs.core.webview.WebViewScenario
 import me.zincbox.tscs.data.repository.CatalogRepository
 
 /**
  * Bulletin / homepage screen. Loads the source's homepage URL in a Scenario 2
- * WebView (JS + DOM Storage + first-party cookies, no JS Bridge).
+ * WebView (JS + DOM Storage + first-party cookies + locale JS Bridge).
  * Supports BackHandler for in-page navigation history and pull-to-refresh.
  */
 @Composable
@@ -37,6 +39,9 @@ fun BulletinScreen(
     catalogRepository: CatalogRepository,
     configurator: WebViewConfigurator,
     modifier: Modifier = Modifier,
+    onLocalesReady: (localesJson: String, currentLocale: String) -> Unit = { _, _ -> },
+    pendingLocaleChange: String? = null,
+    onPendingLocaleChangeConsumed: () -> Unit = {},
 ) {
     val catalogState by catalogRepository.state.collectAsState()
     val homepageUrl = catalogState.endpoints.homepage
@@ -55,6 +60,16 @@ fun BulletinScreen(
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
     val extraHeaders = remember { configurator.buildExtraHeaders() }
+
+    // Consume pending locale change from AppBar dropdown
+    LaunchedEffect(pendingLocaleChange) {
+        val code = pendingLocaleChange ?: return@LaunchedEffect
+        webViewRef?.evaluateJavascript(
+            "window.bcsBulletin&&window.bcsBulletin.onLocaleChanged('${code.replace("'", "\\'")}')",
+            null,
+        )
+        onPendingLocaleChangeConsumed()
+    }
 
     BackHandler(enabled = canGoBack) {
         webViewRef?.goBack()
@@ -77,6 +92,11 @@ fun BulletinScreen(
                             try {
                                 ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                             } catch (_: Exception) { }
+                        },
+                        bulletinJsBridgeCallbacks = object : BulletinJsBridgeCallbacks {
+                            override fun onBulletinReady(localesJson: String, currentLocale: String) {
+                                onLocalesReady(localesJson, currentLocale)
+                            }
                         },
                     )
                     val configuredClient = webViewClient

@@ -54,6 +54,15 @@ interface BcsJsBridgeCallbacks {
 }
 
 /**
+ * Callback interface for `window.bcs` JS Bridge in [BULLETIN] scenarios.
+ * Called from the JavaBridge thread — implementations must post to main thread if needed.
+ */
+interface BulletinJsBridgeCallbacks {
+    /** Web page is ready; [localesJson] is a JSON array of `{code, label}` objects. */
+    fun onBulletinReady(localesJson: String, currentLocale: String)
+}
+
+/**
  * Callback interface for multi-window management in [UGC_COMMENT] scenarios.
  * Used for GitHub OAuth popup handling via Utterances.
  */
@@ -93,10 +102,11 @@ class WebViewConfigurator @Inject constructor(
         onDownloadIntercepted: OnDownloadIntercepted? = null,
         onExternalUrl: ((String) -> Unit)? = null,
         jsBridgeCallbacks: BcsJsBridgeCallbacks? = null,
+        bulletinJsBridgeCallbacks: BulletinJsBridgeCallbacks? = null,
         ugcChildWindowCallbacks: UgcChildWindowCallbacks? = null,
     ) {
         applySecurityBaseline(webView)
-        applyScenarioSettings(webView, scenario, onDownloadIntercepted, onExternalUrl, jsBridgeCallbacks, ugcChildWindowCallbacks)
+        applyScenarioSettings(webView, scenario, onDownloadIntercepted, onExternalUrl, jsBridgeCallbacks, bulletinJsBridgeCallbacks, ugcChildWindowCallbacks)
     }
 
     /**
@@ -141,11 +151,12 @@ class WebViewConfigurator @Inject constructor(
         onDownloadIntercepted: OnDownloadIntercepted?,
         onExternalUrl: ((String) -> Unit)?,
         jsBridgeCallbacks: BcsJsBridgeCallbacks?,
+        bulletinJsBridgeCallbacks: BulletinJsBridgeCallbacks?,
         ugcChildWindowCallbacks: UgcChildWindowCallbacks?,
     ) {
         when (scenario) {
             WebViewScenario.RICH_DESCRIPTION -> configureRichDescription(webView, onExternalUrl, jsBridgeCallbacks)
-            WebViewScenario.BULLETIN -> configureBulletin(webView, onExternalUrl)
+            WebViewScenario.BULLETIN -> configureBulletin(webView, onExternalUrl, bulletinJsBridgeCallbacks)
             WebViewScenario.PRE_DOWNLOAD -> configurePreDownload(webView, onDownloadIntercepted, onExternalUrl)
             WebViewScenario.UGC_COMMENT -> configureUgcComment(webView, ugcChildWindowCallbacks)
         }
@@ -191,11 +202,16 @@ class WebViewConfigurator @Inject constructor(
 
     // ── Scenario 2: Bulletin homepage ──────────────────────────────
 
-    private fun configureBulletin(webView: WebView, onExternalUrl: ((String) -> Unit)?) {
+    private fun configureBulletin(
+        webView: WebView,
+        onExternalUrl: ((String) -> Unit)?,
+        bulletinJsBridgeCallbacks: BulletinJsBridgeCallbacks?,
+    ) {
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
-            setSupportMultipleWindows(false)
+            setSupportMultipleWindows(true)
+            javaScriptCanOpenWindowsAutomatically = true
         }
 
         CookieManager.getInstance().apply {
@@ -203,12 +219,24 @@ class WebViewConfigurator @Inject constructor(
             setAcceptThirdPartyCookies(webView, false)
         }
 
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                val url = request.url.toString()
-                if (!isBcsHost(url)) {
+        if (bulletinJsBridgeCallbacks != null) {
+            webView.addJavascriptInterface(object {
+                @JavascriptInterface
+                fun onBulletinReady(localesJson: String, currentLocale: String) {
+                    bulletinJsBridgeCallbacks.onBulletinReady(localesJson, currentLocale)
+                }
+            }, "bcs")
+        }
+
+        // target="_blank" links are routed here; open them in the system browser.
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onCreateWindow(
+                view: WebView, isDialog: Boolean,
+                isUserGesture: Boolean, resultMsg: android.os.Message,
+            ): Boolean {
+                val url = view.hitTestResult.extra
+                if (!url.isNullOrBlank()) {
                     onExternalUrl?.invoke(url)
-                    return true
                 }
                 return false
             }
@@ -331,13 +359,6 @@ class WebViewConfigurator @Inject constructor(
                 childWindowCallbacks?.onChildWindowClosed(window)
             }
         }
-    }
-
-    // ── Helpers ────────────────────────────────────────────────────
-
-    private fun isBcsHost(url: String): Boolean {
-        val host = android.net.Uri.parse(url).host ?: return false
-        return host.endsWith("zbx1425.cn") || host.endsWith("bvecs.zbx1425.cn")
     }
 }
 

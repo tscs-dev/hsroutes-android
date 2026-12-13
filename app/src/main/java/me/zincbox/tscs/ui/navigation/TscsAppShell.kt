@@ -25,8 +25,12 @@ import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Train
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,6 +69,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.window.core.layout.WindowWidthSizeClass
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.AppLogger
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
@@ -94,6 +99,8 @@ enum class TopDestination(@StringRes val labelRes: Int, val icon: ImageVector) {
     LIBRARY(R.string.nav_library, Icons.Default.Inbox),
     SETTINGS(R.string.nav_settings, Icons.Default.Settings),
 }
+
+data class WebLocaleItem(val code: String, val label: String)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -131,6 +138,23 @@ fun TscsAppShell(
     var librarySearchActive by rememberSaveable { mutableStateOf(false) }
     val preferEnglish by prefs.preferEnglish.collectAsState(initial = false)
     val onToggleEnglish: () -> Unit = { scope.launch { prefs.setPreferEnglish(!preferEnglish) } }
+
+    // ── Bulletin locale bridge state ──────────────────────────────
+    var bulletinLocales by remember { mutableStateOf<List<WebLocaleItem>>(emptyList()) }
+    var currentBulletinLocale by remember { mutableStateOf("") }
+    var pendingBulletinLocaleChange by remember { mutableStateOf<String?>(null) }
+
+    val onBulletinLocalesReady: (String, String) -> Unit = { localesJson, currentLocale ->
+        try {
+            val arr = JSONArray(localesJson)
+            val parsed = (0 until arr.length()).map { i ->
+                val obj = arr.getJSONObject(i)
+                WebLocaleItem(obj.getString("code"), obj.getString("label"))
+            }
+            bulletinLocales = parsed
+            currentBulletinLocale = currentLocale
+        } catch (_: Exception) { }
+    }
 
     // ── Train switch busy gate ────────────────────────────────────
     var isTrainSwitchBusy by remember { mutableStateOf(false) }
@@ -233,6 +257,9 @@ fun TscsAppShell(
             onLibrarySearchActiveChange = { librarySearchActive = it },
             preferEnglish = preferEnglish,
             onToggleEnglish = onToggleEnglish,
+            bulletinLocales = bulletinLocales,
+            currentBulletinLocale = currentBulletinLocale,
+            onBulletinLocaleChange = { pendingBulletinLocaleChange = it },
             fabContentDesc = fabContentDesc,
             launchGame = launchGame,
             catalogRepository = catalogRepository,
@@ -243,6 +270,9 @@ fun TscsAppShell(
             onTrainSwitchBusyChanged = { isTrainSwitchBusy = it },
             onImportZip = { uri -> importZipUri = uri },
             mainViewModel = mainViewModel,
+            onBulletinLocalesReady = onBulletinLocalesReady,
+            pendingBulletinLocaleChange = pendingBulletinLocaleChange,
+            onPendingBulletinLocaleChangeConsumed = { pendingBulletinLocaleChange = null },
         )
     } else {
         WideShell(
@@ -265,6 +295,9 @@ fun TscsAppShell(
             onLibrarySearchActiveChange = { librarySearchActive = it },
             preferEnglish = preferEnglish,
             onToggleEnglish = onToggleEnglish,
+            bulletinLocales = bulletinLocales,
+            currentBulletinLocale = currentBulletinLocale,
+            onBulletinLocaleChange = { pendingBulletinLocaleChange = it },
             fabContentDesc = fabContentDesc,
             launchGame = launchGame,
             catalogRepository = catalogRepository,
@@ -275,6 +308,9 @@ fun TscsAppShell(
             onTrainSwitchBusyChanged = { isTrainSwitchBusy = it },
             onImportZip = { uri -> importZipUri = uri },
             mainViewModel = mainViewModel,
+            onBulletinLocalesReady = onBulletinLocalesReady,
+            pendingBulletinLocaleChange = pendingBulletinLocaleChange,
+            onPendingBulletinLocaleChangeConsumed = { pendingBulletinLocaleChange = null },
         )
     }
 }
@@ -297,6 +333,9 @@ private fun CompactShell(
     onLibrarySearchActiveChange: (Boolean) -> Unit,
     preferEnglish: Boolean,
     onToggleEnglish: () -> Unit,
+    bulletinLocales: List<WebLocaleItem>,
+    currentBulletinLocale: String,
+    onBulletinLocaleChange: (String) -> Unit,
     fabContentDesc: String,
     launchGame: () -> Unit,
     catalogRepository: CatalogRepository,
@@ -307,6 +346,9 @@ private fun CompactShell(
     onTrainSwitchBusyChanged: (Boolean) -> Unit,
     onImportZip: (Uri) -> Unit,
     mainViewModel: MainViewModel,
+    onBulletinLocalesReady: (String, String) -> Unit,
+    pendingBulletinLocaleChange: String?,
+    onPendingBulletinLocaleChangeConsumed: () -> Unit,
 ) {
     val context = LocalContext.current
     val navController = rememberNavController()
@@ -352,6 +394,9 @@ private fun CompactShell(
                             onLibrarySearchActiveChange = onLibrarySearchActiveChange,
                             preferEnglish = preferEnglish,
                             onToggleEnglish = onToggleEnglish,
+                            bulletinLocales = bulletinLocales,
+                            currentBulletinLocale = currentBulletinLocale,
+                            onBulletinLocaleChange = onBulletinLocaleChange,
                             totalUpdatable = totalUpdatable,
                             onNavigateToLibrary = { onDestinationChange(TopDestination.LIBRARY) },
                         )
@@ -376,6 +421,9 @@ private fun CompactShell(
                         onNavigateToCacheManagement = { navController.navigate("cache_management") },
                         onNavigateToTrainSwitch = { packId -> navController.navigate("train_switch?packId=${packId ?: ""}") },
                         onImportZip = onImportZip,
+                        onBulletinLocalesReady = onBulletinLocalesReady,
+                        pendingBulletinLocaleChange = pendingBulletinLocaleChange,
+                        onPendingBulletinLocaleChangeConsumed = onPendingBulletinLocaleChangeConsumed,
                         modifier = Modifier.padding(innerPadding),
                     )
                 }
@@ -433,6 +481,9 @@ private fun WideShell(
     onLibrarySearchActiveChange: (Boolean) -> Unit,
     preferEnglish: Boolean,
     onToggleEnglish: () -> Unit,
+    bulletinLocales: List<WebLocaleItem>,
+    currentBulletinLocale: String,
+    onBulletinLocaleChange: (String) -> Unit,
     fabContentDesc: String,
     launchGame: () -> Unit,
     catalogRepository: CatalogRepository,
@@ -443,6 +494,9 @@ private fun WideShell(
     onTrainSwitchBusyChanged: (Boolean) -> Unit,
     onImportZip: (Uri) -> Unit,
     mainViewModel: MainViewModel,
+    onBulletinLocalesReady: (String, String) -> Unit,
+    pendingBulletinLocaleChange: String?,
+    onPendingBulletinLocaleChangeConsumed: () -> Unit,
 ) {
     val context = LocalContext.current
     val detailNavController = rememberNavController()
@@ -492,6 +546,9 @@ private fun WideShell(
                         onLibrarySearchActiveChange = onLibrarySearchActiveChange,
                         preferEnglish = preferEnglish,
                         onToggleEnglish = onToggleEnglish,
+                        bulletinLocales = bulletinLocales,
+                        currentBulletinLocale = currentBulletinLocale,
+                        onBulletinLocaleChange = onBulletinLocaleChange,
                         totalUpdatable = totalUpdatable,
                         onNavigateToLibrary = { onDestinationChange(TopDestination.LIBRARY) },
                     )
@@ -525,6 +582,9 @@ private fun WideShell(
                         }
                     },
                     onImportZip = onImportZip,
+                    onBulletinLocalesReady = onBulletinLocalesReady,
+                    pendingBulletinLocaleChange = pendingBulletinLocaleChange,
+                    onPendingBulletinLocaleChangeConsumed = onPendingBulletinLocaleChangeConsumed,
                     modifier = Modifier.padding(innerPadding),
                 )
             }
@@ -655,6 +715,9 @@ private fun HomeTopBar(
     onLibrarySearchActiveChange: (Boolean) -> Unit,
     preferEnglish: Boolean,
     onToggleEnglish: () -> Unit,
+    bulletinLocales: List<WebLocaleItem>,
+    currentBulletinLocale: String,
+    onBulletinLocaleChange: (String) -> Unit,
     totalUpdatable: Int,
     onNavigateToLibrary: () -> Unit,
 ) {
@@ -690,6 +753,13 @@ private fun HomeTopBar(
         TopDestination.BULLETIN -> TscsTopAppBar(
             title = appTitle,
             actions = {
+                if (bulletinLocales.isNotEmpty()) {
+                    BulletinLocaleDropdown(
+                        locales = bulletinLocales,
+                        currentLocale = currentBulletinLocale,
+                        onLocaleChange = onBulletinLocaleChange,
+                    )
+                }
                 if (totalUpdatable > 0) {
                     IconButton(onClick = onNavigateToLibrary) {
                         BadgedBox(
@@ -713,6 +783,45 @@ private fun HomeTopBar(
 }
 
 @Composable
+private fun BulletinLocaleDropdown(
+    locales: List<WebLocaleItem>,
+    currentLocale: String,
+    onLocaleChange: (String) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                Icons.Default.Language,
+                contentDescription = "Change language",
+                tint = OnAppBarTeal,
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            locales.forEach { locale ->
+                DropdownMenuItem(
+                    text = { Text(locale.label) },
+                    onClick = {
+                        expanded = false
+                        onLocaleChange(locale.code)
+                    },
+                    leadingIcon = {
+                        if (locale.code == currentLocale) {
+                            Icon(Icons.Default.Check, contentDescription = null)
+                        } else {
+                            Spacer(Modifier.size(24.dp))
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun HomeContent(
     selectedDestination: TopDestination,
     exploreSearchQuery: String,
@@ -725,6 +834,9 @@ private fun HomeContent(
     onNavigateToCacheManagement: () -> Unit,
     onNavigateToTrainSwitch: (String?) -> Unit,
     onImportZip: (Uri) -> Unit,
+    onBulletinLocalesReady: (String, String) -> Unit = { _, _ -> },
+    pendingBulletinLocaleChange: String? = null,
+    onPendingBulletinLocaleChangeConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     when (selectedDestination) {
@@ -745,6 +857,9 @@ private fun HomeContent(
             catalogRepository = catalogRepository,
             configurator = configurator,
             modifier = modifier,
+            onLocalesReady = onBulletinLocalesReady,
+            pendingLocaleChange = pendingBulletinLocaleChange,
+            onPendingLocaleChangeConsumed = onPendingBulletinLocaleChangeConsumed,
         )
         TopDestination.SETTINGS -> SettingsScreen(
             onShowSyncLog = onShowSyncLog,
