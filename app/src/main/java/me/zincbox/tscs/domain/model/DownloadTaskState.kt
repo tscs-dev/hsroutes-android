@@ -22,6 +22,7 @@ data class DownloadTaskState(
     val totalBytes: Long,
     val speedBytesPerSec: Long,
     val errorMessage: String?,
+    val retryable: Boolean = true,
 ) {
     /** 0.0 .. 1.0; 0.0 when total is unknown. */
     val progress: Float
@@ -42,4 +43,5 @@ fun DownloadTaskEntity.toDomainState(): DownloadTaskState = DownloadTaskState(
     totalBytes = totalBytes,
     speedBytesPerSec = speedBytesPerSec,
     errorMessage = errorMessage,
+    retryable = retryable,
 )

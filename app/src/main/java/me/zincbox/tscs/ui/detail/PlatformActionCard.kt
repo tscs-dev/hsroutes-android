@@ -37,6 +37,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -515,17 +516,23 @@ private fun CardFooter(
 
             DownloadStatus.FAILED -> {
                 RightAlignedActions {
-                    TextButton(onClick = onCancel) {
-                        Text(stringResource(R.string.btn_cancel))
-                    }
-                    Button(onClick = onRetry) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.btn_retry))
+                    if (task.retryable) {
+                        TextButton(onClick = onCancel) {
+                            Text(stringResource(R.string.btn_cancel))
+                        }
+                        Button(onClick = onRetry) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.btn_retry))
+                        }
+                    } else {
+                        OutlinedButton(onClick = onCancel) {
+                            Text(stringResource(R.string.btn_dismiss))
+                        }
                     }
                 }
             }

@@ -6,7 +6,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.AppLogger
@@ -41,8 +43,22 @@ import kotlin.time.Duration.Companion.milliseconds
 /** Outcome of a single download-transfer attempt. */
 sealed class TransferResult {
     data object Success : TransferResult()
-    data class Failed(val message: String) : TransferResult()
+    data class Failed(val message: String, val retryable: Boolean = true) : TransferResult()
     data object Paused : TransferResult()
+}
+
+/** HTTP error with retryable classification: 4xx = non-retryable, 5xx = retryable. */
+internal class HttpStatusException(
+    val code: Int,
+    message: String,
+    val retryable: Boolean = code in RETRYABLE_STATUS_CODES,
+) : RuntimeException("HTTP $code: $message") {
+
+    companion object {
+        val RETRYABLE_STATUS_CODES: Set<Int> = setOf(
+            408, 425, 429, 500, 502, 503, 504, 529
+        )
+    }
 }
 
 /**
@@ -71,6 +87,8 @@ class PackTransferExecutor @Inject constructor(
     private val logger: AppLogger,
 ) {
     private val semaphore = Semaphore(permits = 2)
+    private val initMutex = Mutex()
+    @Volatile private var coldStartInitDone = false
 
     /**
      * Executes a download task identified by `(packId, platform)`.
@@ -101,6 +119,22 @@ class PackTransferExecutor @Inject constructor(
             logger.debug(TAG, "[$packId] Task loaded: status=${task.status}, version=${task.targetVersion}, " +
                 "installMode=${task.installMode}, downloaded=${task.downloadedBytes}/${task.totalBytes}, " +
                 "url=${task.entryDownloadUrl}, etag=${task.etag ?: "null"}")
+
+            // Lazy cold-start initialization (process may have been started by UIDT/WorkManager)
+            if (!coldStartInitDone) {
+                initMutex.withLock {
+                    if (!coldStartInitDone) {
+                        logger.info(TAG, "[$packId] Cold start detected, running identity + inventory init")
+                        try {
+                            identityManager.reconcileQuorum()
+                            inventoryManager.refresh()
+                        } catch (e: Exception) {
+                            logger.warn(TAG, "[$packId] Cold start init failed: ${e.message}")
+                        }
+                        coldStartInitDone = true
+                    }
+                }
+            }
 
             redirectCookieJar.clear()
 
@@ -183,8 +217,9 @@ class PackTransferExecutor @Inject constructor(
                     notificationManager.cancel(notifId)
                     return@withContext TransferResult.Paused
                 }
-                logger.error(TAG, "[$packId] Uncaught exception: ${e::class.simpleName}: ${e.message}")
-                fail(task, notifId, startTimeMs, e.toUserFriendlyString())
+                val retryable = e !is HttpStatusException || e.retryable
+                logger.error(TAG, "[$packId] Uncaught exception: ${e::class.simpleName}: ${e.message} [retryable=$retryable]")
+                fail(task, notifId, startTimeMs, e.toUserFriendlyString(), retryable)
             }
         }
 
@@ -272,7 +307,7 @@ class PackTransferExecutor @Inject constructor(
                     }
                 }
                 else -> {
-                    throw RuntimeException("HTTP ${resp.code}: ${resp.message}")
+                    throw HttpStatusException(resp.code, resp.message)
                 }
             }
 
@@ -502,11 +537,13 @@ class PackTransferExecutor @Inject constructor(
         notifId: Int,
         startTimeMs: Long,
         message: String,
+        retryable: Boolean = true,
     ): TransferResult.Failed {
         val durationSec = (System.currentTimeMillis() - startTimeMs) / 1000
         downloadRepo.update(task.copy(
             status = DownloadStatus.FAILED,
             errorMessage = message,
+            retryable = retryable,
             updatedAtMillis = System.currentTimeMillis(),
         ))
         notificationManager.notify(notifId, notificationManager.buildFailedNotification(
@@ -521,8 +558,8 @@ class PackTransferExecutor @Inject constructor(
             total = task.totalBytes,
             extra = message,
         )
-        logger.error(TAG, "Download failed: ${task.packId} (${task.platform}): $message")
-        return TransferResult.Failed(message)
+        logger.error(TAG, "Download failed: ${task.packId} (${task.platform}): $message [retryable=$retryable]")
+        return TransferResult.Failed(message, retryable)
     }
 
     companion object {

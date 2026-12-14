@@ -25,6 +25,7 @@ data class DownloadTaskEntity(
     val etag: String? = null,
     val status: DownloadStatus = DownloadStatus.PENDING,
     val errorMessage: String? = null,
+    val retryable: Boolean = true,
     val createdAtMillis: Long = System.currentTimeMillis(),
     val updatedAtMillis: Long = System.currentTimeMillis(),
 )

@@ -87,12 +87,15 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import kotlinx.coroutines.delay
 import me.zincbox.tscs.R
 import me.zincbox.tscs.domain.model.ChecklistPhase
 import me.zincbox.tscs.domain.model.ChecklistTask
+import me.zincbox.tscs.domain.model.StartupChecklistState
 import me.zincbox.tscs.domain.model.TASK_PERMISSION
 import me.zincbox.tscs.domain.model.TaskStatus
 import kotlin.time.Duration.Companion.milliseconds
@@ -233,73 +236,100 @@ fun SplashChecklistScreen(
             }
         }
     ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 24.dp),
-        ) {
-            Spacer(Modifier.height(20.dp))
-            // 1. Editorial 风格品牌头部 + 宏观进度摘要
-            SplashHeroHeader(
-                phase = state.phase,
-                completedCount = completedCount,
-                totalCount = state.tasks.size,
-                progress = animatedProgress,
-            )
+        val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-            Spacer(Modifier.height(28.dp))
-
-            // 2. 带连接轨道与焦点高亮的步骤列表
-            Column(
+        if (isLandscape) {
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                    .fillMaxSize()
+                    .padding(innerPadding),
             ) {
-                state.tasks.forEachIndexed { index, task ->
-                    val isFirst = index == 0
-                    val isLast = index == state.tasks.lastIndex
-                    val prevCompleted = index > 0 && state.tasks[index - 1].status in setOf(
-                        TaskStatus.SUCCESS, TaskStatus.WARNING
-                    )
-                    TaskStepperItem(
-                        task = task,
-                        isFirst = isFirst,
-                        isLast = isLast,
-                        isPrevCompleted = prevCompleted,
-                        phase = state.phase,
-                    )
+                // Left pane: Hero (centered, slightly above center)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .padding(horizontal = 32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier.padding(bottom = 48.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        SplashHeroHeader()
+                    }
+                }
+                // Right pane: Checklist
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .padding(end = 24.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Spacer(Modifier.height(16.dp))
+                    ChecklistItems(state)
+                    Spacer(Modifier.height(16.dp))
                 }
             }
-
-            Spacer(Modifier.height(24.dp))
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(horizontal = 24.dp),
+            ) {
+                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(96.dp))
+                SplashHeroHeader()
+                Spacer(Modifier.height(28.dp))
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ChecklistItems(state)
+                }
+                Spacer(Modifier.height(24.dp))
+            }
         }
     }
 }
 
 @Composable
-private fun SplashHeroHeader(
-    phase: ChecklistPhase,
-    completedCount: Int,
-    totalCount: Int,
-    progress: Float,
-) {
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-
-        Spacer(Modifier.height(96.dp))
-
-        // 应用主标题
-        Text(
-            text = stringResource(R.string.app_title),
-            style = MaterialTheme.typography.headlineMedium.copy(
-                fontWeight = FontWeight.Bold,
-            ),
-            color = MaterialTheme.colorScheme.onSurface,
+private fun ChecklistItems(state: StartupChecklistState) {
+    state.tasks.forEachIndexed { index, task ->
+        val isFirst = index == 0
+        val isLast = index == state.tasks.lastIndex
+        val prevCompleted = index > 0 && state.tasks[index - 1].status in setOf(
+            TaskStatus.SUCCESS, TaskStatus.WARNING
+        )
+        TaskStepperItem(
+            task = task,
+            isFirst = isFirst,
+            isLast = isLast,
+            isPrevCompleted = prevCompleted,
+            phase = state.phase,
         )
     }
+}
+
+@Composable
+private fun SplashHeroHeader(
+    modifier: Modifier = Modifier
+) {
+    // 应用主标题
+    Text(
+        modifier = modifier,
+        text = stringResource(R.string.app_title),
+        style = MaterialTheme.typography.headlineMedium.copy(
+            fontWeight = FontWeight.Bold,
+        ),
+        color = MaterialTheme.colorScheme.onSurface,
+    )
 }
 
 @Composable

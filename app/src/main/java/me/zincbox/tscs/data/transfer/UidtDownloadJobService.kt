@@ -58,9 +58,8 @@ class UidtDownloadJobService : JobService() {
 
         val job = serviceScope.launch {
             val result = executor.execute(packId, platform)
-            val needsReschedule = result is TransferResult.Failed
-            logger.info(TAG, "[$packId] UIDT executor finished: result=$result, needsReschedule=$needsReschedule")
-            jobFinished(params, needsReschedule)
+            logger.info(TAG, "[$packId] UIDT executor finished: result=$result")
+            jobFinished(params, /* wantsReschedule = */ false)
         }
 
         runningJobs[params.jobId] = job
