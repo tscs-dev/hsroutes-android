@@ -11,13 +11,10 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
+import androidx.hilt.navigation.compose.hiltViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import me.zincbox.tscs.ui.MainViewModel
 import me.zincbox.tscs.ui.PendingAction
-import me.zincbox.tscs.ui.navigation.NavRoute
 import me.zincbox.tscs.ui.navigation.TscsAppShell
 import me.zincbox.tscs.ui.splash.SplashChecklistScreen
 import me.zincbox.tscs.ui.theme.HSRoutesTheme
@@ -30,52 +27,42 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Lock phones (smallestScreenWidthDp < 600) to portrait; allow tablets to rotate.
+
         if (resources.configuration.smallestScreenWidthDp < 600) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
         enableEdgeToEdge()
 
-        resolveIntent(intent)?.let { mainVm.setPendingAction(it) }
+        if (savedInstanceState == null) {
+            resolveIntent(intent)?.let { mainVm.setPendingAction(it) }
+        }
 
         setContent {
             HSRoutesTheme {
-                val navController = rememberNavController()
+                val isInitialized by mainVm.isInitialized.collectAsState()
+                val reloadCount by mainVm.reloadCount.collectAsState()
 
-                NavHost(
-                    navController = navController,
-                    startDestination = NavRoute.SplashChecklist,
-                ) {
-                    composable<NavRoute.SplashChecklist> {
-                        SplashChecklistScreen(
-                            onNavigateToMain = {
-                                navController.navigate(NavRoute.Main) {
-                                    popUpTo<NavRoute.SplashChecklist> { inclusive = true }
-                                }
-                            },
+                if (!isInitialized) {
+                    SplashChecklistScreen(
+                        onNavigateToMain = { mainVm.markInitialized() },
+                        viewModel = hiltViewModel(key = "splash_$reloadCount"),
+                    )
+                } else {
+                    val totalUpdatable by mainVm.totalUpdatable.collectAsState()
+                    CompositionLocalProvider(
+                        LocalHqImageLoader provides mainVm.hqImageLoader,
+                    ) {
+                        TscsAppShell(
+                            gameDetector = mainVm.gameDetector,
+                            launchGameUseCase = mainVm.launchGameUseCase,
+                            catalogRepository = mainVm.catalogRepository,
+                            configurator = mainVm.configurator,
+                            logger = mainVm.logger,
+                            prefs = mainVm.prefs,
+                            totalUpdatable = totalUpdatable,
+                            mainViewModel = mainVm,
+                            onRequestFullReload = { mainVm.requestReload() },
                         )
-                    }
-                    composable<NavRoute.Main> {
-                        val totalUpdatable by mainVm.totalUpdatable.collectAsState()
-                        CompositionLocalProvider(
-                            LocalHqImageLoader provides mainVm.hqImageLoader,
-                        ) {
-                            TscsAppShell(
-                                gameDetector = mainVm.gameDetector,
-                                launchGameUseCase = mainVm.launchGameUseCase,
-                                catalogRepository = mainVm.catalogRepository,
-                                configurator = mainVm.configurator,
-                                logger = mainVm.logger,
-                                prefs = mainVm.prefs,
-                                totalUpdatable = totalUpdatable,
-                                mainViewModel = mainVm,
-                                onRequestFullReload = {
-                                    navController.navigate(NavRoute.SplashChecklist) {
-                                        popUpTo<NavRoute.Main> { inclusive = true }
-                                    }
-                                },
-                            )
-                        }
                     }
                 }
             }

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import me.zincbox.tscs.core.common.AppLogger
+import me.zincbox.tscs.core.common.AppSessionState
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
 import me.zincbox.tscs.core.webview.WebViewConfigurator
@@ -43,6 +44,7 @@ class MainViewModel @Inject constructor(
     val prefs: AppPreferencesDataSource,
     @HqImageLoaderQualifier val hqImageLoader: ImageLoader,
     observeRichCatalog: ObserveRichCatalogUseCase,
+    private val appSessionState: AppSessionState,
 ) : ViewModel() {
 
     val totalUpdatable: StateFlow<Int> = observeRichCatalog()
@@ -50,6 +52,14 @@ class MainViewModel @Inject constructor(
             richPacks.sumOf { rp -> rp.platformStates.values.count { ps -> ps.hasUpdate } }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    // ── App Session State ─────────────────────────────────────────
+
+    val isInitialized: StateFlow<Boolean> = appSessionState.isInitialized
+    val reloadCount: StateFlow<Int> = appSessionState.reloadCount
+
+    fun markInitialized() = appSessionState.markInitialized()
+    fun requestReload() = appSessionState.requestReload()
 
     // ── Pending Action from Intent ────────────────────────────────
 
