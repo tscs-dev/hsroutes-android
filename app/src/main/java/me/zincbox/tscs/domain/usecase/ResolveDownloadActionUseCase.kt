@@ -5,6 +5,8 @@ import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
 import me.zincbox.tscs.core.storage.StoragePermissionHelper
+import me.zincbox.tscs.core.common.Version
+import me.zincbox.tscs.core.database.InstallMode
 import me.zincbox.tscs.data.dto.CatalogPackageDto
 import me.zincbox.tscs.data.dto.PackFileDto
 import me.zincbox.tscs.data.repository.CatalogRepository
@@ -40,23 +42,37 @@ class ResolveDownloadActionUseCase @Inject constructor(
         pack: CatalogPackageDto,
         file: PackFileDto,
         platform: GamePlatform,
-        isUpdate: Boolean,
+        installMode: InstallMode,
         autoOpen: Boolean,
         homepage: String = "",
     ): PreDownloadAction {
-        // Run base checks first (permission, version conflict)
         if (!permissionHelper.hasPermission()) {
             throw StorageNotGrantedException()
         }
 
-        if (!isUpdate) {
+        if (installMode == InstallMode.INSTALL) {
             val key = PackPlatformKey(pack.identifier, platform)
             val active = inventoryManager.inventory.value.activeVersions[key]
             if (active != null) {
-                return PreDownloadAction.BlockedNeedUninstall(
+                val devSpec = catalogRepo.state.value.devSpec
+                return PreDownloadAction.ConfirmVersionChange(
                     packId = pack.identifier,
                     platform = platform,
                     installedVersion = active.version,
+                    targetVersion = file.version,
+                    params = EnqueueParams(
+                        packId = pack.identifier,
+                        platform = platform,
+                        authorEmail = pack.uploader,
+                        targetVersion = file.version,
+                        installMode = InstallMode.CHANGE_VERSION,
+                        titleLo = pack.nameLo,
+                        titleEn = pack.nameEn,
+                        thumbnailUrl = pack.thumbnail,
+                        entryDownloadUrl = file.fileUrl,
+                        referer = file.referer,
+                        throttleValue = devSpec.throttleValue,
+                    ),
                 )
             }
         }
@@ -67,7 +83,7 @@ class ResolveDownloadActionUseCase @Inject constructor(
             platform = platform,
             authorEmail = pack.uploader,
             targetVersion = file.version,
-            isUpdate = isUpdate,
+            installMode = installMode,
             titleLo = pack.nameLo,
             titleEn = pack.nameEn,
             thumbnailUrl = pack.thumbnail,

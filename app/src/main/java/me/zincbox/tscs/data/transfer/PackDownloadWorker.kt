@@ -10,6 +10,8 @@ import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import me.zincbox.tscs.core.common.AppLogger
+import me.zincbox.tscs.core.database.DownloadTaskEntity
+import me.zincbox.tscs.core.database.InstallMode
 
 /**
  * WorkManager [CoroutineWorker] for download tasks on Android 8.0–13 (API 26–33),
@@ -31,27 +33,28 @@ class PackDownloadWorker @AssistedInject constructor(
         val packId = inputData.getString(DownloadScheduler.KEY_PACK_ID) ?: return Result.failure()
         val platform = inputData.getString(DownloadScheduler.KEY_PLATFORM) ?: return Result.failure()
 
-        logger.info(TAG, "WorkManager doWork: $packId ($platform)")
+        logger.info(TAG, "doWork: $packId ($platform), runAttemptCount=$runAttemptCount, id=$id")
 
         // Promote to foreground with a progress notification
         try {
             setForeground(createForegroundInfo(packId, platform))
+            logger.debug(TAG, "[$packId] setForeground succeeded")
         } catch (e: Exception) {
-            logger.warn(TAG, "setForeground failed (may be in background): ${e.message}")
-            // Continue anyway — the download can still proceed without FGS in some cases
+            logger.warn(TAG, "[$packId] setForeground failed (${e::class.simpleName}): ${e.message}")
         }
 
-        return when (executor.execute(packId, platform)) {
+        val result = executor.execute(packId, platform)
+        return when (result) {
             is TransferResult.Success -> {
-                logger.info(TAG, "WorkManager completed: $packId ($platform)")
+                logger.info(TAG, "[$packId] doWork result: SUCCESS")
                 Result.success()
             }
             is TransferResult.Paused -> {
-                logger.info(TAG, "WorkManager paused: $packId ($platform)")
+                logger.info(TAG, "[$packId] doWork result: PAUSED -> Result.retry()")
                 Result.retry()
             }
             is TransferResult.Failed -> {
-                logger.error(TAG, "WorkManager failed: $packId ($platform)")
+                logger.error(TAG, "[$packId] doWork result: FAILED(${result.message}) -> Result.failure()")
                 Result.failure()
             }
         }
@@ -78,12 +81,12 @@ class PackDownloadWorker @AssistedInject constructor(
     private fun dummyTaskForNotification(
         packId: String,
         platform: String,
-    ) = me.zincbox.tscs.core.database.DownloadTaskEntity(
+    ) = DownloadTaskEntity(
         packId = packId,
         platform = platform,
         authorEmail = "",
         targetVersion = "",
-        isUpdate = false,
+        installMode = InstallMode.INSTALL,
         titleLo = packId,
         titleEn = "",
         thumbnailUrl = "",

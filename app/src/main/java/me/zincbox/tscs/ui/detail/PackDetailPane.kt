@@ -80,6 +80,7 @@ import coil3.request.crossfade
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.database.DownloadStatus
+import me.zincbox.tscs.core.database.InstallMode
 import me.zincbox.tscs.core.webview.UgcChildWindowCallbacks
 import me.zincbox.tscs.core.webview.WebViewConfigurator
 import me.zincbox.tscs.core.webview.WebViewScenario
@@ -114,6 +115,7 @@ fun PackDetailPane(
     val state by viewModel.state.collectAsState()
     val webSheetAction by viewModel.webSheetAction.collectAsState()
     val uninstallConfirm by viewModel.uninstallConfirm.collectAsState()
+    val versionChangeConfirm by viewModel.versionChangeConfirm.collectAsState()
 
     val currentState = state
     var versionPickerPlatform by remember { mutableStateOf<GamePlatform?>(null) }
@@ -140,6 +142,31 @@ fun PackDetailPane(
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.dismissUninstallConfirm() }) {
+                    Text(stringResource(R.string.btn_cancel))
+                }
+            },
+        )
+    }
+
+    // Version change confirmation dialog
+    versionChangeConfirm?.let { action ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissVersionChangeConfirm() },
+            title = { Text(stringResource(R.string.dialog_version_change_title)) },
+            text = {
+                Text(stringResource(
+                    R.string.dialog_version_change_message,
+                    action.installedVersion.toString(),
+                    action.targetVersion,
+                ))
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmVersionChange() }) {
+                    Text(stringResource(R.string.btn_confirm_version_change))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissVersionChangeConfirm() }) {
                     Text(stringResource(R.string.btn_cancel))
                 }
             },
@@ -173,7 +200,7 @@ fun PackDetailPane(
                 installedVersion = pState.installedVersion,
                 onSelect = { file ->
                     versionPickerPlatform = null
-                    viewModel.startDownload(platform, file, isUpdate = false)
+                    viewModel.startDownload(platform, file, InstallMode.INSTALL)
                 },
                 onDismiss = { versionPickerPlatform = null },
             )
@@ -507,16 +534,25 @@ fun PackDetailPane(
                         isEffective = platform == currentState.effectivePlatform,
                         disallowSwitchTrain = currentState.disallowSwitchTrain,
                         onDownload = {
-                            viewModel.startDownload(platform, pState.latestFile, isUpdate = false)
+                            viewModel.startDownload(platform, pState.latestFile, InstallMode.INSTALL)
                         },
                         onUpdate = {
-                            viewModel.startDownload(platform, pState.latestFile, isUpdate = true)
+                            viewModel.startDownload(platform, pState.latestFile, InstallMode.UPDATE)
                         },
                         onUninstall = {
                             viewModel.requestUninstall(currentState.identifier, platform)
                         },
                         onCancel = {
                             viewModel.cancelDownload(currentState.identifier, platform)
+                        },
+                        onPause = {
+                            viewModel.pauseTask(currentState.identifier, platform)
+                        },
+                        onResume = {
+                            viewModel.resumeTask(currentState.identifier, platform)
+                        },
+                        onRetry = {
+                            viewModel.retryTask(currentState.identifier, platform)
                         },
                         onVersionPicker = { versionPickerPlatform = platform },
                         onSwitchTrain = { onNavigateToTrainSwitch?.invoke() },

@@ -53,6 +53,7 @@ fun SyncLogBottomSheet(
     val errorColor = MaterialTheme.colorScheme.error
     val warnColor = MaterialTheme.colorScheme.tertiary
     val infoColor = MaterialTheme.colorScheme.onSurface
+    val debugColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     val annotatedLog = remember(entries) {
         buildAnnotatedString {
@@ -65,6 +66,7 @@ fun SyncLogBottomSheet(
                         AppLogger.Level.ERROR -> errorColor
                         AppLogger.Level.WARN -> warnColor
                         AppLogger.Level.INFO -> infoColor
+                        AppLogger.Level.DEBUG -> debugColor
                     }
                     withStyle(SpanStyle(color = color)) {
                         append("$ts [${entry.tag}] ${entry.message}")

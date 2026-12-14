@@ -80,6 +80,7 @@ import kotlinx.coroutines.delay
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.database.DownloadStatus
+import me.zincbox.tscs.core.database.InstallMode
 import me.zincbox.tscs.domain.model.DownloadTaskState
 import me.zincbox.tscs.ui.component.BadgeStatus
 import me.zincbox.tscs.ui.component.PlatformBadge
@@ -469,10 +470,10 @@ private fun ActiveTaskContent(task: DownloadTaskState) {
         DownloadStatus.PENDING -> stringResource(R.string.detail_task_pending, task.targetVersion)
         DownloadStatus.VERIFYING -> stringResource(R.string.detail_task_verifying, task.targetVersion)
         DownloadStatus.PAUSED -> stringResource(R.string.detail_task_paused, task.targetVersion)
-        else -> if (task.isUpdate) {
-            stringResource(R.string.detail_task_updating, task.targetVersion)
-        } else {
-            stringResource(R.string.detail_task_downloading, task.targetVersion)
+        else -> when (task.installMode) {
+            InstallMode.UPDATE -> stringResource(R.string.detail_task_updating, task.targetVersion)
+            InstallMode.CHANGE_VERSION -> stringResource(R.string.detail_task_changing_version, task.targetVersion)
+            InstallMode.INSTALL -> stringResource(R.string.detail_task_downloading, task.targetVersion)
         }
     }
 

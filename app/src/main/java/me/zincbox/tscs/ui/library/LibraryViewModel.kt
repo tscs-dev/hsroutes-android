@@ -182,8 +182,19 @@ class LibraryViewModel @Inject constructor(
     }
 
     fun cancelTask(packId: String, platform: GamePlatform) {
-        downloadScheduler.cancel(packId, platform.apiName)
-        viewModelScope.launch { downloadRepo.deleteByKey(packId, platform.apiName) }
+        viewModelScope.launch { downloadRepo.cancelAndCleanup(packId, platform.apiName) }
+    }
+
+    fun pauseTask(packId: String, platform: GamePlatform) {
+        viewModelScope.launch { downloadRepo.pauseTask(packId, platform.apiName) }
+    }
+
+    fun resumeTask(packId: String, platform: GamePlatform) {
+        viewModelScope.launch { downloadRepo.resumeTask(packId, platform.apiName) }
+    }
+
+    fun retryTask(packId: String, platform: GamePlatform) {
+        viewModelScope.launch { downloadRepo.resumeTask(packId, platform.apiName) }
     }
 
     fun uninstallPack(packId: String, platform: GamePlatform) {
@@ -195,7 +206,11 @@ class LibraryViewModel @Inject constructor(
                 installer.uninstall(file)
             }
             inventoryManager.refresh()
-            telemetryRepo.reportPackageRemove("${packId}_${files.firstOrNull()?.version ?: "?"}")
+            if (platform != GamePlatform.HMMSIM_LEGACY) {
+                // HACK: As Hmmsim Legacy requires manual importing, it is natural for a player
+                // to remove the file after importing it. Don't report this as an uninstallation.
+                telemetryRepo.reportPackageRemove("${packId}_${files.firstOrNull()?.version ?: "?"}")
+            }
         }
     }
 

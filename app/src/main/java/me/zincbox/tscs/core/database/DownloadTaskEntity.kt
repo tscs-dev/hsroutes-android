@@ -9,7 +9,7 @@ data class DownloadTaskEntity(
     val platform: String,
     val authorEmail: String,
     val targetVersion: String,
-    val isUpdate: Boolean,
+    val installMode: InstallMode = InstallMode.INSTALL,
     val titleLo: String,
     val titleEn: String,
     val thumbnailUrl: String,
@@ -36,4 +36,14 @@ enum class DownloadStatus {
     VERIFYING,
     COMPLETED,
     FAILED,
+}
+
+/** How the downloaded pack should be deployed relative to any existing installation. */
+enum class InstallMode {
+    /** Fresh install — no prior version exists for this (packId, platform). */
+    INSTALL,
+    /** Update — replace the existing version with a newer one. */
+    UPDATE,
+    /** Version change — replace the existing version with a different (possibly older) one. */
+    CHANGE_VERSION,
 }

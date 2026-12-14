@@ -79,18 +79,28 @@ class PackTransferExecutor @Inject constructor(
      * the coroutine is cancelled or the task status is set to [DownloadStatus.PAUSED].
      */
     suspend fun execute(packId: String, platform: String): TransferResult {
+        logger.debug(TAG, "[$packId] Waiting for semaphore...")
         semaphore.acquire()
+        logger.debug(TAG, "[$packId] Semaphore acquired, starting")
         try {
             return doExecute(packId, platform)
         } finally {
             semaphore.release()
+            logger.debug(TAG, "[$packId] Semaphore released")
         }
     }
 
     private suspend fun doExecute(packId: String, platform: String): TransferResult =
         withContext(Dispatchers.IO) {
             val task = downloadRepo.getByKey(packId, platform)
-                ?: return@withContext TransferResult.Failed("Task not found in database")
+            if (task == null) {
+                logger.warn(TAG, "[$packId] Task not found in database, aborting")
+                return@withContext TransferResult.Failed("Task not found in database")
+            }
+
+            logger.debug(TAG, "[$packId] Task loaded: status=${task.status}, version=${task.targetVersion}, " +
+                "installMode=${task.installMode}, downloaded=${task.downloadedBytes}/${task.totalBytes}, " +
+                "url=${task.entryDownloadUrl}, etag=${task.etag ?: "null"}")
 
             redirectCookieJar.clear()
 
@@ -100,40 +110,56 @@ class PackTransferExecutor @Inject constructor(
             try {
                 // ── Step 1: DevSpec ban simulation ────────────────────────
                 if (task.throttleValue < 0) {
+                    logger.debug(TAG, "[$packId] Throttle=${task.throttleValue}")
                     return@withContext simulateBan(task, notifId, startTimeMs)
                 }
 
                 // ── Step 2: Mark as RUNNING ──────────────────────────────
+                logger.debug(TAG, "[$packId] Marking RUNNING")
                 updateStatus(task, DownloadStatus.RUNNING)
                 notificationManager.notify(notifId, notificationManager.buildProgressNotification(task))
 
                 // ── Step 3: Breakpoint resume + HTTP streaming ───────────
                 val partFile = File(task.tempFilePath)
+                logger.debug(TAG, "[$packId] Starting HTTP streaming, partFile=${partFile.absolutePath}")
                 val downloadResult = streamDownload(task, partFile, notifId)
-                if (downloadResult != null) return@withContext downloadResult
+                if (downloadResult != null) {
+                    logger.debug(TAG, "[$packId] Stream returned early: $downloadResult")
+                    return@withContext downloadResult
+                }
 
                 // ── Step 4: Binary ZIP signature verification ────────────
+                val fileSize = partFile.length()
+                logger.debug(TAG, "[$packId] Verifying ZIP signature, fileSize=${formatBytes(fileSize)}")
                 updateStatus(task, DownloadStatus.VERIFYING)
                 if (!verifyZipSignature(partFile)) {
+                    logger.error(TAG, "[$packId] ZIP signature verification FAILED, deleting $fileSize bytes")
                     partFile.delete()
                     return@withContext fail(task, notifId, startTimeMs, context.getString(R.string.zip_signature_invalid))
                 }
+                logger.debug(TAG, "[$packId] ZIP signature OK")
 
                 // ── Step 5: Atomic deployment to platform directory ──────
                 val gamePlatform = GamePlatform.fromApiName(platform) ?: GamePlatform.HMMSIM
                 val installer = installerFor(gamePlatform)
                 val targetFileName = FilenameCodec.encodeBcsPack(packId, task.targetVersion)
+                logger.debug(TAG, "[$packId] Installing as $targetFileName via ${gamePlatform.apiName} installer")
                 installer.install(partFile, targetFileName)
+                logger.debug(TAG, "[$packId] Install complete")
 
                 // ── Step 6: Clean up old-version standard packs ──────────
+                logger.debug(TAG, "[$packId] Cleaning up old versions")
                 cleanupOldVersions(packId, gamePlatform)
 
                 // ── Step 7: Refresh inventory ────────────────────────────
+                logger.debug(TAG, "[$packId] Refreshing inventory")
                 inventoryManager.refresh()
 
                 // ── Step 8: Report success telemetry ─────────────────────
                 val durationSec = (System.currentTimeMillis() - startTimeMs) / 1000
                 val updatedTask = downloadRepo.getByKey(packId, platform) ?: task
+                logger.debug(TAG, "[$packId] Reporting telemetry, duration=${durationSec}s, " +
+                    "downloaded=${formatBytes(updatedTask.downloadedBytes)}")
                 telemetryRepo.reportDownload(
                     status = "COMPLETE",
                     pkgVsId = "${packId}_${task.targetVersion}",
@@ -147,15 +173,17 @@ class PackTransferExecutor @Inject constructor(
                 // ── Step 9: Mark COMPLETED and clean up DB row ───────────
                 downloadRepo.deleteByKey(packId, platform)
                 notificationManager.notify(notifId, notificationManager.buildCompletedNotification(task))
-                logger.info(TAG, "Download complete: $packId ($platform) v${task.targetVersion}")
+                logger.info(TAG, "Download complete: $packId ($platform) v${task.targetVersion} " +
+                    "in ${durationSec}s, ${formatBytes(updatedTask.downloadedBytes)}")
                 TransferResult.Success
             } catch (e: Exception) {
                 if (!coroutineContext.isActive) {
-                    // Cancelled (system killed the job or user paused)
+                    logger.info(TAG, "[$packId] Coroutine cancelled (user pause or system stop), marking PAUSED")
                     updateStatus(task, DownloadStatus.PAUSED)
                     notificationManager.cancel(notifId)
                     return@withContext TransferResult.Paused
                 }
+                logger.error(TAG, "[$packId] Uncaught exception: ${e::class.simpleName}: ${e.message}")
                 fail(task, notifId, startTimeMs, e.toUserFriendlyString())
             }
         }
@@ -187,27 +215,58 @@ class PackTransferExecutor @Inject constructor(
         partFile.parentFile?.mkdirs()
 
         var existingBytes = if (partFile.exists()) partFile.length() else 0L
+        logger.debug(TAG, "[${task.packId}] Existing .part size: ${formatBytes(existingBytes)}, " +
+            "partFile exists=${partFile.exists()}")
+
         val request = buildDownloadRequest(task, existingBytes)
+        logger.debug(TAG, "[${task.packId}] HTTP request: ${request.method} ${request.url}, " +
+            "Range=${request.header("Range") ?: "none"}, " +
+            "If-Range=${request.header("If-Range") ?: "none"}")
 
         val response = try {
             httpClient.newCall(request).execute()
         } catch (e: Exception) {
+            logger.error(TAG, "[${task.packId}] HTTP call failed: ${e::class.simpleName}: ${e.message}")
             throw RuntimeException("HTTP request failed: ${e.message}", e)
         }
 
         response.use { resp ->
+            val respEtag = resp.header("ETag")
+            val contentRange = resp.header("Content-Range")
+            val contentLength = resp.header("Content-Length")
+            val acceptRanges = resp.header("Accept-Ranges")
+            logger.debug(TAG, "[${task.packId}] HTTP ${resp.code} ${resp.message}, " +
+                "Content-Length=$contentLength, Content-Range=$contentRange, " +
+                "Accept-Ranges=$acceptRanges, ETag=$respEtag, " +
+                "redirectedUrl=${resp.request.url}")
+
+            // Save ETag for future conditional resume (RFC 7233 §3.2)
+            if (respEtag != null) {
+                downloadRepo.updateEtag(task.packId, task.platform, respEtag)
+                logger.debug(TAG, "[${task.packId}] Saved ETag: $respEtag")
+            }
+
             when (resp.code) {
-                206 -> { /* resume: append to existing .part */ }
+                206 -> {
+                    logger.debug(TAG, "[${task.packId}] 206 Partial Content: resuming from ${formatBytes(existingBytes)}")
+                }
                 200 -> {
-                    // Server doesn't support Range — overwrite
+                    if (existingBytes > 0L) {
+                        logger.info(TAG, "[${task.packId}] 200 OK: server ignored Range, " +
+                            "discarding ${formatBytes(existingBytes)} existing data")
+                    } else {
+                        logger.debug(TAG, "[${task.packId}] 200 OK: fresh download")
+                    }
                     existingBytes = 0L
                     if (partFile.exists()) partFile.delete()
                 }
                 416 -> {
-                    // Range not satisfiable — delete .part and retry once without Range
+                    logger.warn(TAG, "[${task.packId}] 416 Range Not Satisfiable: deleting .part " +
+                        "(${formatBytes(partFile.length())}), retrying from scratch")
                     partFile.delete()
                     val retryRequest = buildDownloadRequest(task, 0L)
                     val retryResponse = httpClient.newCall(retryRequest).execute()
+                    logger.debug(TAG, "[${task.packId}] Retry response: HTTP ${retryResponse.code}")
                     return retryResponse.use {
                         streamResponseToFile(task, it, partFile, 0L, notifId)
                     }
@@ -235,9 +294,15 @@ class PackTransferExecutor @Inject constructor(
         val body = response.body
         val contentLength = body.contentLength()
         val totalBytes = if (contentLength > 0) existingBytes + contentLength else 0L
+        val streamStartMs = System.currentTimeMillis()
+
+        logger.debug(TAG, "[${task.packId}] Stream start: contentLength=${formatBytes(contentLength)}, " +
+            "existingBytes=${formatBytes(existingBytes)}, totalBytes=${formatBytes(totalBytes)}, " +
+            "append=${existingBytes > 0}")
 
         // Update total in DB if newly known
         if (totalBytes > 0 && task.totalBytes != totalBytes) {
+            logger.debug(TAG, "[${task.packId}] Updating totalBytes in DB: ${formatBytes(task.totalBytes)} -> ${formatBytes(totalBytes)}")
             downloadRepo.updateProgress(task.packId, task.platform, DownloadStatus.RUNNING, existingBytes, totalBytes, 0L)
         }
 
@@ -252,14 +317,6 @@ class PackTransferExecutor @Inject constructor(
         body.byteStream().use { input ->
             FileOutputStream(partFile, existingBytes > 0).use { fos ->
                 while (currentCoroutineContext().isActive) {
-                    // Check if the user paused
-                    val currentTask = downloadRepo.getByKey(task.packId, task.platform)
-                    if (currentTask?.status == DownloadStatus.PAUSED) {
-                        fos.fd.sync()
-                        notificationManager.cancel(notifId)
-                        return TransferResult.Paused
-                    }
-
                     val bytesRead = input.read(buffer)
                     if (bytesRead == -1) break
                     fos.write(buffer, 0, bytesRead)
@@ -304,11 +361,18 @@ class PackTransferExecutor @Inject constructor(
             }
         }
 
+        val streamDurationSec = (System.currentTimeMillis() - streamStartMs) / 1000
+
         if (!currentCoroutineContext().isActive) {
+            logger.info(TAG, "[${task.packId}] Stream interrupted (coroutine cancelled) after ${streamDurationSec}s, " +
+                "downloaded=${formatBytes(downloaded)}, pausing")
             updateStatus(task, DownloadStatus.PAUSED)
             notificationManager.cancel(notifId)
             return TransferResult.Paused
         }
+
+        logger.debug(TAG, "[${task.packId}] Stream complete in ${streamDurationSec}s, " +
+            "totalWritten=${formatBytes(downloaded)}, fileSize=${formatBytes(partFile.length())}")
 
         // Final progress update
         downloadRepo.updateProgress(task.packId, task.platform, DownloadStatus.RUNNING, downloaded, totalBytes, 0L)
@@ -344,9 +408,12 @@ class PackTransferExecutor @Inject constructor(
             builder.header("X-BCS-Throttle", task.throttleValue.toString())
         }
 
-        // Range header for resume
+        // Range + If-Range for conditional resume (RFC 7233 §3.2)
         if (existingBytes > 0) {
             builder.header("Range", "bytes=$existingBytes-")
+            if (!task.etag.isNullOrBlank()) {
+                builder.header("If-Range", task.etag)
+            }
         }
 
         return builder.build()
@@ -362,18 +429,23 @@ class PackTransferExecutor @Inject constructor(
      *    the last 66KB (65536 + 22 bytes for comment).
      */
     internal fun verifyZipSignature(file: File): Boolean {
-        if (!file.exists() || file.length() < 22) return false
+        if (!file.exists() || file.length() < 22) {
+            logger.debug(TAG, "ZIP verify: file missing or too small (${file.length()} bytes)")
+            return false
+        }
 
         RandomAccessFile(file, "r").use { raf ->
-            // Check PK\x03\x04 at offset 0
             val header = ByteArray(4)
             raf.seek(0)
             if (raf.read(header) != 4) return false
             if (header[0] != 0x50.toByte() || header[1] != 0x4B.toByte() ||
                 header[2] != 0x03.toByte() || header[3] != 0x04.toByte()
-            ) return false
+            ) {
+                logger.debug(TAG, "ZIP verify: PK header mismatch at offset 0: " +
+                    "got 0x${header.joinToString("") { "%02X".format(it) }}")
+                return false
+            }
 
-            // Search for PK\x05\x06 (EOCD) in the last 66KB
             val searchWindowSize = minOf(file.length(), EOCD_SEARCH_WINDOW)
             val startPos = file.length() - searchWindowSize
             raf.seek(startPos)
@@ -383,9 +455,14 @@ class PackTransferExecutor @Inject constructor(
             for (i in tail.size - 4 downTo 0) {
                 if (tail[i] == 0x50.toByte() && tail[i + 1] == 0x4B.toByte() &&
                     tail[i + 2] == 0x05.toByte() && tail[i + 3] == 0x06.toByte()
-                ) return true
+                ) {
+                    logger.debug(TAG, "ZIP verify: EOCD found at offset ${startPos + i}, " +
+                        "fileSize=${formatBytes(file.length())}")
+                    return true
+                }
             }
 
+            logger.debug(TAG, "ZIP verify: EOCD not found in last ${formatBytes(searchWindowSize)}")
             return false
         }
     }
@@ -453,5 +530,13 @@ class PackTransferExecutor @Inject constructor(
         private const val PROGRESS_INTERVAL_MS = 500L
         private const val PROGRESS_EMA_TAU_MS = 3000.0
         private const val EOCD_SEARCH_WINDOW = 65536L + 22L
+
+        private fun formatBytes(bytes: Long): String = when {
+            bytes < 0 -> "${bytes}B"
+            bytes < 1024 -> "${bytes}B"
+            bytes < 1024 * 1024 -> "%.1fKB".format(bytes / 1024.0)
+            bytes < 1024 * 1024 * 1024 -> "%.2fMB".format(bytes / (1024.0 * 1024))
+            else -> "%.2fGB".format(bytes / (1024.0 * 1024 * 1024))
+        }
     }
 }

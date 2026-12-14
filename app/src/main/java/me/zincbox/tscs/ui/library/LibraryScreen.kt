@@ -250,10 +250,9 @@ fun LibraryScreen(
                             preferEnglish = state.preferEnglish,
                             onPackClick = { onPackClick(task.packId) },
                             onCancel = { viewModel.cancelTask(task.packId, task.platform) },
-                            // TODO: wire viewModel.pauseTask / resumeTask / retryTask once exposed
-                            onPause = {},
-                            onResume = {},
-                            onRetry = {},
+                            onPause = { viewModel.pauseTask(task.packId, task.platform) },
+                            onResume = { viewModel.resumeTask(task.packId, task.platform) },
+                            onRetry = { viewModel.retryTask(task.packId, task.platform) },
                         )
                     }
                 }

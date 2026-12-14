@@ -13,7 +13,7 @@ import javax.inject.Singleton
 @Singleton
 class AppLogger @Inject constructor() {
 
-    enum class Level { INFO, WARN, ERROR }
+    enum class Level { DEBUG, INFO, WARN, ERROR }
 
     data class LogEntry(
         val timestamp: Long,
@@ -37,6 +37,7 @@ class AppLogger @Inject constructor() {
         }
     }
 
+    fun debug(tag: String, message: String) = log(tag, message, Level.DEBUG)
     fun info(tag: String, message: String) = log(tag, message, Level.INFO)
     fun warn(tag: String, message: String) = log(tag, message, Level.WARN)
     fun error(tag: String, message: String) = log(tag, message, Level.ERROR)
@@ -47,6 +48,6 @@ class AppLogger @Inject constructor() {
     fun clear() = synchronized(buffer) { buffer.clear() }
 
     companion object {
-        private const val MAX_ENTRIES = 500
+        private const val MAX_ENTRIES = 2000
     }
 }

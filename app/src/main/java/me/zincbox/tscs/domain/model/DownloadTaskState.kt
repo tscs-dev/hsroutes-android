@@ -3,6 +3,7 @@ package me.zincbox.tscs.domain.model
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.core.database.DownloadTaskEntity
+import me.zincbox.tscs.core.database.InstallMode
 
 /**
  * UI-friendly projection of a [DownloadTaskEntity] with computed properties.
@@ -12,7 +13,7 @@ data class DownloadTaskState(
     val packId: String,
     val platform: GamePlatform,
     val targetVersion: String,
-    val isUpdate: Boolean,
+    val installMode: InstallMode,
     val titleLo: String,
     val titleEn: String,
     val thumbnailUrl: String,
@@ -32,7 +33,7 @@ fun DownloadTaskEntity.toDomainState(): DownloadTaskState = DownloadTaskState(
     packId = packId,
     platform = GamePlatform.fromApiName(platform) ?: GamePlatform.HMMSIM,
     targetVersion = targetVersion,
-    isUpdate = isUpdate,
+    installMode = installMode,
     titleLo = titleLo,
     titleEn = titleEn,
     thumbnailUrl = thumbnailUrl,

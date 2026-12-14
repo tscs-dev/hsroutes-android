@@ -141,6 +141,7 @@
     <string name="detail_hl_import_hint">位于 HSRoutesDownload，需在 Hmmsim 软件内选择导入</string>
     <string name="detail_task_downloading">正在下载 v%s</string>
     <string name="detail_task_updating">正在更新至 v%s</string>
+    <string name="detail_task_changing_version">正在更换至 v%s</string>
     <string name="detail_task_paused">已暂停 v%s</string>
     <string name="detail_task_pending">正在排队 v%s</string>
     <string name="detail_task_verifying">正在校验 v%s</string>
@@ -248,6 +249,9 @@
     <!-- Uninstall Confirmation Dialog -->
     <string name="dialog_uninstall_title">确认卸载</string>
     <string name="dialog_uninstall_message">确定要卸载 %1$s (%2$s) 吗？本地文件将被删除。</string>
+    <string name="dialog_version_change_title">确认更换版本</string>
+    <string name="dialog_version_change_message">将从 v%1$s 更换至 v%2$s。已安装的版本将在下载完成后替换。</string>
+    <string name="btn_confirm_version_change">确认更换</string>
     <string name="btn_confirm_uninstall">确认卸载</string>
 
     <!-- Checklist: Permission -->

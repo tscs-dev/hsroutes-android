@@ -59,37 +59,43 @@ class UidtDownloadJobService : JobService() {
         val job = serviceScope.launch {
             val result = executor.execute(packId, platform)
             val needsReschedule = result is TransferResult.Failed
+            logger.info(TAG, "[$packId] UIDT executor finished: result=$result, needsReschedule=$needsReschedule")
             jobFinished(params, needsReschedule)
         }
 
         runningJobs[params.jobId] = job
-        logger.info(TAG, "UIDT job started: $packId ($platform), jobId=${params.jobId}")
+        logger.info(TAG, "UIDT job started: $packId ($platform), jobId=${params.jobId}, " +
+            "runningJobs=${runningJobs.size}")
         return true // async work in progress
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
         val packId = params.extras.getString(DownloadScheduler.KEY_PACK_ID)
         val platform = params.extras.getString(DownloadScheduler.KEY_PLATFORM)
+        val stopReason = if (android.os.Build.VERSION.SDK_INT >= 31) {
+            try { params.stopReason } catch (_: Exception) { -1 }
+        } else -1
 
-        // Cancel the coroutine — PackTransferExecutor will detect cancellation and
-        // set status to PAUSED, ensuring the .part file is synced for future resume.
+        logger.info(TAG, "onStopJob: jobId=${params.jobId}, packId=$packId, platform=$platform, " +
+            "stopReason=$stopReason, remainingJobs=${runningJobs.size - 1}")
+
         runningJobs.remove(params.jobId)?.cancel()
 
         if (packId != null && platform != null) {
-            logger.info(TAG, "UIDT job stopped by system: $packId ($platform)")
-            // Mark as paused in DB (best-effort; executor may have already done this)
             serviceScope.launch {
                 val task = downloadRepo.getByKey(packId, platform)
+                logger.debug(TAG, "[$packId] Post-stop task status: ${task?.status}")
                 if (task != null && task.status == DownloadStatus.RUNNING) {
                     downloadRepo.update(task.copy(
                         status = DownloadStatus.PAUSED,
                         updatedAtMillis = System.currentTimeMillis(),
                     ))
+                    logger.debug(TAG, "[$packId] Marked as PAUSED (best-effort)")
                 }
             }
         }
 
-        return true // allow rescheduling
+        return true
     }
 
     override fun onDestroy() {
@@ -109,7 +115,7 @@ class UidtDownloadJobService : JobService() {
         platform = platform,
         authorEmail = "",
         targetVersion = "",
-        isUpdate = false,
+        installMode = me.zincbox.tscs.core.database.InstallMode.INSTALL,
         titleLo = packId,
         titleEn = "",
         thumbnailUrl = "",

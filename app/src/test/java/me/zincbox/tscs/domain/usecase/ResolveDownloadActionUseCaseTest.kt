@@ -2,6 +2,7 @@ package me.zincbox.tscs.domain.usecase
 
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.Version
+import me.zincbox.tscs.core.database.InstallMode
 import me.zincbox.tscs.core.storage.ParsedLocalFile
 import me.zincbox.tscs.data.dto.CatalogPackageDto
 import me.zincbox.tscs.data.dto.PackFileDto
@@ -67,19 +68,34 @@ class ResolveDownloadActionUseCaseTest {
         pack: CatalogPackageDto,
         file: PackFileDto,
         platform: GamePlatform,
-        isUpdate: Boolean,
+        installMode: InstallMode = InstallMode.INSTALL,
         autoOpen: Boolean = false,
     ): PreDownloadAction {
         if (!hasStoragePermission) throw StorageNotGrantedException()
 
-        if (!isUpdate) {
+        if (installMode == InstallMode.INSTALL) {
             val key = PackPlatformKey(pack.identifier, platform)
             val active = inventory.activeVersions[key]
             if (active != null) {
-                return PreDownloadAction.BlockedNeedUninstall(
+                val changeParams = EnqueueParams(
+                    packId = pack.identifier,
+                    platform = platform,
+                    authorEmail = pack.uploader,
+                    targetVersion = file.version,
+                    installMode = InstallMode.CHANGE_VERSION,
+                    titleLo = pack.nameLo,
+                    titleEn = pack.nameEn,
+                    thumbnailUrl = pack.thumbnail,
+                    entryDownloadUrl = file.fileUrl,
+                    referer = file.referer,
+                    throttleValue = devSpec.throttleValue,
+                )
+                return PreDownloadAction.ConfirmVersionChange(
                     packId = pack.identifier,
                     platform = platform,
                     installedVersion = active.version,
+                    targetVersion = file.version,
+                    params = changeParams,
                 )
             }
         }
@@ -89,7 +105,7 @@ class ResolveDownloadActionUseCaseTest {
             platform = platform,
             authorEmail = pack.uploader,
             targetVersion = file.version,
-            isUpdate = isUpdate,
+            installMode = installMode,
             titleLo = pack.nameLo,
             titleEn = pack.nameEn,
             thumbnailUrl = pack.thumbnail,
@@ -145,13 +161,13 @@ class ResolveDownloadActionUseCaseTest {
     @Test(expected = StorageNotGrantedException::class)
     fun `throws when storage permission not granted`() {
         hasStoragePermission = false
-        resolveAction(testPack, testFile, GamePlatform.HMMSIM, isUpdate = false)
+        resolveAction(testPack, testFile, GamePlatform.HMMSIM)
     }
 
     // ── Version conflict ──────────────────────────────────────────
 
     @Test
-    fun `blocks manual install when same packId already installed`() {
+    fun `prompts version change when same packId already installed`() {
         val existingFile = ParsedLocalFile.ManagedBcs(
             file = File("/Hmmsim/test.zip"),
             platform = GamePlatform.HMMSIM,
@@ -168,12 +184,14 @@ class ResolveDownloadActionUseCaseTest {
             unmanagedFiles = emptyList(),
         )
 
-        val result = resolveAction(testPack, testFile, GamePlatform.HMMSIM, isUpdate = false)
-        assertTrue(result is PreDownloadAction.BlockedNeedUninstall)
-        val blocked = result as PreDownloadAction.BlockedNeedUninstall
-        assertEquals("test_line", blocked.packId)
-        assertEquals(GamePlatform.HMMSIM, blocked.platform)
-        assertEquals(Version("0.9.0"), blocked.installedVersion)
+        val result = resolveAction(testPack, testFile, GamePlatform.HMMSIM)
+        assertTrue(result is PreDownloadAction.ConfirmVersionChange)
+        val confirm = result as PreDownloadAction.ConfirmVersionChange
+        assertEquals("test_line", confirm.packId)
+        assertEquals(GamePlatform.HMMSIM, confirm.platform)
+        assertEquals(Version("0.9.0"), confirm.installedVersion)
+        assertEquals("1.0.0", confirm.targetVersion)
+        assertEquals(InstallMode.CHANGE_VERSION, confirm.params.installMode)
     }
 
     @Test
@@ -194,8 +212,8 @@ class ResolveDownloadActionUseCaseTest {
             unmanagedFiles = emptyList(),
         )
 
-        val result = resolveAction(testPack, testFile, GamePlatform.HMMSIM, isUpdate = true)
-        assertFalse(result is PreDownloadAction.BlockedNeedUninstall)
+        val result = resolveAction(testPack, testFile, GamePlatform.HMMSIM, installMode = InstallMode.UPDATE)
+        assertFalse(result is PreDownloadAction.ConfirmVersionChange)
     }
 
     @Test
@@ -217,7 +235,7 @@ class ResolveDownloadActionUseCaseTest {
         )
 
         val file = testFile.copy(platform = "hmmsimlegacy", sourceChoose = false)
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM_LEGACY, isUpdate = false)
+        val result = resolveAction(testPack, file, GamePlatform.HMMSIM_LEGACY)
         assertTrue("Different platform should not block", result is PreDownloadAction.DirectEnqueue)
     }
 
@@ -226,7 +244,7 @@ class ResolveDownloadActionUseCaseTest {
     @Test
     fun `all flags false produces DirectEnqueue`() {
         val file = testFile.copy(sourceChoose = false)
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM, isUpdate = false)
+        val result = resolveAction(testPack, file, GamePlatform.HMMSIM)
         assertTrue(result is PreDownloadAction.DirectEnqueue)
         val enqueue = result as PreDownloadAction.DirectEnqueue
         assertEquals("test_line", enqueue.params.packId)
@@ -238,14 +256,14 @@ class ResolveDownloadActionUseCaseTest {
     @Test
     fun `noFile produces BrowseOnly`() {
         val file = testFile.copy(noFile = true)
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM, isUpdate = false)
+        val result = resolveAction(testPack, file, GamePlatform.HMMSIM)
         assertTrue(result is PreDownloadAction.BrowseOnly)
     }
 
     @Test
     fun `sourceChoose with user pref on produces SOURCE_CHOOSE`() {
         userChooseSource = true
-        val result = resolveAction(testPack, testFile, GamePlatform.HMMSIM, isUpdate = false)
+        val result = resolveAction(testPack, testFile, GamePlatform.HMMSIM)
         assertTrue(result is PreDownloadAction.ShowWebSheet)
         val sheet = result as PreDownloadAction.ShowWebSheet
         assertEquals(WebSheetMode.SOURCE_CHOOSE, sheet.mode)
@@ -257,14 +275,14 @@ class ResolveDownloadActionUseCaseTest {
     @Test
     fun `sourceChoose with user pref off falls through`() {
         userChooseSource = false
-        val result = resolveAction(testPack, testFile, GamePlatform.HMMSIM, isUpdate = false)
+        val result = resolveAction(testPack, testFile, GamePlatform.HMMSIM)
         assertTrue(result is PreDownloadAction.DirectEnqueue)
     }
 
     @Test
     fun `guidedDownload produces GUIDED_DOWNLOAD`() {
         val file = testFile.copy(sourceChoose = false, guidedDownload = true)
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM, isUpdate = false)
+        val result = resolveAction(testPack, file, GamePlatform.HMMSIM)
         assertTrue(result is PreDownloadAction.ShowWebSheet)
         assertEquals(WebSheetMode.GUIDED_DOWNLOAD, (result as PreDownloadAction.ShowWebSheet).mode)
         assertFalse(result.showContinueButton)
@@ -273,7 +291,7 @@ class ResolveDownloadActionUseCaseTest {
     @Test
     fun `autoOpen plus forceView produces FORCE_VIEW`() {
         val file = testFile.copy(sourceChoose = false, forceView = true)
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM, isUpdate = false, autoOpen = true)
+        val result = resolveAction(testPack, file, GamePlatform.HMMSIM, autoOpen = true)
         assertTrue(result is PreDownloadAction.ShowWebSheet)
         assertEquals(WebSheetMode.FORCE_VIEW, (result as PreDownloadAction.ShowWebSheet).mode)
         assertFalse(result.showContinueButton)
@@ -282,7 +300,7 @@ class ResolveDownloadActionUseCaseTest {
     @Test
     fun `autoOpen only produces AUTO_OPEN with continue button`() {
         val file = testFile.copy(sourceChoose = false)
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM, isUpdate = false, autoOpen = true)
+        val result = resolveAction(testPack, file, GamePlatform.HMMSIM, autoOpen = true)
         assertTrue(result is PreDownloadAction.ShowWebSheet)
         val sheet = result as PreDownloadAction.ShowWebSheet
         assertEquals(WebSheetMode.AUTO_OPEN, sheet.mode)
@@ -295,7 +313,7 @@ class ResolveDownloadActionUseCaseTest {
     fun `throttleValue propagated to EnqueueParams`() {
         devSpec = DevSpec(throttleValue = 42)
         val file = testFile.copy(sourceChoose = false)
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM, isUpdate = false)
+        val result = resolveAction(testPack, file, GamePlatform.HMMSIM)
         assertTrue(result is PreDownloadAction.DirectEnqueue)
         assertEquals(42, (result as PreDownloadAction.DirectEnqueue).params.throttleValue)
     }
@@ -304,7 +322,7 @@ class ResolveDownloadActionUseCaseTest {
     fun `negative throttleValue propagated for ban simulation`() {
         devSpec = DevSpec(throttleValue = -1)
         val file = testFile.copy(sourceChoose = false)
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM, isUpdate = false)
+        val result = resolveAction(testPack, file, GamePlatform.HMMSIM)
         assertTrue(result is PreDownloadAction.DirectEnqueue)
         assertEquals(-1, (result as PreDownloadAction.DirectEnqueue).params.throttleValue)
     }
@@ -314,7 +332,7 @@ class ResolveDownloadActionUseCaseTest {
     @Test
     fun `noFile takes priority over sourceChoose`() {
         val file = testFile.copy(noFile = true, sourceChoose = true)
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM, isUpdate = false)
+        val result = resolveAction(testPack, file, GamePlatform.HMMSIM)
         assertTrue(result is PreDownloadAction.BrowseOnly)
     }
 
@@ -322,7 +340,7 @@ class ResolveDownloadActionUseCaseTest {
     fun `sourceChoose takes priority over guidedDownload`() {
         userChooseSource = true
         val file = testFile.copy(sourceChoose = true, guidedDownload = true)
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM, isUpdate = false)
+        val result = resolveAction(testPack, file, GamePlatform.HMMSIM)
         assertTrue(result is PreDownloadAction.ShowWebSheet)
         assertEquals(WebSheetMode.SOURCE_CHOOSE, (result as PreDownloadAction.ShowWebSheet).mode)
     }
@@ -330,7 +348,7 @@ class ResolveDownloadActionUseCaseTest {
     @Test
     fun `guidedDownload takes priority over autoOpen`() {
         val file = testFile.copy(sourceChoose = false, guidedDownload = true)
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM, isUpdate = false, autoOpen = true)
+        val result = resolveAction(testPack, file, GamePlatform.HMMSIM, autoOpen = true)
         assertTrue(result is PreDownloadAction.ShowWebSheet)
         assertEquals(WebSheetMode.GUIDED_DOWNLOAD, (result as PreDownloadAction.ShowWebSheet).mode)
     }
@@ -340,7 +358,7 @@ class ResolveDownloadActionUseCaseTest {
     @Test
     fun `sourceChoose uses question mark separator for plain URL`() {
         userChooseSource = true
-        val result = resolveAction(testPack, testFile, GamePlatform.HMMSIM, isUpdate = false)
+        val result = resolveAction(testPack, testFile, GamePlatform.HMMSIM)
         val url = (result as PreDownloadAction.ShowWebSheet).url
         assertTrue(url.contains("?src=choose"))
     }
@@ -349,7 +367,7 @@ class ResolveDownloadActionUseCaseTest {
     fun `sourceChoose uses ampersand separator when URL already has query`() {
         userChooseSource = true
         val file = testFile.copy(fileUrl = "https://example.com/dl?id=123")
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM, isUpdate = false)
+        val result = resolveAction(testPack, file, GamePlatform.HMMSIM)
         val url = (result as PreDownloadAction.ShowWebSheet).url
         assertTrue(url.contains("&src=choose"))
     }
@@ -362,7 +380,7 @@ class ResolveDownloadActionUseCaseTest {
             platform = "hmmsimlegacy", version = "2.0.1", size = "140 MB",
             fileUrl = "https://example.com/hl.zip", sourceChoose = false,
         )
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM_LEGACY, isUpdate = false)
+        val result = resolveAction(testPack, file, GamePlatform.HMMSIM_LEGACY)
         assertTrue(result is PreDownloadAction.DirectEnqueue)
         assertEquals(GamePlatform.HMMSIM_LEGACY, (result as PreDownloadAction.DirectEnqueue).params.platform)
     }

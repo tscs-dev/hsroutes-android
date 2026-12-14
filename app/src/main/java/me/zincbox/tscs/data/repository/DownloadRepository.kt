@@ -1,9 +1,12 @@
 package me.zincbox.tscs.data.repository
 
 import kotlinx.coroutines.flow.Flow
+import me.zincbox.tscs.core.common.AppLogger
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.core.database.DownloadTaskDao
 import me.zincbox.tscs.core.database.DownloadTaskEntity
+import me.zincbox.tscs.data.transfer.DownloadScheduler
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -11,6 +14,8 @@ import javax.inject.Singleton
 @Singleton
 class DownloadRepository @Inject constructor(
     private val dao: DownloadTaskDao,
+    private val scheduler: DownloadScheduler,
+    private val logger: AppLogger,
 ) {
     fun observeAll(): Flow<List<DownloadTaskEntity>> = dao.observeAll()
 
@@ -35,4 +40,62 @@ class DownloadRepository @Inject constructor(
         totalBytes: Long,
         speed: Long,
     ) = dao.updateProgress(packId, platform, status, downloadedBytes, totalBytes, speed, System.currentTimeMillis())
+
+    suspend fun updateEtag(packId: String, platform: String, etag: String) =
+        dao.updateEtag(packId, platform, etag)
+
+    suspend fun updateStatus(packId: String, platform: String, status: DownloadStatus, errorMessage: String? = null) =
+        dao.updateStatus(packId, platform, status, errorMessage)
+
+    /**
+     * Cancels a download task: stops the scheduler, deletes temp file, removes DB row.
+     */
+    suspend fun cancelAndCleanup(packId: String, platform: String) {
+        logger.debug(TAG, "cancelAndCleanup($packId, $platform)")
+        scheduler.cancel(packId, platform)
+        val task = dao.getByKey(packId, platform)
+        if (task == null) {
+            logger.debug(TAG, "[$packId] No task in DB, nothing to clean up")
+            return
+        }
+        val tempFile = File(task.tempFilePath)
+        val deleted = tempFile.exists() && tempFile.delete()
+        logger.debug(TAG, "[$packId] Temp file ${task.tempFilePath}: deleted=$deleted")
+        dao.deleteByKey(packId, platform)
+        logger.info(TAG, "[$packId] Task cancelled and cleaned up (was ${task.status})")
+    }
+
+    /**
+     * Pauses a download task: cancels the scheduler so the coroutine is cancelled,
+     * then marks the task as PAUSED in DB (best-effort; executor may have already done this).
+     */
+    suspend fun pauseTask(packId: String, platform: String) {
+        val task = dao.getByKey(packId, platform)
+        logger.info(TAG, "pauseTask($packId, $platform): currentStatus=${task?.status}")
+        scheduler.cancel(packId, platform)
+        dao.updateStatus(packId, platform, DownloadStatus.PAUSED)
+    }
+
+    /**
+     * Resumes a paused or failed task by re-marking it as PENDING and rescheduling.
+     */
+    suspend fun resumeTask(packId: String, platform: String) {
+        val task = dao.getByKey(packId, platform)
+        if (task == null) {
+            logger.warn(TAG, "resumeTask($packId, $platform): task not found in DB")
+            return
+        }
+        if (task.status != DownloadStatus.PAUSED && task.status != DownloadStatus.FAILED) {
+            logger.debug(TAG, "[$packId] resumeTask ignored: status=${task.status} (not PAUSED/FAILED)")
+            return
+        }
+        logger.info(TAG, "resumeTask($packId, $platform): ${task.status} -> PENDING, " +
+            "downloaded=${task.downloadedBytes}/${task.totalBytes}")
+        dao.updateStatus(packId, platform, DownloadStatus.PENDING)
+        scheduler.schedule(packId, platform)
+    }
+
+    companion object {
+        private const val TAG = "DownloadRepo"
+    }
 }

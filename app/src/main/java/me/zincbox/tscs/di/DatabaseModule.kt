@@ -19,6 +19,7 @@ object DatabaseModule {
     @Singleton
     fun provideTscsDatabase(@ApplicationContext context: Context): TscsDatabase =
         Room.databaseBuilder(context, TscsDatabase::class.java, "tscs_catalog.db")
+            .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
 
     @Provides

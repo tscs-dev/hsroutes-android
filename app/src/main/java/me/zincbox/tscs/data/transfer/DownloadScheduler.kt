@@ -7,9 +7,7 @@ import android.content.Context
 import android.os.Build
 import android.os.PersistableBundle
 import androidx.annotation.RequiresApi
-import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
@@ -37,29 +35,29 @@ class DownloadScheduler @Inject constructor(
      * The corresponding [me.zincbox.tscs.core.database.DownloadTaskEntity] must already be persisted in Room.
      */
     fun schedule(packId: String, platform: String) {
+        logger.debug(TAG, "schedule($packId, $platform) on API ${Build.VERSION.SDK_INT}")
         if (Build.VERSION.SDK_INT >= 34) {
             try {
                 scheduleUidt(packId, platform)
-                logger.info(TAG, "Scheduled UIDT job for $packId ($platform)")
+                logger.info(TAG, "Scheduled UIDT job for $packId ($platform), jobId=${jobIdFor(packId, platform)}")
                 return
             } catch (e: Exception) {
-                logger.warn(TAG, "UIDT scheduling failed, falling back to WorkManager: ${e.message}")
+                logger.warn(TAG, "UIDT scheduling failed (${e::class.simpleName}: ${e.message}), falling back to WorkManager")
             }
         }
         scheduleWorkManager(packId, platform)
-        logger.info(TAG, "Scheduled WorkManager for $packId ($platform)")
+        logger.info(TAG, "Scheduled WorkManager for $packId ($platform), workName=${workName(packId, platform)}, policy=REPLACE")
     }
 
     /** Cancels any running or pending download for `(packId, platform)`. */
     fun cancel(packId: String, platform: String) {
-        val workName = workName(packId, platform)
+        val wn = workName(packId, platform)
+        logger.debug(TAG, "cancel($packId, $platform): cancelling WorkManager work '$wn'")
+        WorkManager.getInstance(context).cancelUniqueWork(wn)
 
-        // Cancel WorkManager work
-        WorkManager.getInstance(context).cancelUniqueWork(workName)
-
-        // Cancel UIDT job (if any)
         if (Build.VERSION.SDK_INT >= 34) {
             val jobId = jobIdFor(packId, platform)
+            logger.debug(TAG, "cancel($packId, $platform): cancelling UIDT jobId=$jobId")
             val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
             scheduler.cancel(jobId)
         }
@@ -94,21 +92,16 @@ class DownloadScheduler @Inject constructor(
     // ── WorkManager (API 26-33, or UIDT fallback) ─────────────────
 
     private fun scheduleWorkManager(packId: String, platform: String) {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
-
         val request = OneTimeWorkRequestBuilder<PackDownloadWorker>()
             .setInputData(workDataOf(
                 KEY_PACK_ID to packId,
                 KEY_PLATFORM to platform,
             ))
-            .setConstraints(constraints)
             .build()
 
         WorkManager.getInstance(context).enqueueUniqueWork(
             workName(packId, platform),
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.REPLACE,
             request,
         )
     }

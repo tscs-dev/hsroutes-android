@@ -2,6 +2,7 @@ package me.zincbox.tscs.domain.model
 
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.Version
+import me.zincbox.tscs.core.database.InstallMode
 
 /**
  * Result of [me.zincbox.tscs.domain.usecase.ResolveDownloadActionUseCase]: determines what happens when the
@@ -27,13 +28,15 @@ sealed class PreDownloadAction {
     data class BrowseOnly(val homepageUrl: String) : PreDownloadAction()
 
     /**
-     * Manual version install blocked because the target platform already has
-     * an installed file for this packId. User must uninstall first.
+     * A different version is already installed. The user must confirm the
+     * version change before the download proceeds.
      */
-    data class BlockedNeedUninstall(
+    data class ConfirmVersionChange(
         val packId: String,
         val platform: GamePlatform,
         val installedVersion: Version,
+        val targetVersion: String,
+        val params: EnqueueParams,
     ) : PreDownloadAction()
 }
 
@@ -58,7 +61,7 @@ data class EnqueueParams(
     val platform: GamePlatform,
     val authorEmail: String,
     val targetVersion: String,
-    val isUpdate: Boolean,
+    val installMode: InstallMode,
     val titleLo: String,
     val titleEn: String,
     val thumbnailUrl: String,

@@ -9,4 +9,11 @@ class Converters {
 
     @TypeConverter
     fun toDownloadStatus(value: String): DownloadStatus = DownloadStatus.valueOf(value)
+
+    @TypeConverter
+    fun fromInstallMode(mode: InstallMode): String = mode.name
+
+    @TypeConverter
+    fun toInstallMode(value: String): InstallMode =
+        try { InstallMode.valueOf(value) } catch (_: Exception) { InstallMode.INSTALL }
 }

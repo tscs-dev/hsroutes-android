@@ -18,6 +18,7 @@ import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.Version
 import me.zincbox.tscs.core.common.toUserFriendlyString
 import me.zincbox.tscs.core.database.DownloadTaskEntity
+import me.zincbox.tscs.core.database.InstallMode
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.storage.ExternalWorkspace
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
@@ -109,6 +110,8 @@ class PackDetailViewModel @Inject constructor(
     val webSheetAction: StateFlow<PreDownloadAction.ShowWebSheet?> = _webSheetAction
     private val _uninstallConfirm = MutableStateFlow<Pair<String, GamePlatform>?>(null)
     val uninstallConfirm: StateFlow<Pair<String, GamePlatform>?> = _uninstallConfirm
+    private val _versionChangeConfirm = MutableStateFlow<PreDownloadAction.ConfirmVersionChange?>(null)
+    val versionChangeConfirm: StateFlow<PreDownloadAction.ConfirmVersionChange?> = _versionChangeConfirm
 
     val state: StateFlow<PackDetailUiState> = combine(
         _identifier,
@@ -210,7 +213,7 @@ class PackDetailViewModel @Inject constructor(
 
     // ── Download / Update / Cancel / Uninstall actions ────────────
 
-    fun startDownload(platform: GamePlatform, file: PackFileDto?, isUpdate: Boolean) {
+    fun startDownload(platform: GamePlatform, file: PackFileDto?, installMode: InstallMode) {
         val pack = state.value.catalogPack ?: return
         val f = file ?: return
         val detail = state.value.detailResponse
@@ -221,7 +224,7 @@ class PackDetailViewModel @Inject constructor(
                     pack = pack,
                     file = f,
                     platform = platform,
-                    isUpdate = isUpdate,
+                    installMode = installMode,
                     autoOpen = detail?.autoOpen ?: false,
                     homepage = detail?.homepage ?: "",
                 )
@@ -229,14 +232,24 @@ class PackDetailViewModel @Inject constructor(
                     is PreDownloadAction.DirectEnqueue -> enqueueDownload(action.params)
                     is PreDownloadAction.ShowWebSheet -> _webSheetAction.value = action
                     is PreDownloadAction.BrowseOnly -> { /* handled by UI layer */ }
-                    is PreDownloadAction.BlockedNeedUninstall -> {
-                        _uninstallConfirm.value = action.packId to action.platform
+                    is PreDownloadAction.ConfirmVersionChange -> {
+                        _versionChangeConfirm.value = action
                     }
                 }
             } catch (e: me.zincbox.tscs.domain.usecase.StorageNotGrantedException) {
                 logger.error(TAG, "Storage permission not granted for download")
             }
         }
+    }
+
+    fun confirmVersionChange() {
+        val action = _versionChangeConfirm.value ?: return
+        _versionChangeConfirm.value = null
+        enqueueDownload(action.params)
+    }
+
+    fun dismissVersionChangeConfirm() {
+        _versionChangeConfirm.value = null
     }
 
     fun enqueueDownload(params: EnqueueParams) {
@@ -249,7 +262,7 @@ class PackDetailViewModel @Inject constructor(
                 platform = params.platform.apiName,
                 authorEmail = params.authorEmail,
                 targetVersion = params.targetVersion,
-                isUpdate = params.isUpdate,
+                installMode = params.installMode,
                 titleLo = params.titleLo,
                 titleEn = params.titleEn,
                 thumbnailUrl = params.thumbnailUrl,
@@ -281,7 +294,7 @@ class PackDetailViewModel @Inject constructor(
                 platform = params.platform.apiName,
                 authorEmail = params.authorEmail,
                 targetVersion = params.targetVersion,
-                isUpdate = params.isUpdate,
+                installMode = params.installMode,
                 titleLo = params.titleLo,
                 titleEn = params.titleEn,
                 thumbnailUrl = params.thumbnailUrl,
@@ -301,14 +314,21 @@ class PackDetailViewModel @Inject constructor(
 
     fun cancelDownload(packId: String, platform: GamePlatform) {
         viewModelScope.launch(Dispatchers.IO) {
-            downloadScheduler.cancel(packId, platform.apiName)
-            val task = downloadRepo.getByKey(packId, platform.apiName)
-            if (task != null) {
-                try { java.io.File(task.tempFilePath).delete() } catch (_: Exception) {}
-            }
-            downloadRepo.deleteByKey(packId, platform.apiName)
+            downloadRepo.cancelAndCleanup(packId, platform.apiName)
             logger.info(TAG, "Cancelled download: $packId (${platform.apiName})")
         }
+    }
+
+    fun pauseTask(packId: String, platform: GamePlatform) {
+        viewModelScope.launch(Dispatchers.IO) { downloadRepo.pauseTask(packId, platform.apiName) }
+    }
+
+    fun resumeTask(packId: String, platform: GamePlatform) {
+        viewModelScope.launch(Dispatchers.IO) { downloadRepo.resumeTask(packId, platform.apiName) }
+    }
+
+    fun retryTask(packId: String, platform: GamePlatform) {
+        viewModelScope.launch(Dispatchers.IO) { downloadRepo.resumeTask(packId, platform.apiName) }
     }
 
     fun requestUninstall(packId: String, platform: GamePlatform) {
@@ -334,7 +354,11 @@ class PackDetailViewModel @Inject constructor(
             }
             if (deleted > 0) {
                 inventoryManager.refresh()
-                telemetryRepo.reportPackageRemove("${packId}_${platform.apiName}")
+                if (platform != GamePlatform.HMMSIM_LEGACY) {
+                    // HACK: As Hmmsim Legacy requires manual importing, it is natural for a player
+                    // to remove the file after importing it. Don't report this as an uninstallation.
+                    telemetryRepo.reportPackageRemove("${packId}_${platform.apiName}")
+                }
                 logger.info(TAG, "Uninstalled $packId (${platform.apiName}): $deleted files removed")
             }
         }
