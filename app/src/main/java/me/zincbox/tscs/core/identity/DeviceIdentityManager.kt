@@ -31,10 +31,7 @@ private val Context.identityStore: DataStore<Preferences>
 
 /**
  * Manages the stable device UUID used for `X-BCS-UUID`, UGC, telemetry,
- * and DevSpec throttle/ban checks.
- *
- * Implements a 1+3 slot majority-vote arbitration scheme with self-healing
- * write-back and legacy (old BCSC) identity file recovery.
+ * and DevSpec throttle.
  */
 @Singleton
 class DeviceIdentityManager @Inject constructor(
@@ -52,45 +49,39 @@ class DeviceIdentityManager @Inject constructor(
     private val _currentUuid = MutableStateFlow("")
     val currentUuid: StateFlow<String> = _currentUuid.asStateFlow()
 
-    // ── Pre-permission fast path ───────────────────────────────────────
-
-    // ── Full quorum reconciliation (requires storage permission) ──────
-
-    /**
-     * Reads all slots (internal Slot 0, modern external Slots 1-3,
-     * and legacy BCSC identity files), runs majority-vote arbitration,
-     * and self-heals any inconsistent or missing slots.
-     */
     suspend fun reconcileQuorum() = withContext(Dispatchers.IO) {
         val slot0 = readSlot0()
-        val modernSlots = listOf(readModernSlot(1), readModernSlot(2), readModernSlot(3))
-        val legacyVotes = readAllLegacySlots()
+        val extFiles = externalSlotFiles()
+        val extValues = extFiles.map { readV1(it) }
 
-        val winner = resolveWinner(slot0, modernSlots, legacyVotes) { generateFallbackUuid() }
+        val winner = resolveWinner(
+            slot0, extValues,
+            fallbackGenerator = { generateFallbackUuid() },
+        )
 
-        val slotPresent = modernSlots.count { it != null }
-        val legacyCount = legacyVotes.size
+        val extPresent = extValues.count { it != null }
         val source = when {
-            modernSlots.count { it.equals(winner, ignoreCase = true) } >= 2 -> "modern majority"
-            slot0.equals(winner, ignoreCase = true) -> "slot0"
-            legacyVotes.any { it.equals(winner, ignoreCase = true) } -> "legacy recovery"
-            else -> "new generation"
+            slot0 != null && extValues.any { it.equals(winner, ignoreCase = true) } -> "ds+ext"
+            extValues.count { it.equals(winner, ignoreCase = true) } >= 2 -> "ext-majority"
+            slot0.equals(winner, ignoreCase = true) -> "ds-alone"
+            extValues.any { it.equals(winner, ignoreCase = true) } -> "ext-single"
+            else -> "generated"
         }
-        logger.info(TAG, "Result: ${winner.take(8)}…, Source=$source (slot0=${slot0 != null}, new=$slotPresent/3, old=$legacyCount)")
+        logger.info(TAG, "Result: ${winner.take(8)}…, Source=$source " +
+            "(slot0=${slot0 != null}, ext=$extPresent/4)")
 
-        writeSlot0(winner)
-
-        for (index in 1..3) {
-            val current = modernSlots[index - 1]
-            if (current == null || current.lowercase() != winner.lowercase()) {
-                writeModernSlot(index, winner)
+        // Selective write-back: only touch slots that are absent or stale.
+        if (slot0 == null || !slot0.equals(winner, ignoreCase = true)) {
+            writeSlot0(winner)
+        }
+        for ((i, file) in extFiles.withIndex()) {
+            if (extValues[i] == null || !extValues[i].equals(winner, ignoreCase = true)) {
+                writeV1(file, winner)
             }
         }
 
         _currentUuid.value = winner
     }
-
-    // ── Slot I/O ───────────────────────────────────────────────────────
 
     private suspend fun readSlot0(): String? {
         val confirmed = store.data.map { it[Keys.CONFIRMED_UUID] }.first()
@@ -105,63 +96,45 @@ class DeviceIdentityManager @Inject constructor(
         }
     }
 
-    private fun modernSlotFile(index: Int): File = when (index) {
-        1 -> File(workspace.getWorkspaceDir(), ".bcs_id_v2")
-        2 -> File(workspace.getHmmsimDir(), ".bcs_identity")
-        3 -> File(File(Environment.getExternalStorageDirectory(), "Documents"), ".bcs_identity")
-        else -> throw IllegalArgumentException("Invalid slot index: $index")
+    private val idFileName: String by lazy {
+        ".${FilenameCodec.encodeInvisibleString("INSTALLATION")}thumbnails"
     }
 
-    private fun readModernSlot(index: Int): String? = try {
-        val file = modernSlotFile(index)
+    private fun externalSlotFiles(): List<File> {
+        val extRoot = Environment.getExternalStorageDirectory()
+        return listOf(
+            File(workspace.getWorkspaceDir(), idFileName),
+            File(workspace.getHmmsimDir(), idFileName),
+            File(File(File(extRoot, "Android"), "media"), idFileName),
+            File(File(extRoot, "Documents"), idFileName),
+        )
+    }
+
+    private fun readV1(file: File): String? = try {
         if (!file.exists()) null
-        else EnvelopeCrypto.decryptV2(file.readBytes())
+        else {
+            val content = file.readText(Charsets.UTF_8)
+            val uuid = EnvelopeCrypto.decryptV1(content)
+            uuid?.lowercase()?.takeIf { isValidUuid(it) }
+        }
     } catch (_: Exception) {
         null
     }
 
-    private fun writeModernSlot(index: Int, uuid: String) {
+    private fun writeV1(file: File, uuid: String) {
         try {
-            val file = modernSlotFile(index)
             file.parentFile?.mkdirs()
-            val data = EnvelopeCrypto.encryptV2(uuid)
+            val content = EnvelopeCrypto.encryptV1(uuid)
             val tmp = File(file.parentFile, "${file.name}.tmp")
             FileOutputStream(tmp).use { fos ->
-                fos.write(data)
+                fos.write(content.toByteArray(Charsets.UTF_8))
                 fos.fd.sync()
             }
             if (!tmp.renameTo(file)) {
                 tmp.delete()
             }
         } catch (_: Exception) {
-            // Best-effort write; slot will be healed on next reconciliation
-        }
-    }
-
-    // ── Legacy BCSC identity files (V1, read-only) ─────────────────────
-
-    private val legacyIdFileName: String by lazy {
-        ".${FilenameCodec.encodeInvisibleString("INSTALLATION")}thumbnails"
-    }
-
-    private fun legacySlotFiles(): List<File> {
-        val extRoot = Environment.getExternalStorageDirectory()
-        return listOf(
-            File(File(File(extRoot, "Android"), "media"), legacyIdFileName),
-            File(File(extRoot, "Android"), legacyIdFileName),
-            File(workspace.getWorkspaceDir(), legacyIdFileName),
-            File(workspace.getHmmsimDir(), legacyIdFileName),
-        )
-    }
-
-    private fun readAllLegacySlots(): List<String> = legacySlotFiles().mapNotNull { file ->
-        try {
-            if (!file.exists()) return@mapNotNull null
-            val content = file.readText(Charsets.UTF_8)
-            val uuid = EnvelopeCrypto.decryptV1(content) ?: return@mapNotNull null
-            if (isValidUuid(uuid)) uuid.lowercase() else null
-        } catch (_: Exception) {
-            null
+            // Best-effort; slot will be healed on next reconciliation.
         }
     }
 
@@ -191,55 +164,36 @@ class DeviceIdentityManager @Inject constructor(
 
         internal fun isValidUuid(value: String): Boolean = UUID_REGEX.matches(value)
 
-        /**
-         * Pure-function majority-vote arbitration, extracted for unit testing.
-         *
-         * Priority order:
-         * 1. Modern external Slots 1-3 with >= 2 votes
-         * 2. All 4 slots (Slot 0 + 1-3) with >= 2 votes
-         * 3. Legacy votes by highest frequency
-         * 4. Any single surviving modern slot
-         * 5. Newly generated fallback
-         */
+        internal val DEFAULT_OBSCURITY_ORDER = intArrayOf(2, 3, 0, 1)
+
         internal fun resolveWinner(
             slot0: String?,
-            modernSlots: List<String?>,
-            legacyVotes: List<String>,
+            externalSlots: List<String?>,
             fallbackGenerator: () -> String,
+            obscurityOrder: IntArray = DEFAULT_OBSCURITY_ORDER,
         ): String {
-            val modernNorm = modernSlots.mapNotNull { it?.lowercase()?.takeIf { u -> isValidUuid(u) } }
             val slot0Norm = slot0?.lowercase()?.takeIf { isValidUuid(it) }
+            val extNorm = externalSlots.map { it?.lowercase()?.takeIf { u -> isValidUuid(u) } }
+            val extNonNull = extNorm.filterNotNull()
 
-            // P1: Modern Slots 1-3 majority (>= 2)
-            val modernFreq = modernNorm.groupingBy { it }.eachCount()
-            modernFreq.entries
-                .filter { it.value >= 2 }
-                .maxByOrNull { it.value }
-                ?.let { return it.key }
-
-            // P2: Slot 0 + Slots 1-3 majority (>= 2)
-            val allModernVotes = buildList {
-                if (slot0Norm != null) add(slot0Norm)
-                addAll(modernNorm)
-            }
-            val allFreq = allModernVotes.groupingBy { it }.eachCount()
-            allFreq.entries
-                .filter { it.value >= 2 }
-                .maxByOrNull { it.value }
-                ?.let { return it.key }
-
-            // P3: Legacy votes by highest frequency
-            val legacyNorm = legacyVotes.map { it.lowercase() }.filter { isValidUuid(it) }
-            if (legacyNorm.isNotEmpty()) {
-                val legacyFreq = legacyNorm.groupingBy { it }.eachCount()
-                legacyFreq.maxByOrNull { it.value }?.let { return it.key }
+            if (slot0Norm != null && extNonNull.any { it == slot0Norm }) {
+                return slot0Norm
             }
 
-            // P4: Any single surviving modern slot
+            if (extNonNull.isNotEmpty()) {
+                val freq = extNonNull.groupingBy { it }.eachCount()
+                freq.entries
+                    .filter { it.value >= 2 }
+                    .maxByOrNull { it.value }
+                    ?.let { return it.key }
+            }
+
             if (slot0Norm != null) return slot0Norm
-            modernNorm.firstOrNull()?.let { return it }
 
-            // P5: Freshly generated
+            for (idx in obscurityOrder) {
+                extNorm.getOrNull(idx)?.let { return it }
+            }
+
             return fallbackGenerator()
         }
     }

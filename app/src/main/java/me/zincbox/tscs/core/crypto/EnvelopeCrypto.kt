@@ -55,7 +55,7 @@ object EnvelopeCrypto {
     }
 
     /**
-     * Encrypts a payload in V1 legacy format (for testing round-trip compatibility).
+     * Encrypts a payload in V1 legacy format, compatible with old BCSC.
      * @return 3-line text content ready to write to file
      */
     fun encryptV1(payload: String): String {

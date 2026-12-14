@@ -1,5 +1,6 @@
 package me.zincbox.tscs.core.identity
 
+import me.zincbox.tscs.core.identity.DeviceIdentityManager.Companion.DEFAULT_OBSCURITY_ORDER
 import me.zincbox.tscs.core.identity.DeviceIdentityManager.Companion.isValidUuid
 import me.zincbox.tscs.core.identity.DeviceIdentityManager.Companion.resolveWinner
 import org.junit.Assert.assertEquals
@@ -17,6 +18,14 @@ class DeviceIdentityQuorumTest {
 
     private fun fallbackGen() = fallback
 
+    // Helper: 4-element external slots list (bveCS, Hmmsim, media, Documents).
+    private fun ext(
+        bveCS: String? = null,
+        hmmsim: String? = null,
+        media: String? = null,
+        docs: String? = null,
+    ) = listOf(bveCS, hmmsim, media, docs)
+
     // ── UUID validation ────────────────────────────────────────────────
 
     @Test
@@ -33,25 +42,23 @@ class DeviceIdentityQuorumTest {
         assertFalse(isValidUuid("550e8400-e29b-41d4-a716-4466554400000")) // too long
     }
 
-    // ── P1: Modern Slots 1-3 majority (>= 2) ──────────────────────────
+    // ── P1: DataStore confirmed + at least 1 external match ────────────
 
     @Test
-    fun `P1 modern slots 2 of 3 agree`() {
+    fun `P1 DataStore plus one external match`() {
         val result = resolveWinner(
-            slot0 = uuidB,
-            modernSlots = listOf(uuidA, uuidA, uuidC),
-            legacyVotes = emptyList(),
+            slot0 = uuidA,
+            externalSlots = ext(bveCS = uuidA, hmmsim = uuidB),
             fallbackGenerator = ::fallbackGen,
         )
         assertEquals(uuidA, result)
     }
 
     @Test
-    fun `P1 modern slots 3 of 3 agree`() {
+    fun `P1 DataStore plus multiple externals match`() {
         val result = resolveWinner(
-            slot0 = uuidB,
-            modernSlots = listOf(uuidA, uuidA, uuidA),
-            legacyVotes = emptyList(),
+            slot0 = uuidA,
+            externalSlots = ext(bveCS = uuidA, hmmsim = uuidA, media = uuidB, docs = uuidB),
             fallbackGenerator = ::fallbackGen,
         )
         assertEquals(uuidA, result)
@@ -60,94 +67,117 @@ class DeviceIdentityQuorumTest {
     @Test
     fun `P1 case insensitive`() {
         val result = resolveWinner(
-            slot0 = null,
-            modernSlots = listOf(uuidA.uppercase(), uuidA, null),
-            legacyVotes = emptyList(),
+            slot0 = uuidA.uppercase(),
+            externalSlots = ext(media = uuidA),
             fallbackGenerator = ::fallbackGen,
         )
         assertEquals(uuidA, result)
     }
 
-    // ── P2: Slot 0 + Slots 1-3 majority (>= 2) ───────────────────────
+    // ── P2: External majority (>= 2 of 4 agree) ───────────────────────
 
     @Test
-    fun `P2 slot0 and one modern slot agree`() {
-        val result = resolveWinner(
-            slot0 = uuidA,
-            modernSlots = listOf(uuidA, uuidB, uuidC),
-            legacyVotes = emptyList(),
-            fallbackGenerator = ::fallbackGen,
-        )
-        assertEquals(uuidA, result)
-    }
-
-    @Test
-    fun `P2 all different modern slots, slot0 matches one`() {
+    fun `P2 external 2 of 4 agree, DataStore differs`() {
         val result = resolveWinner(
             slot0 = uuidB,
-            modernSlots = listOf(uuidA, uuidB, uuidC),
-            legacyVotes = emptyList(),
-            fallbackGenerator = ::fallbackGen,
-        )
-        assertEquals(uuidB, result)
-    }
-
-    // ── P3: Legacy votes by frequency ──────────────────────────────────
-
-    @Test
-    fun `P3 legacy votes majority`() {
-        val result = resolveWinner(
-            slot0 = null,
-            modernSlots = listOf(null, null, null),
-            legacyVotes = listOf(uuidA, uuidB, uuidA, uuidA),
+            externalSlots = ext(bveCS = uuidA, hmmsim = uuidA, media = uuidC),
             fallbackGenerator = ::fallbackGen,
         )
         assertEquals(uuidA, result)
     }
 
     @Test
-    fun `P3 single legacy vote`() {
+    fun `P2 external 3 of 4 agree`() {
         val result = resolveWinner(
             slot0 = null,
-            modernSlots = listOf(null, null, null),
-            legacyVotes = listOf(uuidC),
+            externalSlots = ext(bveCS = uuidA, hmmsim = uuidA, media = uuidA, docs = uuidB),
             fallbackGenerator = ::fallbackGen,
         )
-        assertEquals(uuidC, result)
+        assertEquals(uuidA, result)
     }
 
-    // ── P4: Single surviving modern slot ───────────────────────────────
+    @Test
+    fun `P2 external 4 of 4 agree, no DataStore`() {
+        val result = resolveWinner(
+            slot0 = null,
+            externalSlots = ext(bveCS = uuidA, hmmsim = uuidA, media = uuidA, docs = uuidA),
+            fallbackGenerator = ::fallbackGen,
+        )
+        assertEquals(uuidA, result)
+    }
+
+    // ── P3: DataStore confirmed alone ──────────────────────────────────
 
     @Test
-    fun `P4 slot0 is the only survivor`() {
+    fun `P3 DataStore only, no externals`() {
         val result = resolveWinner(
             slot0 = uuidD,
-            modernSlots = listOf(null, null, null),
-            legacyVotes = emptyList(),
+            externalSlots = ext(),
             fallbackGenerator = ::fallbackGen,
         )
         assertEquals(uuidD, result)
     }
 
     @Test
-    fun `P4 single modern external slot survives`() {
+    fun `P3 DataStore differs from all external singletons`() {
+        val result = resolveWinner(
+            slot0 = uuidD,
+            externalSlots = ext(bveCS = uuidA, hmmsim = uuidB, media = uuidC),
+            fallbackGenerator = ::fallbackGen,
+        )
+        assertEquals(uuidD, result)
+    }
+
+    // ── P4: Single external slot by obscurity ──────────────────────────
+    // Obscurity order: media [2] > docs [3] > bveCS [0] > hmmsim [1]
+
+    @Test
+    fun `P4 only media slot survives, most obscure wins`() {
         val result = resolveWinner(
             slot0 = null,
-            modernSlots = listOf(null, uuidC, null),
-            legacyVotes = emptyList(),
+            externalSlots = ext(media = uuidC),
             fallbackGenerator = ::fallbackGen,
         )
         assertEquals(uuidC, result)
     }
 
-    // ── P5: Fresh generation ───────────────────────────────────────────
+    @Test
+    fun `P4 docs and hmmsim both present, docs wins by obscurity`() {
+        val result = resolveWinner(
+            slot0 = null,
+            externalSlots = ext(hmmsim = uuidB, docs = uuidA),
+            fallbackGenerator = ::fallbackGen,
+        )
+        assertEquals(uuidA, result)
+    }
+
+    @Test
+    fun `P4 bveCS and hmmsim, bveCS wins by obscurity`() {
+        val result = resolveWinner(
+            slot0 = null,
+            externalSlots = ext(bveCS = uuidA, hmmsim = uuidB),
+            fallbackGenerator = ::fallbackGen,
+        )
+        assertEquals(uuidA, result)
+    }
+
+    @Test
+    fun `P4 only hmmsim slot survives, least obscure`() {
+        val result = resolveWinner(
+            slot0 = null,
+            externalSlots = ext(hmmsim = uuidB),
+            fallbackGenerator = ::fallbackGen,
+        )
+        assertEquals(uuidB, result)
+    }
+
+    // ── P5: Fallback generation ────────────────────────────────────────
 
     @Test
     fun `P5 all empty falls back to generator`() {
         val result = resolveWinner(
             slot0 = null,
-            modernSlots = listOf(null, null, null),
-            legacyVotes = emptyList(),
+            externalSlots = ext(),
             fallbackGenerator = ::fallbackGen,
         )
         assertEquals(fallback, result)
@@ -156,11 +186,10 @@ class DeviceIdentityQuorumTest {
     // ── Edge cases ─────────────────────────────────────────────────────
 
     @Test
-    fun `invalid UUIDs in slots are ignored`() {
+    fun `invalid UUIDs in all slots are ignored`() {
         val result = resolveWinner(
             slot0 = "not-valid",
-            modernSlots = listOf("bad", "bad", null),
-            legacyVotes = listOf(uuidA),
+            externalSlots = ext(bveCS = "bad", hmmsim = "bad", media = uuidA),
             fallbackGenerator = ::fallbackGen,
         )
         assertEquals(uuidA, result)
@@ -170,10 +199,19 @@ class DeviceIdentityQuorumTest {
     fun `all invalid everywhere falls to generator`() {
         val result = resolveWinner(
             slot0 = "x",
-            modernSlots = listOf("y", "z", "w"),
-            legacyVotes = listOf("also-bad"),
+            externalSlots = ext(bveCS = "y", hmmsim = "z", media = "w"),
             fallbackGenerator = ::fallbackGen,
         )
         assertEquals(fallback, result)
+    }
+
+    @Test
+    fun `P1 DataStore beats P2 external majority`() {
+        val result = resolveWinner(
+            slot0 = uuidB,
+            externalSlots = ext(bveCS = uuidA, hmmsim = uuidA, media = uuidA, docs = uuidB),
+            fallbackGenerator = ::fallbackGen,
+        )
+        assertEquals(uuidB, result)
     }
 }

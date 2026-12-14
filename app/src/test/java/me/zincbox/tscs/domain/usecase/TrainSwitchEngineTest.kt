@@ -137,7 +137,7 @@ class TrainSwitchEngineTest {
             out.closeEntry()
 
             // railway/route files
-            for ([name, content] in routeFiles) {
+            for ((name, content) in routeFiles) {
                 out.putNextEntry(ZipEntry("railway/route/$name"))
                 out.write(content.toByteArray(StandardCharsets.UTF_8))
                 out.closeEntry()

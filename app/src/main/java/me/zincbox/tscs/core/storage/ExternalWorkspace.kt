@@ -72,14 +72,20 @@ class ExternalWorkspace @Inject constructor(
      * workspace root. Safe to call multiple times.
      */
     suspend fun ensureDirectories() = withContext(Dispatchers.IO) {
-        getHmmsimDir().mkdirs()
-        getLegacyDownloadDir().mkdirs()
+        val hmmsim = getHmmsimDir()
+        val legacy = getLegacyDownloadDir()
         val ws = getWorkspaceDir()
+
+        hmmsim.mkdirs()
+        legacy.mkdirs()
         ws.mkdirs()
         getDownloadsDir().mkdirs()
         getTempDir().mkdirs()
-        val noMedia = File(ws, ".nomedia")
-        if (!noMedia.exists()) noMedia.createNewFile()
+
+        for (dir in listOf(ws, hmmsim, legacy)) {
+            val noMedia = File(dir, ".nomedia")
+            if (!noMedia.exists()) noMedia.createNewFile()
+        }
     }
 
     // ── Atomic move ────────────────────────────────────────────────────
