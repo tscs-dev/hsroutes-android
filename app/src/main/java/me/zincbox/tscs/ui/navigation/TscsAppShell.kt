@@ -239,7 +239,9 @@ fun TscsAppShell(
             onDestinationChange = { dest ->
                 gatedNavigate {
                     exploreSearchActive = false
+                    exploreSearchQuery = ""
                     librarySearchActive = false
+                    librarySearchQuery = ""
                     selectedDestination = dest
                 }
             },
@@ -277,7 +279,9 @@ fun TscsAppShell(
             onDestinationChange = { dest ->
                 gatedNavigate {
                     exploreSearchActive = false
+                    exploreSearchQuery = ""
                     librarySearchActive = false
+                    librarySearchQuery = ""
                     selectedDestination = dest
                 }
             },
