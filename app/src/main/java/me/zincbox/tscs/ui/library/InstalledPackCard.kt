@@ -46,7 +46,8 @@ import me.zincbox.tscs.ui.component.formatBytes
  *
  * - Tapping the card opens pack details (no redundant "Update" button stealing width).
  * - Update status is surfaced cleanly via PlatformBadge(↑) + "vOld → vNew" in tertiary accent.
- * - Displays local disk footprint and attached switched-train variants.
+ * - Displays local disk footprint and attached switched-train variants grouped per platform.
+ * - Platforms with only switched routes (no base files) are shown with a red "not installed" label.
  */
 @Composable
 fun InstalledPackCard(
@@ -67,8 +68,9 @@ fun InstalledPackCard(
         pack.catalog.nameLo
     }
 
-    val platformsWithFiles = pack.platformStates.filter { (_, ps) -> ps.localFiles.isNotEmpty() }
-    val allSwitched = pack.platformStates.values.flatMap { it.switchedRoutes }
+    val platformsToShow = pack.platformStates.filter { (_, ps) ->
+        ps.localFiles.isNotEmpty() || ps.switchedRoutes.isNotEmpty()
+    }
 
     val cardBorder = if (pack.hasAnyUpdate) {
         BorderStroke(1.dp, colors.tertiary.copy(alpha = 0.45f))
@@ -83,7 +85,7 @@ fun InstalledPackCard(
         colors = CardDefaults.outlinedCardColors(containerColor = colors.surface),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            when (platformsWithFiles.size) {
+            when (platformsToShow.size) {
                 0 -> {
                     Text(
                         text = name,
@@ -96,18 +98,29 @@ fun InstalledPackCard(
                 }
 
                 1 -> {
-                    val (platform, pState) = platformsWithFiles.entries.first()
+                    val (platform, pState) = platformsToShow.entries.first()
+                    val hasBaseFiles = pState.localFiles.isNotEmpty()
+                    val badgeStatus = when {
+                        pState.hasUpdate -> BadgeStatus.HAS_UPDATE
+                        hasBaseFiles -> BadgeStatus.INSTALLED_LATEST
+                        else -> BadgeStatus.NOT_INSTALLED
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                            .padding(
+                                start = 14.dp,
+                                end = if (hasBaseFiles) 4.dp else 14.dp,
+                                top = 10.dp,
+                                bottom = 10.dp,
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 PlatformBadge(
                                     platform = platform,
-                                    status = if (pState.hasUpdate) BadgeStatus.HAS_UPDATE else BadgeStatus.INSTALLED_LATEST,
+                                    status = badgeStatus,
                                     isEffective = platform == effectivePlatform,
                                 )
                                 Spacer(Modifier.width(8.dp))
@@ -124,16 +137,25 @@ fun InstalledPackCard(
                             PlatformMetaRow(platform = platform, pState = pState)
                         }
 
-                        IconButton(onClick = { onUninstall(pack.catalog.identifier, platform) }) {
-                            Icon(
-                                imageVector = Icons.Outlined.DeleteOutline,
-                                contentDescription = stringResource(
-                                    if (platform == GamePlatform.HMMSIM_LEGACY) R.string.cd_delete else R.string.cd_uninstall,
-                                ),
-                                tint = colors.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
+                        if (hasBaseFiles) {
+                            IconButton(onClick = { onUninstall(pack.catalog.identifier, platform) }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.DeleteOutline,
+                                    contentDescription = stringResource(
+                                        if (platform == GamePlatform.HMMSIM_LEGACY) R.string.cd_delete else R.string.cd_uninstall,
+                                    ),
+                                    tint = colors.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                         }
+                    }
+
+                    if (pState.switchedRoutes.isNotEmpty()) {
+                        SwitchedRoutesBlock(
+                            routes = pState.switchedRoutes,
+                            onDeleteSwitched = onDeleteSwitched,
+                        )
                     }
                 }
 
@@ -147,17 +169,28 @@ fun InstalledPackCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     )
-                    for ((platform, pState) in platformsWithFiles) {
+                    for ((platform, pState) in platformsToShow) {
+                        val hasBaseFiles = pState.localFiles.isNotEmpty()
+                        val badgeStatus = when {
+                            pState.hasUpdate -> BadgeStatus.HAS_UPDATE
+                            hasBaseFiles -> BadgeStatus.INSTALLED_LATEST
+                            else -> BadgeStatus.NOT_INSTALLED
+                        }
                         HorizontalDivider(thickness = 1.dp, color = dividerColor)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                                .padding(
+                                    start = 14.dp,
+                                    end = if (hasBaseFiles) 4.dp else 14.dp,
+                                    top = 8.dp,
+                                    bottom = 8.dp,
+                                ),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             PlatformBadge(
                                 platform = platform,
-                                status = if (pState.hasUpdate) BadgeStatus.HAS_UPDATE else BadgeStatus.INSTALLED_LATEST,
+                                status = badgeStatus,
                                 isEffective = platform == effectivePlatform,
                             )
                             Spacer(Modifier.width(10.dp))
@@ -166,72 +199,84 @@ fun InstalledPackCard(
                                 pState = pState,
                                 modifier = Modifier.weight(1f),
                             )
-                            IconButton(onClick = { onUninstall(pack.catalog.identifier, platform) }) {
-                                Icon(
-                                    imageVector = Icons.Outlined.DeleteOutline,
-                                    contentDescription = stringResource(
-                                        if (platform == GamePlatform.HMMSIM_LEGACY) R.string.cd_delete else R.string.cd_uninstall,
-                                    ),
-                                    tint = colors.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp),
-                                )
+                            if (hasBaseFiles) {
+                                IconButton(onClick = { onUninstall(pack.catalog.identifier, platform) }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteOutline,
+                                        contentDescription = stringResource(
+                                            if (platform == GamePlatform.HMMSIM_LEGACY) R.string.cd_delete else R.string.cd_uninstall,
+                                        ),
+                                        tint = colors.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
                             }
+                        }
+                        if (pState.switchedRoutes.isNotEmpty()) {
+                            SwitchedRoutesBlock(
+                                routes = pState.switchedRoutes,
+                                onDeleteSwitched = onDeleteSwitched,
+                            )
                         }
                     }
                 }
             }
+        }
+    }
+}
 
-            // ── Attached switched-train variants ─────────────────────────────
-            if (allSwitched.isNotEmpty()) {
-                HorizontalDivider(thickness = 1.dp, color = dividerColor)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(colors.surfaceContainerLow)
-                        .clickable(
-                            indication = null,
-                            interactionSource = remember { MutableInteractionSource() },
-                        ) { /* consume click so child rows don't open parent detail */ }
-                        .padding(vertical = 4.dp),
-                ) {
-                    for (sr in allSwitched) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 18.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Train,
-                                contentDescription = null,
-                                tint = colors.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = sr.trainSummary,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = formatBytes(sr.sizeBytes),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    color = colors.onSurfaceVariant,
-                                )
-                            }
-                            IconButton(onClick = { onDeleteSwitched(sr) }) {
-                                Icon(
-                                    imageVector = Icons.Outlined.DeleteOutline,
-                                    contentDescription = stringResource(R.string.cd_delete),
-                                    tint = colors.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    }
+/** Switched-route sub-rows with surfaceContainerLow background and click-consuming wrapper. */
+@Composable
+private fun SwitchedRoutesBlock(
+    routes: List<ParsedLocalFile.SwitchedRoute>,
+    onDeleteSwitched: (ParsedLocalFile.SwitchedRoute) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.surfaceContainerLow)
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+            ) { /* consume click so child rows don't open parent detail */ }
+            .padding(vertical = 4.dp),
+    ) {
+        for (sr in routes) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 18.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Train,
+                    contentDescription = null,
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = sr.trainSummary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = formatBytes(sr.sizeBytes),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = { onDeleteSwitched(sr) }) {
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteOutline,
+                        contentDescription = stringResource(R.string.cd_delete),
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
         }
@@ -281,7 +326,7 @@ private fun PlatformMetaRow(
                     Text(
                         text = stringResource(R.string.detail_not_installed),
                         style = versionStyle,
-                        color = colors.onSurfaceVariant,
+                        color = if (pState.switchedRoutes.isNotEmpty()) colors.error else colors.onSurfaceVariant,
                         maxLines = 1,
                     )
                 }

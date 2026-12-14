@@ -28,6 +28,7 @@ import me.zincbox.tscs.data.transfer.DownloadScheduler
 import me.zincbox.tscs.domain.model.DelistedPackInfo
 import me.zincbox.tscs.domain.model.DownloadTaskState
 import me.zincbox.tscs.domain.model.PackPlatformKey
+import me.zincbox.tscs.domain.model.PlatformLocalState
 import me.zincbox.tscs.domain.model.RichPack
 import me.zincbox.tscs.domain.model.toDomainState
 import me.zincbox.tscs.domain.usecase.ObserveRichCatalogUseCase
@@ -95,8 +96,38 @@ class LibraryViewModel @Inject constructor(
 
         val catalogIds = catalogRepo.state.value.packages.keys
 
-        val matched = richPacks.filter { rp ->
-            rp.platformStates.values.any { ps -> ps.localFiles.isNotEmpty() }
+        // Enrich richPacks for Library: attach switched routes whose platform
+        // isn't in catalog latestFiles but whose parent IS in the catalog.
+        val enrichedPacks = richPacks.map { rp ->
+            val attachedPlatforms = rp.platformStates.keys
+            val unattachedSwitched = inventory.switchedRoutes.filter {
+                it.parentPackId == rp.catalog.identifier && it.platform !in attachedPlatforms
+            }
+            if (unattachedSwitched.isEmpty()) rp
+            else {
+                val extraStates = unattachedSwitched
+                    .groupBy { it.platform }
+                    .mapValues { (platform, routes) ->
+                        PlatformLocalState(
+                            installedVersion = null,
+                            latestRemoteVersion = null,
+                            remoteSize = null,
+                            hasUpdate = false,
+                            downloadTask = taskStates.firstOrNull {
+                                it.packId == rp.catalog.identifier && it.platform == platform
+                            },
+                            localFiles = emptyList(),
+                            switchedRoutes = routes,
+                        )
+                    }
+                rp.copy(platformStates = rp.platformStates + extraStates)
+            }
+        }
+
+        val matched = enrichedPacks.filter { rp ->
+            rp.platformStates.values.any { ps ->
+                ps.localFiles.isNotEmpty() || ps.switchedRoutes.isNotEmpty()
+            }
         }
 
         val allLocalBcsKeys = inventory.bcsGrouped.keys
@@ -112,8 +143,15 @@ class LibraryViewModel @Inject constructor(
                 } ?: emptyList()
             }
 
-        val installedParentIds = inventory.activeVersions.keys.map { k -> k.packId }.toSet()
-        val orphaned = inventory.switchedRoutes.filter { sr -> sr.parentPackId !in installedParentIds }
+        // Orphaned = switched routes not attached to any catalog pack
+        val attachedSwitchedPaths = enrichedPacks.flatMapTo(mutableSetOf()) { rp ->
+            rp.platformStates.values.flatMap { ps ->
+                ps.switchedRoutes.map { it.file.absolutePath }
+            }
+        }
+        val orphaned = inventory.switchedRoutes.filter { sr ->
+            sr.file.absolutePath !in attachedSwitchedPaths
+        }
 
         val unmanaged = inventory.unmanagedFiles
 
@@ -129,8 +167,8 @@ class LibraryViewModel @Inject constructor(
 
         // Apply platform filter
         val pfMatched = if (pf == null) matched else matched.filter { rp ->
-            rp.platformStates.containsKey(pf) &&
-                rp.platformStates[pf]!!.localFiles.isNotEmpty()
+            val ps = rp.platformStates[pf]
+            ps != null && (ps.localFiles.isNotEmpty() || ps.switchedRoutes.isNotEmpty())
         }
         val pfDelisted = if (pf == null) delisted else delisted.filter { d -> d.platform == pf }
         val pfOrphaned = if (pf == null) orphaned else orphaned.filter { o -> o.platform == pf }

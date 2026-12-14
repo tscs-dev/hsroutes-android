@@ -1,19 +1,14 @@
 package me.zincbox.tscs.ui.detail
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,20 +22,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -51,39 +41,27 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.SubcomposeLayout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.database.DownloadStatus
-import me.zincbox.tscs.core.database.InstallMode
 import me.zincbox.tscs.domain.model.DownloadTaskState
 import me.zincbox.tscs.ui.component.BadgeStatus
+import me.zincbox.tscs.ui.component.ExpandableErrorBand
 import me.zincbox.tscs.ui.component.PlatformBadge
+import me.zincbox.tscs.ui.component.TransferProgressBlock
 
 @Composable
 fun PlatformActionCard(
@@ -173,7 +151,7 @@ fun PlatformActionCard(
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     if (showingTask && task != null) {
-                        ActiveTaskContent(task = task)
+                        TransferProgressBlock(task = task)
                     } else {
                         IdleSpecContent(platform = platform, state = state)
                     }
@@ -183,7 +161,7 @@ fun PlatformActionCard(
             // ── Expandable Full-Width Error Band (Failed state only) ─────────
             if (isFailed && task != null) {
                 HorizontalDivider(thickness = 1.dp, color = dividerColor)
-                FailedErrorBand(errorMessage = task.errorMessage)
+                ExpandableErrorBand(errorMessage = task.errorMessage)
             }
 
             // ── Footer (Actions) ─────────────────────────────────────────────
@@ -446,248 +424,6 @@ private fun SpecColumn(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-    }
-}
-
-// ── Content: Active Task (Anti-Jitter Progress Telemetry) ────────────────────
-
-@Composable
-private fun ActiveTaskContent(task: DownloadTaskState) {
-    val colors = MaterialTheme.colorScheme
-    val isRunning = task.status == DownloadStatus.RUNNING
-    val isPaused = task.status == DownloadStatus.PAUSED
-    val isPending = task.status == DownloadStatus.PENDING
-    val isVerifying = task.status == DownloadStatus.VERIFYING
-    val hasDeterminateProgress = (isRunning || isPaused) && task.totalBytes > 0L
-
-    val animatedProgress by animateFloatAsState(
-        targetValue = task.progress.coerceIn(0f, 1f),
-        animationSpec = ProgressIndicatorDefaults.ProgressAnimationSpec,
-        label = "downloadProgress",
-    )
-
-    val titleText = when (task.status) {
-        DownloadStatus.PENDING -> stringResource(R.string.detail_task_pending, task.targetVersion)
-        DownloadStatus.VERIFYING -> stringResource(R.string.detail_task_verifying, task.targetVersion)
-        DownloadStatus.PAUSED -> stringResource(R.string.detail_task_paused, task.targetVersion)
-        else -> when (task.installMode) {
-            InstallMode.UPDATE -> stringResource(R.string.detail_task_updating, task.targetVersion)
-            InstallMode.CHANGE_VERSION -> stringResource(R.string.detail_task_changing_version, task.targetVersion)
-            InstallMode.INSTALL -> stringResource(R.string.detail_task_downloading, task.targetVersion)
-        }
-    }
-
-    val leftTelemetry = when (task.status) {
-        DownloadStatus.PENDING -> stringResource(R.string.detail_task_pending_hint)
-        DownloadStatus.VERIFYING -> stringResource(R.string.detail_task_verifying_hint)
-        else -> formatProgressBytes(task.downloadedBytes, task.totalBytes)
-    }
-
-    val rightTelemetry = when (task.status) {
-        DownloadStatus.RUNNING -> formatSpeed(task.speedBytesPerSec)
-        DownloadStatus.PAUSED -> stringResource(R.string.download_status_paused)
-        else -> ""
-    }
-
-    val tabularSmall = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        // Row 1: Task title (left) + Percentage (right)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = titleText,
-                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.Medium,
-                color = if (isPaused) colors.onSurfaceVariant else colors.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (hasDeterminateProgress) {
-                Spacer(Modifier.width(12.dp))
-                val percent = (task.progress.coerceIn(0f, 1f) * 100).toInt()
-                Text(
-                    text = "$percent%",
-                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isPaused) colors.onSurfaceVariant else colors.primary,
-                    maxLines = 1,
-                )
-            }
-        }
-
-        // Row 2: Progress indicator tightly grouped with telemetry
-        val barColor = if (isPaused) colors.outline else colors.primary
-        val trackColor = colors.surfaceContainerHighest
-        if (hasDeterminateProgress) {
-            LinearProgressIndicator(
-                progress = { animatedProgress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp),
-                color = barColor,
-                trackColor = trackColor,
-                strokeCap = StrokeCap.Round,
-                drawStopIndicator = {},
-            )
-        } else {
-            LinearProgressIndicator(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp),
-                color = barColor,
-                trackColor = trackColor,
-                strokeCap = StrokeCap.Round,
-            )
-        }
-
-        // Row 3: Split-anchor telemetry (left = bytes/hint, right = speed/paused)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = leftTelemetry,
-                style = tabularSmall,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-            )
-            if (rightTelemetry.isNotEmpty()) {
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = rightTelemetry,
-                    style = tabularSmall,
-                    color = if (isPending || isVerifying) colors.onSurfaceVariant else colors.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
-}
-
-// ── Expandable Full-Width Error Band ─────────────────────────────────────────
-
-@Composable
-private fun FailedErrorBand(errorMessage: String?) {
-    val colors = MaterialTheme.colorScheme
-    val context = LocalContext.current
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    var copied by remember { mutableStateOf(false) }
-
-    LaunchedEffect(copied) {
-        if (copied) {
-            delay(1500)
-            copied = false
-        }
-    }
-
-    val expandRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        label = "errorExpandRotation",
-    )
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(colors.errorContainer.copy(alpha = 0.28f)),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = 16.dp,
-                    end = 4.dp,
-                    top = 4.dp,
-                    bottom = if (errorMessage.isNullOrBlank()) 4.dp else 0.dp,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.ErrorOutline,
-                contentDescription = null,
-                tint = colors.error,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.download_status_failed),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.error,
-                modifier = Modifier.weight(1f),
-            )
-            if (!errorMessage.isNullOrBlank()) {
-                IconButton(
-                    onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("error", errorMessage))
-                        copied = true
-                    },
-                ) {
-                    Icon(
-                        imageVector = if (copied) Icons.Default.Check else Icons.Outlined.ContentCopy,
-                        contentDescription = stringResource(
-                            if (copied) R.string.cd_copied else R.string.cd_copy_error,
-                        ),
-                        tint = if (copied) colors.primary else colors.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                IconButton(onClick = { expanded = !expanded }) {
-                    Icon(
-                        imageVector = Icons.Default.ExpandMore,
-                        contentDescription = stringResource(
-                            if (expanded) R.string.cd_collapse else R.string.cd_expand,
-                        ),
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .rotate(expandRotation),
-                    )
-                }
-            }
-        }
-
-        if (!errorMessage.isNullOrBlank()) {
-            val monoStyle = MaterialTheme.typography.bodySmall.copy(
-                fontFamily = FontFamily.Monospace,
-                color = colors.onSurface,
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (!expanded) Modifier.clickable { expanded = true } else Modifier,
-                    )
-                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-            ) {
-                if (expanded) {
-                    SelectionContainer {
-                        Text(
-                            text = errorMessage,
-                            style = monoStyle,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                } else {
-                    Text(
-                        text = errorMessage,
-                        style = monoStyle,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -985,42 +721,4 @@ private fun ResponsiveUpdatableFooter(
             )
         }
     }
-}
-
-// ── Formatting Helpers ───────────────────────────────────────────────────────
-
-private fun formatSpeed(bps: Long): String = when {
-    bps >= 1_048_576 -> "%.1f MB/s".format(bps / 1_048_576.0)
-    bps >= 1024 -> "%.0f KB/s".format(bps / 1024.0)
-    else -> "$bps B/s"
-}
-
-/**
- * Aligns both downloaded and total byte counts to the same unit to prevent
- * width jumps (e.g. "0.8 / 45.2 MB" instead of "820.0 KB / 45.2 MB").
- */
-private fun formatProgressBytes(downloaded: Long, total: Long): String {
-    if (total <= 0L) return formatBytes(downloaded)
-    return when {
-        total >= 1024L * 1024 * 1024 -> {
-            val unit = 1024.0 * 1024 * 1024
-            "%.2f / %.2f GB".format(downloaded / unit, total / unit)
-        }
-        total >= 1024L * 1024 -> {
-            val unit = 1024.0 * 1024
-            "%.1f / %.1f MB".format(downloaded / unit, total / unit)
-        }
-        total >= 1024L -> {
-            val unit = 1024.0
-            "%.1f / %.1f KB".format(downloaded / unit, total / unit)
-        }
-        else -> "$downloaded / $total B"
-    }
-}
-
-private fun formatBytes(bytes: Long): String = when {
-    bytes < 1024 -> "$bytes B"
-    bytes < 1024 * 1024 -> "%.1f KB".format(bytes / 1024.0)
-    bytes < 1024L * 1024 * 1024 -> "%.1f MB".format(bytes / (1024.0 * 1024))
-    else -> "%.2f GB".format(bytes / (1024.0 * 1024 * 1024))
 }
