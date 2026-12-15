@@ -28,8 +28,7 @@ class SourceDiscoveryServiceTest {
                 { "Type": "Source", "APIURL": "https://first.example.com", "Name_LO": "First", "Name_EN": "First EN", "APIType": "httpSimple" },
                 { "Type": "Source", "APIURL": "https://second.example.com", "Name_LO": "Second", "Name_EN": "Second EN", "APIType": "httpBasicAuth" },
                 { "Type": "UGC", "APIURL": "https://ugc.example.com" },
-                { "Type": "Telemetry", "APIURL": "https://telemetry.example.com" },
-                { "Type": "Update", "APIURL": "https://update.example.com" }
+                { "Type": "Telemetry", "APIURL": "https://telemetry.example.com" }
             ]
         }
         """)
@@ -39,7 +38,6 @@ class SourceDiscoveryServiceTest {
         assertEquals("httpBasicAuth", parsed.activeSource?.apiType)
         assertEquals("https://ugc.example.com", parsed.endpoints.ugcServer)
         assertEquals("https://telemetry.example.com", parsed.endpoints.telemetryServer)
-        assertEquals("https://update.example.com", parsed.endpoints.updateServer)
         assertEquals("https://home.example.com", parsed.endpoints.homepage)
     }
 
@@ -100,7 +98,6 @@ class SourceDiscoveryServiceTest {
         assertEquals("", parsed.activeSource?.name?.lo)
         assertEquals("httpSimple", parsed.activeSource?.apiType)
         assertNull(parsed.endpoints.ugcServer)
-        assertNull(parsed.endpoints.updateServer)
     }
 
     // ── Parsing helper (mirrors SourceDiscoveryService logic) ──────
@@ -116,7 +113,6 @@ class SourceDiscoveryServiceTest {
         var activeSource: ActiveSource? = null
         var homepage: String?
         var ugcServer: String? = null
-        var updateServer: String? = null
         var telemetryServer: String? = null
         var protocolVersion: String? = null
         val indexUrls = mutableListOf<String>()
@@ -141,7 +137,6 @@ class SourceDiscoveryServiceTest {
                     ),
                     apiType = obj["APIType"]?.jsonPrimitive?.content ?: "httpSimple",
                 )
-                "Update" -> updateServer = apiUrl
                 "UGC" -> ugcServer = apiUrl
                 "Telemetry" -> telemetryServer = apiUrl
             }
@@ -149,7 +144,7 @@ class SourceDiscoveryServiceTest {
 
         return ParseResult(
             activeSource = activeSource,
-            endpoints = ServiceEndpoints(homepage, ugcServer, updateServer, telemetryServer),
+            endpoints = ServiceEndpoints(homepage, ugcServer, telemetryServer),
             protocolVersion = protocolVersion,
             indexUrls = indexUrls,
         )

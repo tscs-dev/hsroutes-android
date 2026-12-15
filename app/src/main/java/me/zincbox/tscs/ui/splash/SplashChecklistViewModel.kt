@@ -20,7 +20,6 @@ import me.zincbox.tscs.core.storage.HmmsimInventoryManager
 import me.zincbox.tscs.core.storage.StoragePermissionHelper
 import me.zincbox.tscs.data.repository.CatalogRepository
 import me.zincbox.tscs.data.repository.TelemetryRepository
-import me.zincbox.tscs.data.repository.UpdateRepository
 import me.zincbox.tscs.domain.model.ChecklistPhase
 import me.zincbox.tscs.domain.model.StartupChecklistState
 import me.zincbox.tscs.domain.usecase.RunStartupChecklistUseCase
@@ -39,7 +38,6 @@ class SplashChecklistViewModel @Inject constructor(
     private val permissionHelper: StoragePermissionHelper,
     private val catalogRepository: CatalogRepository,
     private val telemetryRepository: TelemetryRepository,
-    private val updateRepository: UpdateRepository,
     private val inventoryManager: HmmsimInventoryManager,
 ) : ViewModel() {
 
@@ -89,6 +87,24 @@ class SplashChecklistViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Called when the user dismisses the update sheet (only possible when dismissable).
+     * Resumes the checklist from where it paused.
+     */
+    fun onUpdateDismissed() {
+        viewModelScope.launch {
+            runChecklist.resumeAfterUpdateDismissed(_state)
+
+            if (_state.value.phase == ChecklistPhase.DONE) {
+                kotlinx.coroutines.delay(800.milliseconds)
+                _navigationEvent.emit(NavigationTarget.Main)
+                launch {
+                    telemetryRepository.reportStartup(inventoryManager.inventory.value)
+                }
+            }
+        }
+    }
+
     private fun hasNotificationPermission(): Boolean {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || ContextCompat.checkSelfPermission(
             appContext, Manifest.permission.POST_NOTIFICATIONS,
@@ -112,10 +128,6 @@ class SplashChecklistViewModel @Inject constructor(
                 // Post-checklist async tasks
                 launch {
                     telemetryRepository.reportStartup(inventoryManager.inventory.value)
-                }
-                launch {
-                    updateRepository.checkForUpdate()
-                    // TODO: M5 will show AppUpdateDialog based on the result
                 }
             }
         }

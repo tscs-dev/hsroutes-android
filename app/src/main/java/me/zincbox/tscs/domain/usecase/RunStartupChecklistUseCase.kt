@@ -15,6 +15,7 @@ import me.zincbox.tscs.core.storage.ExternalWorkspace
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
 import me.zincbox.tscs.data.repository.CatalogRepository
+import me.zincbox.tscs.data.repository.SourceDiscoveryResult
 import me.zincbox.tscs.data.repository.SourceDiscoveryService
 import me.zincbox.tscs.data.repository.UgcRepository
 import me.zincbox.tscs.di.CatalogHttpClient
@@ -53,6 +54,9 @@ class RunStartupChecklistUseCase @Inject constructor(
     private val logger: AppLogger,
 ) {
     enum class NotificationPhaseResult { NEEDS_CHECK, GRANTED, SKIPPED }
+
+    /** Stored discovery result for use after the update sheet is dismissed. */
+    private var pendingDiscoveryResult: SourceDiscoveryResult? = null
 
     /**
      * Runs the full checklist. Call from a ViewModel's coroutineScope.
@@ -124,27 +128,20 @@ class RunStartupChecklistUseCase @Inject constructor(
         // ── Phase 2: Source Discovery ──────────────────────────────
         state.update { it.copy(phase = ChecklistPhase.SOURCE_DISCOVERY) }
 
+        var discoveryResult: SourceDiscoveryResult? = null
         runTask(state, TASK_SOURCE) {
             val result = sourceDiscovery.discoverSource(httpClient)
             catalogRepository.updateFromDiscovery(result)
-
-            // Protocol version hard error: sources.json declares a version beyond client support
-            if (result.protocolTooNew) {
-                throw ProtocolVersionException(
-                    remoteVersion = result.protocolVersion ?: "?",
-                    clientVersion = SourceDiscoveryService.CLIENT_PROTOCOL_VERSION,
-                )
-            }
+            discoveryResult = result
 
             if (result.activeSource == null) {
-                // Throw the aggregated exception with per-mirror details, or a generic one
                 throw result.error
                     ?: IllegalStateException("No source server found")
             }
             val src = result.activeSource
             val ep = result.endpoints
             logger.info(TAG, "Source: ${src.apiUrl}")
-            logger.info(TAG, "Endpoints: UGC=${ep.ugcServer ?: "none"}, Update=${ep.updateServer ?: "none"}, Telemetry=${ep.telemetryServer ?: "none"}")
+            logger.info(TAG, "Endpoints: UGC=${ep.ugcServer ?: "none"}, Telemetry=${ep.telemetryServer ?: "none"}")
         }
 
         if (state.value.tasks.first { it.id == TASK_SOURCE }.status == TaskStatus.FAILED) {
@@ -153,6 +150,73 @@ class RunStartupChecklistUseCase @Inject constructor(
             return
         }
 
+        // ── Update check (before protocol error) ──────────────────
+        val result = discoveryResult!!
+        val updateInfo = result.updateV2
+
+        if (updateInfo != null) {
+            val nonDismissable = (updateInfo.matchedFloor?.nonDismissable == true)
+                    || result.protocolTooNew
+            pendingDiscoveryResult = result
+            state.update {
+                it.copy(
+                    phase = ChecklistPhase.UPDATE_AVAILABLE,
+                    pendingUpdate = updateInfo,
+                    updateNonDismissable = nonDismissable,
+                )
+            }
+            // Execution pauses here — the ViewModel will resume via onUpdateDismissed()
+            return
+        }
+
+        // No update → check protocol as before
+        if (result.protocolTooNew) {
+            // Re-mark TASK_SOURCE as failed with the protocol error
+            state.updateTask(TASK_SOURCE) {
+                it.copy(
+                    status = TaskStatus.FAILED,
+                    errorDetail = ProtocolVersionException(
+                        result.protocolVersion ?: "?",
+                        SourceDiscoveryService.CLIENT_PROTOCOL_VERSION,
+                    ).message,
+                )
+            }
+            val hasSnapshot = catalogRepository.loadOfflineSnapshot(identityManager.currentUuid.value)
+            state.update { it.copy(phase = ChecklistPhase.FAILED, hasOfflineSnapshot = hasSnapshot) }
+            return
+        }
+
+        continueAfterSourceDiscovery(state)
+    }
+
+    /**
+     * Resume the checklist after the user dismisses the update sheet.
+     * Called by the ViewModel when the update is dismissable and the user taps "Cancel".
+     */
+    suspend fun resumeAfterUpdateDismissed(state: MutableStateFlow<StartupChecklistState>) {
+        val result = pendingDiscoveryResult ?: return
+        pendingDiscoveryResult = null
+
+        // If protocol is still too new after dismissing update, fail
+        if (result.protocolTooNew) {
+            state.updateTask(TASK_SOURCE) {
+                it.copy(
+                    status = TaskStatus.FAILED,
+                    errorDetail = ProtocolVersionException(
+                        result.protocolVersion ?: "?",
+                        SourceDiscoveryService.CLIENT_PROTOCOL_VERSION,
+                    ).message,
+                )
+            }
+            val hasSnapshot = catalogRepository.loadOfflineSnapshot(identityManager.currentUuid.value)
+            state.update { it.copy(phase = ChecklistPhase.FAILED, hasOfflineSnapshot = hasSnapshot) }
+            return
+        }
+
+        continueAfterSourceDiscovery(state)
+    }
+
+    private suspend fun continueAfterSourceDiscovery(state: MutableStateFlow<StartupChecklistState>) {
         // ── Phase 3: Remote Sync (supervisor, non-critical tasks can fail) ──
         state.update { it.copy(phase = ChecklistPhase.REMOTE_SYNC) }
 
@@ -280,5 +344,5 @@ class ProtocolVersionException(
     val remoteVersion: String,
     val clientVersion: String,
 ) : RuntimeException(
-    "服务端协议版本 $remoteVersion 高于客户端支持的 $clientVersion，请更新应用"
+    "Server protocol version $remoteVersion exceeds client support ($clientVersion). Please update the app."
 )

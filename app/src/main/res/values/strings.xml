@@ -190,14 +190,10 @@
     <string name="cd_copy_uuid">复制 UUID</string>
     <string name="settings_diag_log">诊断日志</string>
     <string name="settings_diag_log_desc">查看启动与同步诊断日志</string>
-    <string name="settings_check_update">检查应用更新</string>
     <string name="settings_version">当前版本 %s</string>
     <string name="settings_license">本软件以 GNU General Public License v3 授权开放源代码</string>
     <string name="settings_source_dialog_title">源服务器配置</string>
     <string name="settings_index_servers_label">索引服务器 (逗号分隔主备)</string>
-    <string name="settings_direct_server_label">直连源服务器</string>
-    <string name="settings_source_mode_index">索引模式</string>
-    <string name="settings_source_mode_direct">直连模式</string>
     <string name="settings_source_empty_default">留空使用默认值</string>
     <string name="btn_save">保存</string>
 
@@ -206,14 +202,10 @@
     <string name="detected_game_hmmsim_legacy">Hmmsim Legacy</string>
     <string name="detected_game_hmmsim1">Hmmsim (Original)</string>
     <string name="detected_game_none">未安装</string>
-    <string name="update_already_latest">当前已是最新版本 (%s)</string>
-    <string name="update_no_info">未获取到更新信息</string>
-    <string name="update_check_failed">检查失败: %s</string>
 
-    <!-- App Update Dialog -->
+    <!-- App Update Sheet -->
     <string name="update_new_version">发现新版本 v%s</string>
     <string name="btn_go_download">前往下载</string>
-    <string name="btn_later">稍后再说</string>
 
     <!-- Sync Log Bottom Sheet -->
     <string name="sync_log_title">诊断日志</string>

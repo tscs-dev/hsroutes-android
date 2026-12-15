@@ -22,16 +22,14 @@ class AppPreferencesDataSource @Inject constructor(
 ) {
     private val store get() = context.dataStore
 
-    // ── Keys (expand in later milestones) ──────────────────────────────
+    // ── Keys ────────────────────────────────────────────────────────
 
     private object Keys {
         val ENGLISH_NAME = booleanPreferencesKey("englishName")
         val POP_SORT = booleanPreferencesKey("popSort")
         val USE_UGC_SOURCE = booleanPreferencesKey("useUGCSource")
         val CHOOSE_SOURCE = booleanPreferencesKey("chooseSource")
-        val USE_INDEX_SERVER = booleanPreferencesKey("useIndexServer")
         val INDEX_SERVERS = stringPreferencesKey("indexServers")
-        val SOURCE_SERVER = stringPreferencesKey("sourceServer")
         val TARGET_GAME_MODE = stringPreferencesKey("targetGameMode")
         val CUSTOM_HMM_DIR = stringPreferencesKey("customHmmDir")
         val CLOSE_AFTER_LAUNCH = booleanPreferencesKey("closeAfterLaunchGame")
@@ -43,9 +41,7 @@ class AppPreferencesDataSource @Inject constructor(
     val popSort: Flow<Boolean> = store.data.map { it[Keys.POP_SORT] ?: false }
     val useUgcSource: Flow<Boolean> = store.data.map { it[Keys.USE_UGC_SOURCE] ?: true }
     val chooseSource: Flow<Boolean> = store.data.map { it[Keys.CHOOSE_SOURCE] ?: true }
-    val useIndexServer: Flow<Boolean> = store.data.map { it[Keys.USE_INDEX_SERVER] ?: true }
     val indexServers: Flow<String?> = store.data.map { it[Keys.INDEX_SERVERS] }
-    val sourceServer: Flow<String?> = store.data.map { it[Keys.SOURCE_SERVER] }
     val targetGameMode: Flow<String> = store.data.map { it[Keys.TARGET_GAME_MODE] ?: "AUTO" }
     val customHmmDir: Flow<String?> = store.data.map { it[Keys.CUSTOM_HMM_DIR] }
     val closeAfterLaunch: Flow<Boolean> = store.data.map { it[Keys.CLOSE_AFTER_LAUNCH] ?: false }
@@ -64,16 +60,8 @@ class AppPreferencesDataSource @Inject constructor(
         store.edit { it[Keys.USE_UGC_SOURCE] = value }
     }
 
-    suspend fun setUseIndexServer(value: Boolean) {
-        store.edit { it[Keys.USE_INDEX_SERVER] = value }
-    }
-
     suspend fun setIndexServers(value: String) {
         store.edit { it[Keys.INDEX_SERVERS] = value }
-    }
-
-    suspend fun setSourceServer(value: String) {
-        store.edit { it[Keys.SOURCE_SERVER] = value }
     }
 
     suspend fun setTargetGameMode(value: String) {

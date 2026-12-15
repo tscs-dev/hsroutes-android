@@ -2,6 +2,7 @@ package me.zincbox.tscs.domain.model
 
 import androidx.annotation.StringRes
 import me.zincbox.tscs.R
+import me.zincbox.tscs.data.dto.UpdateV2Info
 
 enum class TaskStatus { PENDING, RUNNING, SUCCESS, WARNING, FAILED }
 
@@ -11,6 +12,8 @@ enum class ChecklistPhase {
     PERMISSION_STORAGE,
     LOCAL_INIT,
     SOURCE_DISCOVERY,
+    /** An app update is available; the update sheet is shown before proceeding. */
+    UPDATE_AVAILABLE,
     REMOTE_SYNC,
     DONE,
     FAILED,
@@ -30,6 +33,10 @@ data class StartupChecklistState(
     val canProceed: Boolean = false,
     val hasOfflineSnapshot: Boolean = false,
     val notificationDeniedPermanently: Boolean = false,
+    /** Non-null when [phase] == [ChecklistPhase.UPDATE_AVAILABLE]. */
+    val pendingUpdate: UpdateV2Info? = null,
+    /** True when the update sheet must not be dismissed. */
+    val updateNonDismissable: Boolean = false,
 )
 
 fun defaultTasks(): List<ChecklistTask> = listOf(

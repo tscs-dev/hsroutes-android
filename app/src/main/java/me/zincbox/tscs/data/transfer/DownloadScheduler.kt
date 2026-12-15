@@ -36,15 +36,15 @@ class DownloadScheduler @Inject constructor(
      */
     fun schedule(packId: String, platform: String) {
         logger.debug(TAG, "schedule($packId, $platform) on API ${Build.VERSION.SDK_INT}")
-        if (Build.VERSION.SDK_INT >= 34) {
-            try {
-                scheduleUidt(packId, platform)
-                logger.info(TAG, "Scheduled UIDT job for $packId ($platform), jobId=${jobIdFor(packId, platform)}")
-                return
-            } catch (e: Exception) {
-                logger.warn(TAG, "UIDT scheduling failed (${e::class.simpleName}: ${e.message}), falling back to WorkManager")
-            }
-        }
+//        if (Build.VERSION.SDK_INT >= 34) {
+//            try {
+//                scheduleUidt(packId, platform)
+//                logger.info(TAG, "Scheduled UIDT job for $packId ($platform), jobId=${jobIdFor(packId, platform)}")
+//                return
+//            } catch (e: Exception) {
+//                logger.warn(TAG, "UIDT scheduling failed (${e::class.simpleName}: ${e.message}), falling back to WorkManager")
+//            }
+//        }
         scheduleWorkManager(packId, platform)
         logger.info(TAG, "Scheduled WorkManager for $packId ($platform), workName=${workName(packId, platform)}, policy=REPLACE")
     }

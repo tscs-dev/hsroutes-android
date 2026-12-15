@@ -1,6 +1,7 @@
 package me.zincbox.tscs.ui.navigation
 
 import android.app.Activity
+import android.content.res.Configuration
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -56,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -118,7 +120,7 @@ fun TscsAppShell(
     val scope = rememberCoroutineScope()
     val detectedGame by gameDetector.detectedGame.collectAsState()
     val adaptiveInfo = currentWindowAdaptiveInfoV2()
-    val isCompact = adaptiveInfo.windowSizeClass.windowWidthSizeClass == WindowWidthSizeClass.COMPACT
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     val catalogState by catalogRepository.state.collectAsState()
     val homepageUrl = catalogState.endpoints.homepage
@@ -233,7 +235,7 @@ fun TscsAppShell(
     //   → detail routes cover the bottom nav bar.
     // - Wide: NavigationSuiteScaffold (rail) groups with left pane,
     //   right pane is an independent detail NavHost.
-    if (isCompact) {
+    if (!isLandscape) {
         CompactShell(
             selectedDestination = selectedDestination,
             onDestinationChange = { dest ->

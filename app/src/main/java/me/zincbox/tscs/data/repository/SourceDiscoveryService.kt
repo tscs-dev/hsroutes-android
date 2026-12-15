@@ -4,14 +4,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import me.zincbox.tscs.BuildConfig
 import me.zincbox.tscs.core.common.AppLogger
 import me.zincbox.tscs.core.common.LocaleText
 import me.zincbox.tscs.core.common.Version
+import me.zincbox.tscs.core.crypto.IndexSignatureVerifier
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
+import me.zincbox.tscs.data.dto.FloorInfo
+import me.zincbox.tscs.data.dto.UpdateV2Info
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import javax.inject.Inject
@@ -23,11 +28,12 @@ data class SourceDiscoveryResult(
     val activeSource: ActiveSource?,
     val endpoints: ServiceEndpoints,
     val protocolVersion: String?,
-    val diagnosticLog: List<String>,
     /** Aggregated error when discovery fails (carries per-mirror suppressed exceptions). */
     val error: Throwable? = null,
     /** True when the remote protocol version exceeds client support. */
     val protocolTooNew: Boolean = false,
+    /** Non-null when a signed UpdateV2Android entry applies to this client. */
+    val updateV2: UpdateV2Info? = null,
 )
 
 data class ActiveSource(
@@ -39,8 +45,20 @@ data class ActiveSource(
 data class ServiceEndpoints(
     val homepage: String? = null,
     val ugcServer: String? = null,
-    val updateServer: String? = null,
     val telemetryServer: String? = null,
+)
+
+// ── Signature policy per server type ───────────────────────────────
+
+enum class SignaturePolicy { REQUIRED, NONE }
+
+private val SIGNATURE_POLICIES: Map<String, SignaturePolicy> = mapOf(
+    "UpdateV2Android" to SignaturePolicy.REQUIRED,
+    "Protocol" to SignaturePolicy.NONE,
+    "Source" to SignaturePolicy.NONE,
+    "Index" to SignaturePolicy.NONE,
+    "UGC" to SignaturePolicy.NONE,
+    "Telemetry" to SignaturePolicy.NONE,
 )
 
 // ── Service ────────────────────────────────────────────────────────
@@ -55,22 +73,16 @@ class SourceDiscoveryService @Inject constructor(
     private val prefs: AppPreferencesDataSource,
     private val json: Json,
     private val logger: AppLogger,
+    private val signatureVerifier: IndexSignatureVerifier,
 ) {
     suspend fun discoverSource(httpClient: OkHttpClient): SourceDiscoveryResult =
         withContext(Dispatchers.IO) {
-            val log = mutableListOf<String>()
-            val useIndex = prefs.useIndexServer.first()
-
-            if (useIndex) {
-                val mirrors = (prefs.indexServers.first()?.takeIf { it.isNotBlank() }
-                    ?: DEFAULT_INDEX_SERVERS)
-                    .split(",")
-                    .map { it.trim() }
-                    .filter { it.isNotBlank() }
-                discoverViaIndex(httpClient, mirrors, log)
-            } else {
-                discoverDirect(httpClient, log)
-            }
+            val mirrors = (prefs.indexServers.first()?.takeIf { it.isNotBlank() }
+                ?: DEFAULT_INDEX_SERVERS)
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+            discoverViaIndex(httpClient, mirrors)
         }
 
     // ── Index-based discovery ──────────────────────────────────────
@@ -78,15 +90,14 @@ class SourceDiscoveryService @Inject constructor(
     private fun discoverViaIndex(
         httpClient: OkHttpClient,
         initialMirrors: List<String>,
-        log: MutableList<String>,
     ): SourceDiscoveryResult {
         var activeSource: ActiveSource? = null
         var homepage: String? = null
         var ugcServer: String? = null
-        var updateServer: String? = null
         var telemetryServer: String? = null
         var protocolVersion: String? = null
         var protocolTooNew = false
+        var updateV2: UpdateV2Info? = null
 
         val mirrorErrors = mutableListOf<Throwable>()
         val visitedUrls = mutableSetOf<String>()
@@ -102,13 +113,11 @@ class SourceDiscoveryService @Inject constructor(
             val sourcesUrl = "$baseUrl/sources.json"
             if (!visitedUrls.add(sourcesUrl)) continue
 
-            log.add("Fetching sources: $sourcesUrl")
             logger.info(TAG, "Fetching $sourcesUrl")
 
             val body = try {
                 fetchString(httpClient, sourcesUrl)
             } catch (e: Exception) {
-                log.add("  Failed: ${e.javaClass.simpleName}: ${e.message}")
                 logger.warn(TAG, "Failed $sourcesUrl: ${e.message}")
                 mirrorErrors.add(RuntimeException(sourcesUrl, e))
                 continue
@@ -119,26 +128,58 @@ class SourceDiscoveryService @Inject constructor(
                 homepage = root.stringOrNull("Homepage") ?: homepage
 
                 val servers = root["Servers"]?.jsonArray ?: continue
+                val signatures = root["Signatures"]?.jsonObject
+
+                // Check "All" signature once per index document
+                val allSigned = signatures?.stringOrNull("All")?.let { allSig ->
+                    signatureVerifier.verifyAll(servers, allSig).also { ok ->
+                        logger.info(TAG, "  Signatures.All: ${if (ok) "VALID" else "INVALID"}")
+                    }
+                } ?: false
+
+                // Per-type occurrence counters for signature key lookup (e.g. "UpdateV2Android.0")
+                val typeCounters = mutableMapOf<String, Int>()
+
                 for (entry in servers) {
                     val obj = entry.jsonObject
                     val type = obj.stringOrNull("Type") ?: continue
                     val apiUrl = obj.stringOrNull("APIURL") ?: ""
 
+                    // Compute occurrence index for this type
+                    val typeIndex = typeCounters.getOrDefault(type, 0)
+                    typeCounters[type] = typeIndex + 1
+
+                    // Signature verification
+                    val policy = SIGNATURE_POLICIES[type] ?: SignaturePolicy.NONE
+                    val isSigned = if (allSigned) {
+                        true
+                    } else {
+                        val sigKey = "$type.$typeIndex"
+                        val entrySig = signatures?.stringOrNull(sigKey)
+                        entrySig != null && signatureVerifier.verifyEntry(obj, entrySig).also { ok ->
+                            logger.info(TAG, "  Sig $sigKey: ${if (ok) "VALID" else "INVALID"}")
+                        }
+                    }
+
+                    if (policy == SignaturePolicy.REQUIRED && !isSigned) {
+                        logger.warn(TAG, "Skipping $type entry: signature required but not valid")
+                        continue
+                    }
+
                     when (type) {
                         "Protocol" -> {
                             val ver = obj.stringOrNull("Version") ?: continue
                             protocolVersion = ver
-                            log.add("  Protocol: $ver")
+                            logger.debug(TAG, "  Protocol: $ver")
                             if (isProtocolTooNew(ver)) {
                                 protocolTooNew = true
-                                log.add("  ERROR: protocol $ver > client support ($CLIENT_PROTOCOL_VERSION)")
                                 logger.error(TAG, "Protocol $ver exceeds client support ($CLIENT_PROTOCOL_VERSION)")
                             }
                         }
                         "Index" -> {
                             if (apiUrl.isNotBlank() && apiUrl !in visitedUrls && depth + 1 <= MAX_INDEX_DEPTH) {
                                 queue.addLast(apiUrl to depth + 1)
-                                log.add("  Index → $apiUrl (depth ${depth + 1})")
+                                logger.debug(TAG, "  Index → $apiUrl (depth ${depth + 1})")
                             }
                         }
                         "Source" -> {
@@ -150,26 +191,26 @@ class SourceDiscoveryService @Inject constructor(
                                 ),
                                 apiType = obj.stringOrNull("APIType") ?: "httpSimple",
                             )
-                            log.add("  Source → $apiUrl (overwrites previous)")
+                            logger.debug(TAG, "  Source → $apiUrl (overwrites previous)")
                         }
-                        "Update" -> {
-                            updateServer = apiUrl
-                            log.add("  Update → $apiUrl")
+                        "UpdateV2Android" -> {
+                            val parsed = parseUpdateV2(obj, httpClient)
+                            if (parsed != null) updateV2 = parsed
+                            logger.debug(TAG, "  UpdateV2Android → $apiUrl")
                         }
                         "UGC" -> {
                             ugcServer = apiUrl
-                            log.add("  UGC → $apiUrl")
+                            logger.debug(TAG, "  UGC → $apiUrl")
                         }
                         "Telemetry" -> {
                             telemetryServer = apiUrl
-                            log.add("  Telemetry → $apiUrl")
+                            logger.debug(TAG, "  Telemetry → $apiUrl")
                         }
                     }
                 }
                 // First successful mirror wins; stop trying other mirrors at same depth
                 if (depth == 0) break
             } catch (e: Exception) {
-                log.add("  Parse error: ${e.javaClass.simpleName}: ${e.message}")
                 logger.error(TAG, "Parse error $sourcesUrl: ${e.message}")
                 mirrorErrors.add(RuntimeException("Parse $sourcesUrl", e))
             }
@@ -188,54 +229,101 @@ class SourceDiscoveryService @Inject constructor(
 
         return SourceDiscoveryResult(
             activeSource = activeSource,
-            endpoints = ServiceEndpoints(homepage, ugcServer, updateServer, telemetryServer),
+            endpoints = ServiceEndpoints(homepage, ugcServer, telemetryServer),
             protocolVersion = protocolVersion,
-            diagnosticLog = log,
             error = aggregatedError,
             protocolTooNew = protocolTooNew,
+            updateV2 = updateV2,
         )
     }
 
-    // ── Direct source (bypass index) ──────────────────────────────
+    // ── UpdateV2Android parsing ───────────────────────────────────
 
-    private suspend fun discoverDirect(
-        httpClient: OkHttpClient,
-        log: MutableList<String>,
-    ): SourceDiscoveryResult {
-        val serverUrl = (prefs.sourceServer.first()?.takeIf { it.isNotBlank() }
-            ?: DEFAULT_SOURCE_SERVER).trim()
+    private fun parseUpdateV2(
+        obj: JsonObject,
+        httpClient: OkHttpClient
+    ): UpdateV2Info? {
+        val remoteVersion = obj.stringOrNull("Version") ?: return null
+        val homepage = obj.stringOrNull("Homepage") ?: return null
+        val descriptionUrl = obj.stringOrNull("Description")
 
-        log.add("Direct source: $serverUrl")
-
-        var directError: Throwable? = null
-        val source = if (serverUrl.lowercase().endsWith(".json")) {
-            try {
-                val body = fetchString(httpClient, serverUrl)
-                val obj = json.parseToJsonElement(body).jsonObject
-                ActiveSource(
-                    apiUrl = obj.stringOrNull("APIURL") ?: serverUrl,
-                    name = LocaleText(
-                        lo = obj.stringOrNull("Name_LO") ?: "",
-                        en = obj.stringOrNull("Name_EN") ?: "",
-                    ),
-                    apiType = obj.stringOrNull("APIType") ?: "httpSimple",
-                )
-            } catch (e: Exception) {
-                log.add("  Failed to parse source JSON: ${e.message}")
-                directError = RuntimeException("Failed to fetch from source: $serverUrl", e)
-                null
-            }
-        } else {
-            ActiveSource(apiUrl = serverUrl)
+        // Check if update is needed
+        val needsUpdate = try {
+            Version(remoteVersion) > Version(BuildConfig.VERSION_NAME)
+        } catch (_: Exception) {
+            false
         }
 
-        return SourceDiscoveryResult(
-            activeSource = source,
-            endpoints = ServiceEndpoints(),
-            protocolVersion = null,
-            diagnosticLog = log,
-            error = if (source == null) directError else null,
+        if (!needsUpdate) {
+            logger.debug(TAG, "    Already up to date (current: ${BuildConfig.VERSION_NAME})")
+            return null
+        }
+
+        // Find matching floor
+        val floorsObj = obj["Floors"]?.jsonObject
+        val matchedFloor = findMatchingFloor(floorsObj, BuildConfig.VERSION_NAME)
+
+        if (matchedFloor == null && floorsObj != null) {
+            logger.debug(TAG, "    Update available but no Floor matches current version")
+        }
+        matchedFloor?.let {
+            logger.debug(TAG, "    Floor matched: nonDismissable=${it.nonDismissable}")
+        }
+
+        // Fetch description markdown only if update is needed
+        var descriptionMarkdown: String? = null
+        if (descriptionUrl != null) {
+            try {
+                descriptionMarkdown = fetchString(httpClient, descriptionUrl)
+                logger.debug(TAG, "    Description fetched (${descriptionMarkdown.length} chars)")
+            } catch (e: Exception) {
+                logger.warn(TAG, "UpdateV2 description fetch failed: ${e.message}")
+            }
+        }
+
+        return UpdateV2Info(
+            version = remoteVersion,
+            homepage = homepage,
+            descriptionUrl = descriptionUrl,
+            descriptionMarkdown = descriptionMarkdown,
+            matchedFloor = matchedFloor,
         )
+    }
+
+    /**
+     * Find the Floor entry whose key is >= current app version, picking the
+     * smallest such key (most precise match).
+     *
+     * Floors semantics: each key V means "for clients with version <= V, show this".
+     * So we find all keys where `currentVersion <= key`, then pick the smallest key.
+     */
+    private fun findMatchingFloor(floorsObj: JsonObject?, currentVersionStr: String): FloorInfo? {
+        if (floorsObj == null) return null
+        val currentVersion = try {
+            Version(currentVersionStr)
+        } catch (_: Exception) {
+            return null
+        }
+
+        var bestKey: Version? = null
+        var bestFloor: FloorInfo? = null
+
+        for ((keyStr, value) in floorsObj) {
+            val keyVersion = try { Version(keyStr) } catch (_: Exception) { continue }
+            if (currentVersion <= keyVersion) {
+                if (bestKey == null || keyVersion < bestKey) {
+                    val floorObj = value.jsonObject
+                    bestKey = keyVersion
+                    bestFloor = FloorInfo(
+                        nonDismissable = floorObj["NonDismissable"]
+                            ?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: false,
+                        message = floorObj.stringOrNull("Message") ?: "",
+                    )
+                }
+            }
+        }
+
+        return bestFloor
     }
 
     // ── Helpers ────────────────────────────────────────────────────
@@ -266,6 +354,5 @@ class SourceDiscoveryService @Inject constructor(
 
         const val DEFAULT_INDEX_SERVERS =
             "https://api.zbx1425.cn/bcs-index,http://api.zbx1425.cn/bcs-index"
-        const val DEFAULT_SOURCE_SERVER = "https://api.bvecs.zbx1425.cn"
     }
 }

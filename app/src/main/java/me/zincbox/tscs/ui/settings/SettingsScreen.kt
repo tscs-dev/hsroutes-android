@@ -8,8 +8,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,10 +25,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,9 +37,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,6 +55,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.hilt.navigation.compose.hiltViewModel
 import kotlinx.coroutines.delay
 import me.zincbox.tscs.R
@@ -78,25 +73,12 @@ fun SettingsScreen(
     val state by viewModel.state.collectAsState()
     val clipboardManager = LocalClipboardManager.current
 
-    // Update dialog
-    state.updateInfo?.let { info ->
-        AppUpdateDialog(
-            info = info,
-            preferEnglish = state.preferEnglish,
-            onDismiss = viewModel::dismissUpdate,
-        )
-    }
-
     // Source server edit dialog
     var showSourceDialog by remember { mutableStateOf(false) }
     if (showSourceDialog) {
-        SourceServerDialog(
-            useIndexServer = state.useIndexServer,
+        IndexServerDialog(
             indexServers = state.indexServers,
-            sourceServer = state.sourceServer,
-            onUseIndexChanged = viewModel::setUseIndexServer,
             onIndexServersChanged = viewModel::setIndexServers,
-            onSourceServerChanged = viewModel::setSourceServer,
             onDismiss = { showSourceDialog = false },
         )
     }
@@ -153,7 +135,6 @@ fun SettingsScreen(
 
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
 
-
         // ── Section: 游戏 ──────────────────────────────────────
         SectionHeader(stringResource(R.string.settings_section_game))
 
@@ -198,20 +179,10 @@ fun SettingsScreen(
         // ── Section: 诊断与关于 ──────────────────────────────────
         SectionHeader(stringResource(R.string.settings_section_about))
 
-        // Check update
+        // Version info (no manual update check — updates are handled at startup)
         ListItem(
-            leadingContent = settingsLeadingContent(Icons.Default.SystemUpdate),
-            supportingContent = {
-                Text(
-                    state.updateError
-                        ?: stringResource(R.string.settings_version, state.appVersion),
-                )
-            },
-            trailingContent = if (state.isCheckingUpdate) {
-                { CircularProgressIndicator(Modifier.size(24.dp)) }
-            } else null,
-            modifier = Modifier.clickable(enabled = !state.isCheckingUpdate) { viewModel.checkForUpdate() },
-        ) { Text(stringResource(R.string.settings_check_update)) }
+            leadingContent = settingsLeadingContent(null),
+        ) { Text(stringResource(R.string.settings_version, state.appVersion)) }
 
         ListItem(
             leadingContent = settingsLeadingContent(null),
@@ -334,25 +305,18 @@ private fun settingsLeadingContent(icon: ImageVector?): @Composable () -> Unit {
     }
 }
 
-// ── Source server edit dialog ─────────────────────────────────────
+// ── Index server edit dialog (simplified — no direct mode) ────────
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SourceServerDialog(
-    useIndexServer: Boolean,
+private fun IndexServerDialog(
     indexServers: String,
-    sourceServer: String,
-    onUseIndexChanged: (Boolean) -> Unit,
     onIndexServersChanged: (String) -> Unit,
-    onSourceServerChanged: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var localUseIndex by remember { mutableStateOf(useIndexServer) }
     var localIndexServers by remember { mutableStateOf(indexServers) }
-    var localSourceServer by remember { mutableStateOf(sourceServer) }
 
     val defaultIndex = me.zincbox.tscs.data.repository.SourceDiscoveryService.DEFAULT_INDEX_SERVERS
-    val defaultDirect = me.zincbox.tscs.data.repository.SourceDiscoveryService.DEFAULT_SOURCE_SERVER
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -367,44 +331,16 @@ private fun SourceServerDialog(
             )
             Spacer(Modifier.height(16.dp))
 
-            // Mode toggle: SegmentedButton row
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                SegmentedButton(
-                    selected = localUseIndex,
-                    onClick = { localUseIndex = true },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                ) { Text(stringResource(R.string.settings_source_mode_index)) }
-                SegmentedButton(
-                    selected = !localUseIndex,
-                    onClick = { localUseIndex = false },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                ) { Text(stringResource(R.string.settings_source_mode_direct)) }
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            if (localUseIndex) {
-                OutlinedTextField(
-                    value = localIndexServers,
-                    onValueChange = { localIndexServers = it },
-                    label = { Text(stringResource(R.string.settings_index_servers_label)) },
-                    placeholder = { Text(defaultIndex, maxLines = 1) },
-                    supportingText = { Text(stringResource(R.string.settings_source_empty_default)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = false,
-                    maxLines = 3,
-                )
-            } else {
-                OutlinedTextField(
-                    value = localSourceServer,
-                    onValueChange = { localSourceServer = it },
-                    label = { Text(stringResource(R.string.settings_direct_server_label)) },
-                    placeholder = { Text(defaultDirect) },
-                    supportingText = { Text(stringResource(R.string.settings_source_empty_default)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
-            }
+            OutlinedTextField(
+                value = localIndexServers,
+                onValueChange = { localIndexServers = it },
+                label = { Text(stringResource(R.string.settings_index_servers_label)) },
+                placeholder = { Text(defaultIndex, maxLines = 1) },
+                supportingText = { Text(stringResource(R.string.settings_source_empty_default)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = false,
+                maxLines = 3,
+            )
 
             Spacer(Modifier.height(16.dp))
 
@@ -415,12 +351,7 @@ private fun SourceServerDialog(
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.btn_cancel)) }
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = {
-                    onUseIndexChanged(localUseIndex)
-                    if (localUseIndex) {
-                        onIndexServersChanged(localIndexServers)
-                    } else {
-                        onSourceServerChanged(localSourceServer)
-                    }
+                    onIndexServersChanged(localIndexServers)
                     onDismiss()
                 }) { Text(stringResource(R.string.btn_save)) }
             }
