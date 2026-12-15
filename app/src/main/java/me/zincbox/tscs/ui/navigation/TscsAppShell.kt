@@ -461,6 +461,7 @@ private fun CompactShell(
             onPackClick = { id -> navController.navigate("pack/$id") },
             onUploaderClick = { email -> navController.navigate("uploader/$email") },
             onNavigateToTrainSwitch = { packId -> navController.navigate("train_switch?packId=${packId ?: ""}") },
+            onRequestFullReload = onRequestFullReload,
         )
     }
 }
@@ -631,6 +632,7 @@ private fun WideShell(
                                 popUpTo("empty") { inclusive = false }
                             }
                         },
+                        onRequestFullReload = onRequestFullReload,
                     )
                 }
             }
@@ -647,6 +649,7 @@ private fun NavGraphBuilder.detailRoutes(
     onPackClick: (String) -> Unit,
     onUploaderClick: (String) -> Unit,
     onNavigateToTrainSwitch: (String?) -> Unit,
+    onRequestFullReload: () -> Unit = {},
 ) {
     composable(
         route = "pack/{packId}",
@@ -661,6 +664,7 @@ private fun NavGraphBuilder.detailRoutes(
             onPackClick = onPackClick,
             onUploaderClick = onUploaderClick,
             onNavigateToTrainSwitch = { onNavigateToTrainSwitch(packId) },
+            onRequestFullReload = onRequestFullReload,
         )
     }
     composable(

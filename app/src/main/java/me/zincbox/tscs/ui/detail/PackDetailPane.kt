@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -77,6 +78,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import android.os.PowerManager
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.database.DownloadStatus
@@ -89,7 +91,7 @@ import me.zincbox.tscs.ui.component.BadgeStatus
 import me.zincbox.tscs.ui.component.ClickableMetadataRow
 import me.zincbox.tscs.ui.component.MetadataRow
 import me.zincbox.tscs.ui.component.PlatformBadge
-import me.zincbox.tscs.ui.component.RichContentRenderer
+import me.zincbox.tscs.ui.component.richtext.HtmlRichText
 import me.zincbox.tscs.ui.theme.AppBarTeal
 import me.zincbox.tscs.ui.theme.LocalHqImageLoader
 import me.zincbox.tscs.ui.theme.OnAppBarTeal
@@ -109,6 +111,7 @@ fun PackDetailPane(
     onPackClick: ((String) -> Unit)? = null,
     onUploaderClick: ((String) -> Unit)? = null,
     onNavigateToTrainSwitch: (() -> Unit)? = null,
+    onRequestFullReload: (() -> Unit)? = null,
     viewModel: PackDetailViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(identifier) { viewModel.loadPack(identifier) }
@@ -122,9 +125,15 @@ fun PackDetailPane(
     var zoomMediaUrl by remember { mutableStateOf<String?>(null) }
     var showComments by rememberSaveable { mutableStateOf(false) }
 
-    // Zoom media dialog
+    val batteryContext = LocalContext.current
+    val isBatteryRestricted = remember(batteryContext) {
+        val pm = batteryContext.getSystemService(PowerManager::class.java)
+        pm != null && !pm.isIgnoringBatteryOptimizations(batteryContext.packageName)
+    }
+
+    // Zoom image dialog (lightbox)
     zoomMediaUrl?.let { url ->
-        ZoomMediaDialog(url = url, onDismiss = { zoomMediaUrl = null })
+        me.zincbox.tscs.ui.component.ZoomImageDialog(url = url, onDismiss = { zoomMediaUrl = null })
     }
 
     // Uninstall confirmation dialog
@@ -458,12 +467,13 @@ fun PackDetailPane(
                     CircularProgressIndicator()
                 }
             } else {
-                RichContentRenderer(
-                    html = currentState.descriptionHtml,
-                    configurator = configurator,
-                    onExternalUrl = onExternalUrl,
-                    onZoomMedia = { zoomMediaUrl = it },
-                )
+                if (!currentState.descriptionHtml.isNullOrBlank()) {
+                    HtmlRichText(
+                        html = currentState.descriptionHtml!!,
+                        onLinkClick = onExternalUrl,
+                        onImageClick = { zoomMediaUrl = it },
+                    )
+                }
             }
         }
 
@@ -521,6 +531,42 @@ fun PackDetailPane(
 
             Spacer(Modifier.height(12.dp))
 
+            // Offline banner
+            if (currentState.isOffline) {
+                androidx.compose.material3.Card(
+                    colors = androidx.compose.material3.CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(12.dp),
+                    ) {
+                        Icon(
+                            Icons.Default.WifiOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            stringResource(R.string.detail_offline_no_download),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (onRequestFullReload != null) {
+                            TextButton(onClick = onRequestFullReload) {
+                                Text(stringResource(R.string.settings_refresh_data))
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+
             // Platform action cards
             Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                 val sortedPlatforms = currentState.platformStates.keys.sortedByDescending {
@@ -533,6 +579,8 @@ fun PackDetailPane(
                         state = pState,
                         isEffective = platform == currentState.effectivePlatform,
                         disallowSwitchTrain = currentState.disallowSwitchTrain,
+                        detectedPlatform = currentState.effectivePlatform,
+                        isBatteryRestricted = isBatteryRestricted,
                         onDownload = {
                             viewModel.startDownload(platform, pState.latestFile, InstallMode.INSTALL)
                         },

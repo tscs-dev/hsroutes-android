@@ -24,7 +24,6 @@ data class SettingsUiState(
     val popSort: Boolean = false,
     val useUgcSource: Boolean = true,
     val indexServers: String = "",
-    val targetGameMode: String = "AUTO",
     val closeAfterLaunch: Boolean = false,
     val detectedGameLabel: String = "",
     val uuid: String = "",
@@ -47,7 +46,6 @@ class SettingsViewModel @Inject constructor(
             prefs.popSort,
             prefs.useUgcSource,
             prefs.indexServers,
-            prefs.targetGameMode,
             prefs.closeAfterLaunch,
             identityManager.currentUuid,
             gameDetector.detectedGame,
@@ -57,10 +55,9 @@ class SettingsViewModel @Inject constructor(
         val popSort = args[1] as Boolean
         val useUgc = args[2] as Boolean
         val indexServers = args[3] as String?
-        val gameMode = args[4] as String
-        val closeAfter = args[5] as Boolean
-        val uuid = args[6] as String
-        val detected = args[7] as me.zincbox.tscs.core.storage.DetectedGame
+        val closeAfter = args[4] as Boolean
+        val uuid = args[5] as String
+        val detected = args[6] as me.zincbox.tscs.core.storage.DetectedGame
 
         val detectedLabel = when (detected) {
             me.zincbox.tscs.core.storage.DetectedGame.HMMSIM2 -> context.getString(R.string.detected_game_hmmsim2)
@@ -74,7 +71,6 @@ class SettingsViewModel @Inject constructor(
             popSort = popSort,
             useUgcSource = useUgc,
             indexServers = indexServers ?: "",
-            targetGameMode = gameMode,
             closeAfterLaunch = closeAfter,
             detectedGameLabel = detectedLabel,
             uuid = uuid,
@@ -87,7 +83,6 @@ class SettingsViewModel @Inject constructor(
     fun setPopSort(v: Boolean) = viewModelScope.launch { prefs.setPopSort(v) }
     fun setUseUgcSource(v: Boolean) = viewModelScope.launch { prefs.setUseUgcSource(v) }
     fun setIndexServers(v: String) = viewModelScope.launch { prefs.setIndexServers(v) }
-    fun setTargetGameMode(v: String) = viewModelScope.launch { prefs.setTargetGameMode(v) }
     fun setCloseAfterLaunch(v: Boolean) = viewModelScope.launch { prefs.setCloseAfterLaunch(v) }
 
     fun getDiagnosticLog(): List<AppLogger.LogEntry> = logger.snapshot()

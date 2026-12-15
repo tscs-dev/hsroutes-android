@@ -51,7 +51,7 @@ import me.zincbox.tscs.ui.component.AVATAR_PALETTE
 import me.zincbox.tscs.ui.component.ClickableMetadataRow
 import me.zincbox.tscs.ui.component.MetadataRow
 import me.zincbox.tscs.ui.component.PackCard
-import me.zincbox.tscs.ui.component.RichContentRenderer
+import me.zincbox.tscs.ui.component.richtext.HtmlRichText
 import me.zincbox.tscs.ui.component.avatarColorIndex
 import me.zincbox.tscs.ui.component.deriveInitials
 import me.zincbox.tscs.ui.theme.AppBarTeal
@@ -78,7 +78,7 @@ fun UploaderProfilePane(
     var zoomMediaUrl by remember { mutableStateOf<String?>(null) }
 
     zoomMediaUrl?.let { url ->
-        me.zincbox.tscs.ui.detail.ZoomMediaDialog(url = url, onDismiss = { zoomMediaUrl = null })
+        me.zincbox.tscs.ui.component.ZoomImageDialog(url = url, onDismiss = { zoomMediaUrl = null })
     }
 
     Scaffold(
@@ -191,12 +191,13 @@ fun UploaderProfilePane(
                             CircularProgressIndicator()
                         }
                     } else {
-                        RichContentRenderer(
-                            html = state.descriptionHtml,
-                            configurator = configurator,
-                            onExternalUrl = onExternalUrl,
-                            onZoomMedia = { zoomMediaUrl = it },
-                        )
+                        if (!state.descriptionHtml.isNullOrBlank()) {
+                            HtmlRichText(
+                                html = state.descriptionHtml!!,
+                                onLinkClick = onExternalUrl,
+                                onImageClick = { zoomMediaUrl = it },
+                            )
+                        }
                     }
                 }
             }

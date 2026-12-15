@@ -7,10 +7,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.Version
-import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -41,25 +40,14 @@ enum class DetectedGame {
 @Singleton
 class GameEnvironmentDetector @Inject constructor(
     @ApplicationContext private val context: Context,
-    prefs: AppPreferencesDataSource,
 ) {
     private val _detectedGame = MutableStateFlow(DetectedGame.NONE)
     val detectedGame: StateFlow<DetectedGame> = _detectedGame.asStateFlow()
 
     /**
-     * The effective target platform, combining auto-detection with the
-     * user's `targetGameMode` preference (AUTO / FORCE_HMMSIM2 / FORCE_HMMSIM_LEGACY).
+     * The effective target platform derived from auto-detection.
      */
-    val effectivePlatform: Flow<GamePlatform?> = combine(
-        _detectedGame,
-        prefs.targetGameMode,
-    ) { detected, mode ->
-        when (mode) {
-            "FORCE_HMMSIM2" -> GamePlatform.HMMSIM
-            "FORCE_HMMSIM_LEGACY" -> GamePlatform.HMMSIM_LEGACY
-            else -> detected.primaryPlatform
-        }
-    }
+    val effectivePlatform: Flow<GamePlatform?> = _detectedGame.map { it.primaryPlatform }
 
     /** Re-queries the PackageManager and updates [detectedGame]. */
     fun refresh() {

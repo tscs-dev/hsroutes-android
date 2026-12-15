@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import me.zincbox.tscs.R
 import me.zincbox.tscs.data.dto.UpdateV2Info
-import me.zincbox.tscs.ui.component.MarkdownText
+import me.zincbox.tscs.ui.component.richtext.MarkdownText
 
 /**
  * Bottom sheet content for the app update prompt.

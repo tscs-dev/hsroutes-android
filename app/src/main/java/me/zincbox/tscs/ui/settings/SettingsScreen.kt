@@ -138,34 +138,11 @@ fun SettingsScreen(
         // ── Section: 游戏 ──────────────────────────────────────
         SectionHeader(stringResource(R.string.settings_section_game))
 
-        // Target game mode dropdown
-        var gameModeExpanded by remember { mutableStateOf(false) }
-        val gameModeLabel = when (state.targetGameMode) {
-            "FORCE_HMMSIM2" -> "Hmmsim 2"
-            "FORCE_HMMSIM_LEGACY" -> "Hmmsim Legacy"
-            else -> stringResource(R.string.settings_game_mode_auto)
-        }
-        Box {
-            ListItem(
-                leadingContent = settingsLeadingContent(null),
-                supportingContent = { Text(stringResource(R.string.settings_game_mode_desc, gameModeLabel, state.detectedGameLabel)) },
-                modifier = Modifier.clickable { gameModeExpanded = true },
-            ) { Text(stringResource(R.string.settings_game_mode)) }
-            DropdownMenu(
-                expanded = gameModeExpanded,
-                onDismissRequest = { gameModeExpanded = false },
-            ) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.settings_game_mode_auto)) }, onClick = {
-                    viewModel.setTargetGameMode("AUTO"); gameModeExpanded = false
-                })
-                DropdownMenuItem(text = { Text("Hmmsim 2") }, onClick = {
-                    viewModel.setTargetGameMode("FORCE_HMMSIM2"); gameModeExpanded = false
-                })
-                DropdownMenuItem(text = { Text("Hmmsim Legacy") }, onClick = {
-                    viewModel.setTargetGameMode("FORCE_HMMSIM_LEGACY"); gameModeExpanded = false
-                })
-            }
-        }
+        // Detected game (read-only info)
+        ListItem(
+            leadingContent = settingsLeadingContent(null),
+            supportingContent = { Text(state.detectedGameLabel) },
+        ) { Text(stringResource(R.string.settings_detected_game)) }
 
         SwitchListItem(
             title = stringResource(R.string.settings_close_after_launch),

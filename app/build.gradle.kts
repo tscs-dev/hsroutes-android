@@ -101,6 +101,9 @@ dependencies {
     implementation(libs.coil3.compose)
     implementation(libs.coil3.network.okhttp)
 
+    // Ksoup HTML parser
+    implementation(libs.ksoup.html)
+
     // Testing
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

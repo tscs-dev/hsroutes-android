@@ -70,6 +70,8 @@ fun PlatformActionCard(
     state: DetailPlatformState,
     isEffective: Boolean,
     disallowSwitchTrain: Boolean,
+    detectedPlatform: GamePlatform?,
+    isBatteryRestricted: Boolean,
     onDownload: () -> Unit,
     onUpdate: () -> Unit,
     onUninstall: () -> Unit,
@@ -166,8 +168,28 @@ fun PlatformActionCard(
             }
 
             // ── Footer (Actions) ─────────────────────────────────────────────
-            if (showFooter) {
+            // ── Hints (above action buttons) ────────────────────────────────
+            val showPlatformMismatch = detectedPlatform != null && detectedPlatform != platform
+            val showBatteryHint = (isSpinning || isPaused) && isBatteryRestricted
+            val showHlImportHint = platform == GamePlatform.HMMSIM_LEGACY && state.installedVersion != null
+            val showHints = showPlatformMismatch || showBatteryHint || showHlImportHint
+
+            if (showHints || showFooter) {
                 HorizontalDivider(thickness = 1.dp, color = dividerColor)
+            }
+
+            if (showHints) {
+                FooterHints(
+                    platform = platform,
+                    detectedPlatform = detectedPlatform,
+                    showPlatformMismatch = showPlatformMismatch,
+                    showBatteryHint = showBatteryHint,
+                    showHlImportHint = showHlImportHint,
+                    isIdle = !isSpinning && !isPaused && !isFailed && state.installedVersion == null && task == null,
+                )
+            }
+
+            if (showFooter) {
                 CardFooter(
                     platform = platform,
                     state = state,
@@ -376,25 +398,7 @@ private fun IdleSpecContent(
             }
         }
 
-        if (platform == GamePlatform.HMMSIM_LEGACY && state.installedVersion != null) {
-            Spacer(Modifier.height(10.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Info,
-                    contentDescription = null,
-                    tint = colors.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = stringResource(R.string.detail_hl_import_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                )
-            }
-        }
+        // HL import hint moved to FooterHints
     }
 }
 
@@ -727,5 +731,90 @@ private fun ResponsiveUpdatableFooter(
                 y = (height - chosenRight.height) / 2,
             )
         }
+    }
+}
+
+// ── Footer Hints ─────────────────────────────────────────────────────────
+
+@Composable
+private fun FooterHints(
+    platform: GamePlatform,
+    detectedPlatform: GamePlatform?,
+    showPlatformMismatch: Boolean,
+    showBatteryHint: Boolean,
+    showHlImportHint: Boolean,
+    isIdle: Boolean,
+) {
+    val colors = MaterialTheme.colorScheme
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (showPlatformMismatch && detectedPlatform != null) {
+            val (bg, fg) = if (isIdle) {
+                colors.surfaceVariant to colors.onSurfaceVariant
+            } else {
+                colors.secondaryContainer to colors.onSecondaryContainer
+            }
+            val thisPlatformName = when (platform) {
+                GamePlatform.HMMSIM -> "Hmmsim 2"
+                GamePlatform.HMMSIM_LEGACY -> "Hmmsim Legacy"
+            }
+            val detectedName = when (detectedPlatform) {
+                GamePlatform.HMMSIM -> "Hmmsim 2"
+                GamePlatform.HMMSIM_LEGACY -> "Hmmsim Legacy"
+            }
+            HintBand(
+                text = stringResource(R.string.detail_hint_platform_mismatch, thisPlatformName, detectedName),
+                backgroundColor = bg,
+                contentColor = fg,
+                icon = Icons.Outlined.Info,
+            )
+        }
+
+        if (showBatteryHint) {
+            HintBand(
+                text = stringResource(R.string.detail_hint_battery_restricted),
+                backgroundColor = colors.tertiaryContainer,
+                contentColor = colors.onTertiaryContainer,
+                icon = Icons.Outlined.Info,
+            )
+        }
+
+        if (showHlImportHint) {
+            HintBand(
+                text = stringResource(R.string.detail_hl_import_hint),
+                backgroundColor = colors.secondaryContainer,
+                contentColor = colors.onSecondaryContainer,
+                icon = Icons.Outlined.Info,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HintBand(
+    text: String,
+    backgroundColor: Color,
+    contentColor: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+) {
+    Row(
+        verticalAlignment = Alignment.Top,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(backgroundColor)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = contentColor,
+        )
     }
 }

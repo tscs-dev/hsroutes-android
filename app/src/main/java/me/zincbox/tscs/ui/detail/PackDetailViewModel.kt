@@ -72,6 +72,7 @@ data class PackDetailUiState(
     val homepage: String = "",
     val autoOpen: Boolean = false,
     val disallowSwitchTrain: Boolean = false,
+    val isOffline: Boolean = false,
 )
 
 @HiltViewModel
@@ -168,6 +169,7 @@ class PackDetailViewModel @Inject constructor(
             homepage = detail?.homepage ?: "",
             autoOpen = detail?.autoOpen ?: false,
             disallowSwitchTrain = detail?.disallowSwitchTrain ?: false,
+            isOffline = catalog.isOfflineSnapshot,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PackDetailUiState())
 

@@ -30,7 +30,6 @@ class AppPreferencesDataSource @Inject constructor(
         val USE_UGC_SOURCE = booleanPreferencesKey("useUGCSource")
         val CHOOSE_SOURCE = booleanPreferencesKey("chooseSource")
         val INDEX_SERVERS = stringPreferencesKey("indexServers")
-        val TARGET_GAME_MODE = stringPreferencesKey("targetGameMode")
         val CUSTOM_HMM_DIR = stringPreferencesKey("customHmmDir")
         val CLOSE_AFTER_LAUNCH = booleanPreferencesKey("closeAfterLaunchGame")
     }
@@ -42,7 +41,6 @@ class AppPreferencesDataSource @Inject constructor(
     val useUgcSource: Flow<Boolean> = store.data.map { it[Keys.USE_UGC_SOURCE] ?: true }
     val chooseSource: Flow<Boolean> = store.data.map { it[Keys.CHOOSE_SOURCE] ?: true }
     val indexServers: Flow<String?> = store.data.map { it[Keys.INDEX_SERVERS] }
-    val targetGameMode: Flow<String> = store.data.map { it[Keys.TARGET_GAME_MODE] ?: "AUTO" }
     val customHmmDir: Flow<String?> = store.data.map { it[Keys.CUSTOM_HMM_DIR] }
     val closeAfterLaunch: Flow<Boolean> = store.data.map { it[Keys.CLOSE_AFTER_LAUNCH] ?: false }
 
@@ -62,10 +60,6 @@ class AppPreferencesDataSource @Inject constructor(
 
     suspend fun setIndexServers(value: String) {
         store.edit { it[Keys.INDEX_SERVERS] = value }
-    }
-
-    suspend fun setTargetGameMode(value: String) {
-        store.edit { it[Keys.TARGET_GAME_MODE] = value }
     }
 
     suspend fun setCustomHmmDir(path: String?) {
