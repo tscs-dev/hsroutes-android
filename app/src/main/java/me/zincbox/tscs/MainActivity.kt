@@ -18,7 +18,7 @@ import me.zincbox.tscs.ui.PendingAction
 import me.zincbox.tscs.ui.navigation.TscsAppShell
 import me.zincbox.tscs.ui.splash.SplashChecklistScreen
 import me.zincbox.tscs.ui.theme.HSRoutesTheme
-import me.zincbox.tscs.ui.theme.LocalHqImageLoader
+import me.zincbox.tscs.ui.theme.LocalLqImageLoader
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     val totalUpdatable by mainVm.totalUpdatable.collectAsState()
                     CompositionLocalProvider(
-                        LocalHqImageLoader provides mainVm.hqImageLoader,
+                        LocalLqImageLoader provides mainVm.lqImageLoader,
                     ) {
                         TscsAppShell(
                             gameDetector = mainVm.gameDetector,

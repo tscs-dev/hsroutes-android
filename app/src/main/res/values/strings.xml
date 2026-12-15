@@ -139,7 +139,7 @@
     <string name="detail_col_size">大小</string>
     <string name="detail_status_latest">已是最新</string>
     <string name="detail_status_downloaded">已下载</string>
-    <string name="detail_hl_import_hint">位于 HSRoutesDownload，需在 Hmmsim 软件内选择导入</string>
+    <string name="detail_hl_import_hint">Hmmsim Legacy 内容无法自动安装；文件已下载到 HSRoutesDownload，需要在 Hmmsim Legacy 软件内手动选择导入；导入后可删除文件</string>
     <string name="detail_hint_platform_mismatch">此版本适用于 %1$s，您当前安装的是 %2$s，需安装对应软件后才能使用</string>
     <string name="detail_hint_battery_restricted">系统省电策略可能导致切屏/熄屏时下载中断。可在系统设置中将 HSRoutes 的省电策略调整为不受限制</string>
     <string name="detail_offline_no_download">当前为离线模式，无法下载</string>
@@ -191,7 +191,7 @@
     <string name="cd_copy_uuid">复制 UUID</string>
     <string name="settings_diag_log">诊断日志</string>
     <string name="settings_diag_log_desc">查看启动与同步诊断日志</string>
-    <string name="settings_version">当前版本 %s</string>
+    <string name="settings_version">%s v%s</string>
     <string name="settings_license">本软件以 GNU General Public License v3 授权开放源代码</string>
     <string name="settings_source_dialog_title">源服务器配置</string>
     <string name="settings_index_servers_label">索引服务器 (逗号分隔主备)</string>

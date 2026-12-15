@@ -37,7 +37,7 @@ annotation class HqDiskCache
 object ImageModule {
 
     private const val LQ_CACHE_MAX_BYTES = 50L * 1024 * 1024  // 50 MB
-    private const val HQ_CACHE_MAX_BYTES = 100L * 1024 * 1024 // 100 MB
+    private const val HQ_CACHE_MAX_BYTES = 150L * 1024 * 1024 // 150 MB
 
     @Provides
     @Singleton

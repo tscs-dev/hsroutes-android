@@ -4,11 +4,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import coil3.ImageLoader
 
 /**
- * CompositionLocal providing the high-quality ImageLoader (HQ DiskCache).
- * Used for detail-page header images and list fallback when thumbnailLq is absent.
+ * CompositionLocal providing the low-quality ImageLoader (LQ DiskCache).
+ * Used only for list thumbnails via `thumbnailLq`.
  *
- * The default (singleton) ImageLoader uses the LQ DiskCache for list thumbnails.
+ * The default (singleton) ImageLoader uses the HQ DiskCache and is suitable
+ * for detail-page images, zoom dialogs, description content images, etc.
  */
-val LocalHqImageLoader = staticCompositionLocalOf<ImageLoader> {
-    error("No HQ ImageLoader provided. Wrap your content in CompositionLocalProvider.")
+val LocalLqImageLoader = staticCompositionLocalOf<ImageLoader> {
+    error("No LQ ImageLoader provided. Wrap your content in CompositionLocalProvider.")
 }

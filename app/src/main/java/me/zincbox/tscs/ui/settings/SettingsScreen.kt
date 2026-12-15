@@ -1,5 +1,10 @@
 package me.zincbox.tscs.ui.settings
 
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.os.Build
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -57,9 +62,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.filled.Copyright
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.painterResource
+import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.drawable.toBitmap
+import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import kotlinx.coroutines.delay
 import me.zincbox.tscs.R
+import java.time.Year
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
@@ -72,6 +88,7 @@ fun SettingsScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val clipboardManager = LocalClipboardManager.current
+    val context = LocalContext.current
 
     // Source server edit dialog
     var showSourceDialog by remember { mutableStateOf(false) }
@@ -156,10 +173,26 @@ fun SettingsScreen(
         // ── Section: 诊断与关于 ──────────────────────────────────
         SectionHeader(stringResource(R.string.settings_section_about))
 
-        // Version info (no manual update check — updates are handled at startup)
+        // Version info
         ListItem(
-            leadingContent = settingsLeadingContent(null),
-        ) { Text(stringResource(R.string.settings_version, state.appVersion)) }
+            leadingContent = {
+                Icon(
+                    painter = adaptiveIconPainterResource(id = R.mipmap.ic_launcher),
+                    contentDescription = stringResource(R.string.app_name),
+                    modifier = Modifier.size(24.dp)
+                )
+            },
+        ) { Text(stringResource(R.string.settings_version, stringResource(R.string.app_name), state.appVersion)) }
+
+        ListItem(
+            leadingContent = settingsLeadingContent(Icons.Default.Copyright),
+            supportingContent = { Text("www.zbx1425.cn") },
+            onClick = {
+                try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, "https://www.zbx1425.cn".toUri()))
+                } catch (_: Exception) { }
+            }
+        ) { Text("Zbx1425 2020-${Year.now().value}") }
 
         ListItem(
             leadingContent = settingsLeadingContent(null),
@@ -333,5 +366,22 @@ private fun IndexServerDialog(
                 }) { Text(stringResource(R.string.btn_save)) }
             }
         }
+    }
+}
+
+@SuppressLint("ObsoleteSdkInt")
+@Composable
+private fun adaptiveIconPainterResource(@DrawableRes id: Int): Painter {
+    val res = LocalResources.current
+    val theme = LocalContext.current.theme
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val adaptiveIcon = ResourcesCompat.getDrawable(res, id, theme) as? AdaptiveIconDrawable
+        if (adaptiveIcon != null) {
+            BitmapPainter(adaptiveIcon.toBitmap().asImageBitmap())
+        } else {
+            painterResource(id)
+        }
+    } else {
+        painterResource(id)
     }
 }

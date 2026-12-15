@@ -27,7 +27,7 @@ data class SettingsUiState(
     val closeAfterLaunch: Boolean = false,
     val detectedGameLabel: String = "",
     val uuid: String = "",
-    val appVersion: String = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+    val appVersion: String = BuildConfig.VERSION_NAME,
 )
 
 @HiltViewModel

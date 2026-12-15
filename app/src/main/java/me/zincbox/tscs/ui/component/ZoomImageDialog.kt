@@ -70,16 +70,9 @@ fun ZoomImageDialog(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(url)
-                    .crossfade(true)
-                    .build(),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                onState = { state ->
-                    isLoaded = state is AsyncImagePainter.State.Success
-                },
+            // Gesture + zoom wrapper — white bg and image scale together
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxSize()
                     .pointerInput(Unit) {
@@ -97,7 +90,29 @@ fun ZoomImageDialog(
                         translationX = offset.x,
                         translationY = offset.y,
                     ),
-            )
+            ) {
+                // White backing for transparent images — fades in with the image
+                AnimatedVisibility(
+                    visible = isLoaded,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                ) {
+                    Box(Modifier.fillMaxSize().background(Color.White))
+                }
+
+                AsyncImage(
+                    model = ImageRequest.Builder(LocalContext.current)
+                        .data(url)
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    onState = { state ->
+                        isLoaded = state is AsyncImagePainter.State.Success
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
 
             // Loading spinner
             AnimatedVisibility(

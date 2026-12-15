@@ -7,15 +7,15 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import dagger.hilt.android.HiltAndroidApp
 import me.zincbox.tscs.data.transfer.DownloadNotificationManager
-import me.zincbox.tscs.di.LqImageLoaderQualifier
+import me.zincbox.tscs.di.HqImageLoaderQualifier
 import javax.inject.Inject
 
 @HiltAndroidApp
 class TscsApplication : Application(), SingletonImageLoader.Factory, Configuration.Provider {
 
     @Inject
-    @LqImageLoaderQualifier
-    lateinit var lqImageLoader: ImageLoader
+    @HqImageLoaderQualifier
+    lateinit var hqImageLoader: ImageLoader
 
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
@@ -30,5 +30,5 @@ class TscsApplication : Application(), SingletonImageLoader.Factory, Configurati
             .setWorkerFactory(workerFactory)
             .build()
 
-    override fun newImageLoader(context: android.content.Context): ImageLoader = lqImageLoader
+    override fun newImageLoader(context: android.content.Context): ImageLoader = hqImageLoader
 }

@@ -195,7 +195,7 @@ private fun RenderImage(block: RichBlock.Image, onImageClick: ((String) -> Unit)
     val maxHeightPx = if (windowHeightPx > 0) {
         (windowHeightPx / 2).coerceAtLeast(1)
     } else {
-        with(density) { 480.dp.roundToPx() }
+        with(density) { 640.dp.roundToPx() }
     }
     val maxHeightDp = with(density) { maxHeightPx.toDp() }
 

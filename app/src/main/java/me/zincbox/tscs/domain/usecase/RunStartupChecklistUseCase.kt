@@ -15,6 +15,7 @@ import me.zincbox.tscs.core.storage.ExternalWorkspace
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
 import me.zincbox.tscs.data.repository.CatalogRepository
+import me.zincbox.tscs.data.repository.ContentRepository
 import me.zincbox.tscs.data.repository.SourceDiscoveryResult
 import me.zincbox.tscs.data.repository.SourceDiscoveryService
 import me.zincbox.tscs.data.repository.UgcRepository
@@ -47,6 +48,7 @@ class RunStartupChecklistUseCase @Inject constructor(
     private val inventoryManager: HmmsimInventoryManager,
     private val sourceDiscovery: SourceDiscoveryService,
     private val catalogRepository: CatalogRepository,
+    private val contentRepository: ContentRepository,
     private val ugcRepository: UgcRepository,
     private val interceptor: ClientMetadataInterceptor,
     private val prefs: AppPreferencesDataSource,
@@ -70,6 +72,9 @@ class RunStartupChecklistUseCase @Inject constructor(
         skipPermissionPhase: Boolean = false,
         notificationResult: NotificationPhaseResult = NotificationPhaseResult.NEEDS_CHECK,
     ) {
+        // Clear stale description HTML so a reload fetches fresh content
+        contentRepository.clearCache()
+
         if (!skipPermissionPhase) {
             state.updateTask(TASK_PERMISSION) { it.copy(status = TaskStatus.RUNNING) }
             state.update { it.copy(phase = ChecklistPhase.PERMISSION_STORAGE) }

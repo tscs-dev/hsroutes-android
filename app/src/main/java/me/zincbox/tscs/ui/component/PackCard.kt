@@ -23,16 +23,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.SingletonImageLoader
-import coil3.compose.AsyncImage
-import coil3.compose.LocalPlatformContext
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -40,7 +36,7 @@ import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.domain.model.PlatformLocalState
 import me.zincbox.tscs.domain.model.RichPack
-import me.zincbox.tscs.ui.theme.LocalHqImageLoader
+import me.zincbox.tscs.ui.theme.LocalLqImageLoader
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -72,29 +68,24 @@ fun PackCard(
         ) {
             val lqUrl = pack.catalog.thumbnailLq.ifBlank { null }
             val fullUrl = pack.catalog.thumbnail.ifBlank { null }
-            val hasLq = lqUrl != null
-            val hqImageLoader = LocalHqImageLoader.current
-            val platformContext = LocalPlatformContext.current
-            val imageLoader = if (hasLq) {
-                SingletonImageLoader.get(platformContext)
-            } else {
-                hqImageLoader
-            }
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(if (hasLq) lqUrl else fullUrl)
-                    .placeholderMemoryCacheKey(fullUrl)
+            val hasImage = lqUrl != null || fullUrl != null
+
+            val imageModel = if (hasImage) {
+                ImageRequest.Builder(LocalContext.current)
+                    .data(lqUrl ?: fullUrl)
+                    .apply { if (lqUrl != null && fullUrl != null) placeholderMemoryCacheKey(fullUrl) }
                     .crossfade(true)
                     .memoryCachePolicy(CachePolicy.ENABLED)
-                    .build(),
+                    .build()
+            } else null
+
+            ShimmerAsyncImage(
+                model = imageModel,
                 contentDescription = name,
-                imageLoader = imageLoader,
-                placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
-                error = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
-                fallback = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
+                imageLoader = if (lqUrl != null) LocalLqImageLoader.current else null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .aspectRatio(4f / 3f),
+                noImageIconSize = 32.dp,
+                modifier = Modifier.aspectRatio(4f / 3f),
             )
 
             Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)) {

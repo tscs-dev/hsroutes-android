@@ -60,7 +60,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -75,7 +74,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
-import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import android.os.PowerManager
@@ -91,9 +89,9 @@ import me.zincbox.tscs.ui.component.BadgeStatus
 import me.zincbox.tscs.ui.component.ClickableMetadataRow
 import me.zincbox.tscs.ui.component.MetadataRow
 import me.zincbox.tscs.ui.component.PlatformBadge
+import me.zincbox.tscs.ui.component.ShimmerAsyncImage
 import me.zincbox.tscs.ui.component.richtext.HtmlRichText
 import me.zincbox.tscs.ui.theme.AppBarTeal
-import me.zincbox.tscs.ui.theme.LocalHqImageLoader
 import me.zincbox.tscs.ui.theme.OnAppBarTeal
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -275,19 +273,20 @@ fun PackDetailPane(
                     .background(AppBarTeal),
             ) {
                 // Image layer — shrinks and fades as the user scrolls
-                val hqImageLoader = LocalHqImageLoader.current
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
-                        .data(pack.thumbnail.ifBlank { null })
+                val hasImage = pack.thumbnail.isNotBlank()
+                val imageModel = if (hasImage) {
+                    ImageRequest.Builder(LocalContext.current)
+                        .data(pack.thumbnail)
                         .placeholderMemoryCacheKey(pack.thumbnailLq.ifBlank { null })
                         .crossfade(true)
-                        .build(),
+                        .build()
+                } else null
+
+                ShimmerAsyncImage(
+                    model = imageModel,
                     contentDescription = name,
-                    imageLoader = hqImageLoader,
-                    placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
-                    error = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
-                    fallback = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
                     contentScale = ContentScale.Crop,
+                    noImageIconSize = 48.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
@@ -458,7 +457,7 @@ fun PackDetailPane(
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(24.dp))
 
         // ── Description content ────────────────────────────────────
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {
@@ -476,6 +475,8 @@ fun PackDetailPane(
                 }
             }
         }
+
+        Spacer(Modifier.height(16.dp))
 
         // ── Tabs + Download section (min height = screen height) ───
         val ugcAvailable = currentState.ugcWebUrl != null
