@@ -2,6 +2,7 @@ package me.zincbox.tscs.ui.component
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -219,12 +220,29 @@ private fun AlignedListLayout(
         modifier = modifier,
         content = {
             items.forEach { item ->
-                Text(
-                    text = item.marker,
-                    style = markerStyle,
-                    color = markerColor,
-                    softWrap = false,
-                )
+                if (ordered) {
+                    Row {
+                        Text(
+                            text = item.marker.removeSuffix("."),
+                            style = markerStyle.copy(fontFeatureSettings = "\"tnum\", \"kern\" 0"),
+                            color = markerColor,
+                            softWrap = false,
+                        )
+                        Text(
+                            text = ".",
+                            style = markerStyle,
+                            color = markerColor,
+                            softWrap = false,
+                        )
+                    }
+                } else {
+                    Text(
+                        text = item.marker,
+                        style = markerStyle,
+                        color = markerColor,
+                        softWrap = false,
+                    )
+                }
                 Column {
                     renderItemBlocks(item.blocks)
                 }

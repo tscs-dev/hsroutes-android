@@ -245,7 +245,10 @@ class SourceDiscoveryService @Inject constructor(
     ): UpdateV2Info? {
         val remoteVersion = obj.stringOrNull("Version") ?: return null
         val homepage = obj.stringOrNull("Homepage") ?: return null
-        val descriptionUrl = obj.stringOrNull("Description")
+        // This might be better named as "Description".
+        // But "APIURL" naming is for HSRoutes v1 compatibility as it expects each "Server"
+        //   to have an "APIURL" field.
+        val descriptionUrl = obj.stringOrNull("APIURL")
 
         // Check if update is needed
         val needsUpdate = try {
