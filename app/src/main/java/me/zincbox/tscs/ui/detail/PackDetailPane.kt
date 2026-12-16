@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Comment
@@ -51,9 +49,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,11 +61,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,6 +73,16 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import android.os.PowerManager
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalWindowInfo
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.database.DownloadStatus
@@ -93,9 +99,12 @@ import me.zincbox.tscs.ui.component.ShimmerAsyncImage
 import me.zincbox.tscs.ui.component.richtext.HtmlRichText
 import me.zincbox.tscs.ui.theme.AppBarTeal
 import me.zincbox.tscs.ui.theme.OnAppBarTeal
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private const val TAB_DOWNLOAD = 0
 
@@ -223,7 +232,7 @@ fun PackDetailPane(
     // they stay in the composition tree and preserve positions across
     // detail <-> comments transitions.
     val scrollState = rememberScrollState()
-    var downloadSectionY by remember { mutableIntStateOf(0) }
+    val coroutineScope = rememberCoroutineScope()
     val expandedHeight = 220.dp
     val collapsedHeight = TopAppBarDefaults.LargeAppBarCollapsedHeight
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
@@ -261,6 +270,8 @@ fun PackDetailPane(
     val screenHeightDp = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
     val statusBarHeight = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
     val navBarHeight = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    val downloadSectionMinHeight = screenHeightDp - collapsedHeight - navBarHeight - statusBarHeight
+    val ugcAvailable = currentState.ugcWebUrl != null
 
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -342,275 +353,310 @@ fun PackDetailPane(
             }
         },
     ) { innerPadding ->
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(innerPadding)
-            .verticalScroll(scrollState),
-    ) {
-        // ── Author avatar row ───────────────────────────────────────
-        Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
-            val hasOrigin = pack.originLo.isNotBlank() || pack.originEn.isNotBlank()
-            val originName = if (currentState.preferEnglish && pack.originEn.isNotBlank())
-                pack.originEn else pack.originLo
-            val uploaderName = uploader?.let {
-                if (currentState.preferEnglish && it.nameEn.isNotBlank()) it.nameEn else it.nameLo
-            }
+        var viewportHeightPx by remember { mutableIntStateOf(0) }
+        var downloadContentTopY by remember { mutableIntStateOf(-1) }
+        var tabRowHeightPx by remember { mutableIntStateOf(0) }
+        val topSpacerPx = with(density) { 8.dp.roundToPx() }
 
-            if (hasOrigin) {
-                // Repost: origin author (display-only) + uploader (clickable)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AuthorAvatarChip(
-                        name = originName,
-                        role = stringResource(R.string.role_original_author),
-                    )
-                    Spacer(Modifier.width(16.dp))
-                    if (uploaderName != null) {
-                    AuthorAvatarChip(
-                        name = uploaderName,
-                        role = stringResource(R.string.role_repost_uploader),
-                        onClick = onUploaderClick?.let { click ->
-                            { click(pack.uploader) }
-                        },
-                    )
-                    }
-                }
-            } else if (uploaderName != null) {
-                // Original work: uploader as original author (clickable)
-                AuthorAvatarChip(
-                    name = uploaderName,
-                    role = stringResource(R.string.role_original_author),
-                    onClick = onUploaderClick?.let { click ->
-                        { click(pack.uploader) }
-                    },
-                )
-            }
-        }
-
-        // ── Title / badges / metadata ──────────────────────────────
-        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-            Spacer(Modifier.height(8.dp))
-            Text(name, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (ugcPop != null) {
-                    Icon(Icons.Default.Visibility, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(" ${ugcPop.view}", style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.width(12.dp))
-                    Icon(Icons.Default.Download, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(" ${ugcPop.download}", style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.width(12.dp))
-                }
-
-                if (pack.timestamp > 0) {
-                    val date = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date(pack.timestamp * 1000))
-                    Text(date, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(12.dp))
-                }
-
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for ((platform, _) in currentState.platformStates) {
-                        val pBadge = currentState.platformStates[platform]?.let { ps ->
-                            when {
-                                ps.downloadTask?.status in setOf(DownloadStatus.PENDING, DownloadStatus.RUNNING, DownloadStatus.VERIFYING) -> BadgeStatus.DOWNLOADING
-                                ps.hasUpdate -> BadgeStatus.HAS_UPDATE
-                                ps.installedVersion != null -> BadgeStatus.INSTALLED_LATEST
-                                else -> BadgeStatus.NOT_INSTALLED
-                            }
-                        } ?: BadgeStatus.NOT_INSTALLED
-                        PlatformBadge(
-                            platform = platform,
-                            status = pBadge,
-                            isEffective = platform == currentState.effectivePlatform,
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-            MetadataRow(stringResource(R.string.detail_label_id), pack.identifier)
-            val originEmail = currentState.detailResponse?.originEmail ?: ""
-            if (originEmail.isNotBlank()) {
-                MetadataRow(stringResource(R.string.detail_label_origin_contact), originEmail)
-                if (pack.uploader.isNotBlank()) {
-                    MetadataRow(stringResource(R.string.detail_label_repost_contact), pack.uploader)
-                }
-            } else if (pack.uploader.isNotBlank()) {
-                MetadataRow(stringResource(R.string.detail_label_contact), pack.uploader)
-            }
-            val packHomepage = currentState.homepage
-            val uploaderHomepage = uploader?.homepage ?: ""
-            if (packHomepage.isNotBlank()) {
-                ClickableMetadataRow(
-                    label = stringResource(R.string.detail_label_homepage),
-                    value = packHomepage,
-                    onClick = { onExternalUrl(packHomepage) },
-                )
-            }
-            if (uploaderHomepage.isNotBlank() && uploaderHomepage != packHomepage) {
-                ClickableMetadataRow(
-                    label = stringResource(R.string.detail_label_uploader_homepage),
-                    value = uploaderHomepage,
-                    onClick = { onExternalUrl(uploaderHomepage) },
-                )
-            }
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        // ── Description content ────────────────────────────────────
-        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-            if (currentState.isDetailLoading && currentState.descriptionHtml == null) {
-                Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-            } else {
-                if (!currentState.descriptionHtml.isNullOrBlank()) {
-                    HtmlRichText(
-                        html = currentState.descriptionHtml!!,
-                        onLinkClick = onExternalUrl,
-                        onImageClick = { zoomMediaUrl = it },
-                    )
+        val showBottomSticky by remember {
+            derivedStateOf {
+                if (viewportHeightPx == 0 || tabRowHeightPx == 0 || downloadContentTopY < 0) {
+                    true
+                } else {
+                    downloadContentTopY + topSpacerPx + tabRowHeightPx >
+                            scrollState.value + viewportHeightPx
                 }
             }
         }
 
-        Spacer(Modifier.height(16.dp))
-
-        // ── Tabs + Download section (min height = screen height) ───
-        val ugcAvailable = currentState.ugcWebUrl != null
-
-        Column(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = screenHeightDp - collapsedHeight - navBarHeight - statusBarHeight)
-                .onGloballyPositioned { coords ->
-                    downloadSectionY = coords.positionInParent().y.toInt()
-                },
+                .fillMaxSize()
+                .padding(innerPadding)
+                .onSizeChanged { viewportHeightPx = it.height },
         ) {
-            Spacer(Modifier.height(8.dp))
-
-            SecondaryScrollableTabRow(
-                selectedTabIndex = TAB_DOWNLOAD,
-                edgePadding = 16.dp,
-                modifier = Modifier.fillMaxWidth(),
-                indicator = {
-                    TabRowDefaults.SecondaryIndicator(
-                        modifier = Modifier.tabIndicatorOffset(
-                            selectedTabIndex = TAB_DOWNLOAD,
-                            matchContentSize = true
-                        ),
-                        height = 2.dp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                },
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState),
             ) {
-                LeadingIconTab(
-                    selected = true,
-                    onClick = { },
-                    icon = { Icon(
-                        Icons.Default.Inventory2,
-                        stringResource(R.string.tab_download),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ) },
-                    text = { Text(stringResource(R.string.tab_download)) },
-                )
-                if (ugcAvailable) {
-                    LeadingIconTab(
-                        selected = false,
-                        onClick = { showComments = true },
-                        icon = { Icon(
-                            Icons.AutoMirrored.Default.Comment,
-                            stringResource(R.string.tab_comments),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        ) },
-                        text = { Text(stringResource(R.string.tab_comments)) },
-                    )
+                // ── Author avatar row ───────────────────────────────
+                Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+                    val hasOrigin = pack.originLo.isNotBlank() || pack.originEn.isNotBlank()
+                    val originName = if (currentState.preferEnglish && pack.originEn.isNotBlank())
+                        pack.originEn else pack.originLo
+                    val uploaderName = uploader?.let {
+                        if (currentState.preferEnglish && it.nameEn.isNotBlank()) it.nameEn else it.nameLo
+                    }
+
+                    if (hasOrigin) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AuthorAvatarChip(
+                                name = originName,
+                                role = stringResource(R.string.role_original_author),
+                            )
+                            Spacer(Modifier.width(16.dp))
+                            if (uploaderName != null) {
+                                AuthorAvatarChip(
+                                    name = uploaderName,
+                                    role = stringResource(R.string.role_repost_uploader),
+                                    onClick = onUploaderClick?.let { click ->
+                                        { click(pack.uploader) }
+                                    },
+                                )
+                            }
+                        }
+                    } else if (uploaderName != null) {
+                        AuthorAvatarChip(
+                            name = uploaderName,
+                            role = stringResource(R.string.role_original_author),
+                            onClick = onUploaderClick?.let { click ->
+                                { click(pack.uploader) }
+                            },
+                        )
+                    }
                 }
-            }
 
-            Spacer(Modifier.height(12.dp))
+                // ── Title / badges / metadata ───────────────────────
+                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(name, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
 
-            // Offline banner
-            if (currentState.isOffline) {
-                androidx.compose.material3.Card(
-                    colors = androidx.compose.material3.CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(12.dp),
-                    ) {
-                        Icon(
-                            Icons.Default.WifiOff,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            stringResource(R.string.detail_offline_no_download),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (onRequestFullReload != null) {
-                            TextButton(onClick = onRequestFullReload) {
-                                Text(stringResource(R.string.settings_refresh_data))
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (ugcPop != null) {
+                            Icon(Icons.Default.Visibility, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(" ${ugcPop.view}", style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.width(12.dp))
+                            Icon(Icons.Default.Download, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(" ${ugcPop.download}", style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.width(12.dp))
+                        }
+
+                        if (pack.timestamp > 0) {
+                            val date = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date(pack.timestamp * 1000))
+                            Text(date, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(12.dp))
+                        }
+
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            for ((platform, _) in currentState.platformStates) {
+                                val pBadge = currentState.platformStates[platform]?.let { ps ->
+                                    when {
+                                        ps.downloadTask?.status in setOf(DownloadStatus.PENDING, DownloadStatus.RUNNING, DownloadStatus.VERIFYING) -> BadgeStatus.DOWNLOADING
+                                        ps.hasUpdate -> BadgeStatus.HAS_UPDATE
+                                        ps.installedVersion != null -> BadgeStatus.INSTALLED_LATEST
+                                        else -> BadgeStatus.NOT_INSTALLED
+                                    }
+                                } ?: BadgeStatus.NOT_INSTALLED
+                                PlatformBadge(
+                                    platform = platform,
+                                    status = pBadge,
+                                    isEffective = platform == currentState.effectivePlatform,
+                                )
                             }
                         }
                     }
+
+                    Spacer(Modifier.height(8.dp))
+                    MetadataRow(stringResource(R.string.detail_label_id), pack.identifier)
+                    val originEmail = currentState.detailResponse?.originEmail ?: ""
+                    if (originEmail.isNotBlank()) {
+                        MetadataRow(stringResource(R.string.detail_label_origin_contact), originEmail)
+                        if (pack.uploader.isNotBlank()) {
+                            MetadataRow(stringResource(R.string.detail_label_repost_contact), pack.uploader)
+                        }
+                    } else if (pack.uploader.isNotBlank()) {
+                        MetadataRow(stringResource(R.string.detail_label_contact), pack.uploader)
+                    }
+                    val packHomepage = currentState.homepage
+                    val uploaderHomepage = uploader?.homepage ?: ""
+                    if (packHomepage.isNotBlank()) {
+                        ClickableMetadataRow(
+                            label = stringResource(R.string.detail_label_homepage),
+                            value = packHomepage,
+                            onClick = { onExternalUrl(packHomepage) },
+                        )
+                    }
+                    if (uploaderHomepage.isNotBlank() && uploaderHomepage != packHomepage) {
+                        ClickableMetadataRow(
+                            label = stringResource(R.string.detail_label_uploader_homepage),
+                            value = uploaderHomepage,
+                            onClick = { onExternalUrl(uploaderHomepage) },
+                        )
+                    }
                 }
-                Spacer(Modifier.height(8.dp))
+
+                // ── Description content ─────────────────────────────
+                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    Spacer(Modifier.height(24.dp))
+                    if (currentState.isDetailLoading && currentState.descriptionHtml == null) {
+                        Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
+                    } else {
+                        if (!currentState.descriptionHtml.isNullOrBlank()) {
+                            HtmlRichText(
+                                html = currentState.descriptionHtml!!,
+                                onLinkClick = onExternalUrl,
+                                onImageClick = { zoomMediaUrl = it },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+
+                // ── Download content ────────────────────────────────
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = downloadSectionMinHeight)
+                        .onGloballyPositioned {
+                            downloadContentTopY = it.positionInParent().y.roundToInt()
+                        },
+                ) {
+                    Spacer(Modifier.height(8.dp))
+
+                    DetailTabRow(
+                        ugcAvailable = ugcAvailable,
+                        onDownloadClick = { },
+                        onCommentsClick = { showComments = true },
+                        isDownloadSelected = true,
+                        modifier = Modifier.onSizeChanged {
+                            if (it.height > 0) tabRowHeightPx = it.height
+                        },
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    if (currentState.isOffline) {
+                        androidx.compose.material3.Card(
+                            colors = androidx.compose.material3.CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(12.dp),
+                            ) {
+                                Icon(
+                                    Icons.Default.WifiOff,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    stringResource(R.string.detail_offline_no_download),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (onRequestFullReload != null) {
+                                    TextButton(onClick = onRequestFullReload) {
+                                        Text(stringResource(R.string.settings_refresh_data))
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+
+                    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        val sortedPlatforms = currentState.platformStates.keys.sortedByDescending {
+                            if (it == currentState.effectivePlatform) 1 else 0
+                        }
+                        for (platform in sortedPlatforms) {
+                            val pState = currentState.platformStates[platform] ?: continue
+                            PlatformActionCard(
+                                platform = platform,
+                                state = pState,
+                                isEffective = platform == currentState.effectivePlatform,
+                                disallowSwitchTrain = currentState.disallowSwitchTrain,
+                                detectedPlatform = currentState.effectivePlatform,
+                                isBatteryRestricted = isBatteryRestricted,
+                                onDownload = {
+                                    viewModel.startDownload(platform, pState.latestFile, InstallMode.INSTALL)
+                                },
+                                onUpdate = {
+                                    viewModel.startDownload(platform, pState.latestFile, InstallMode.UPDATE)
+                                },
+                                onUninstall = {
+                                    viewModel.requestUninstall(currentState.identifier, platform)
+                                },
+                                onCancel = {
+                                    viewModel.cancelDownload(currentState.identifier, platform)
+                                },
+                                onPause = {
+                                    viewModel.pauseTask(currentState.identifier, platform)
+                                },
+                                onResume = {
+                                    viewModel.resumeTask(currentState.identifier, platform)
+                                },
+                                onRetry = {
+                                    viewModel.retryTask(currentState.identifier, platform)
+                                },
+                                onVersionPicker = { versionPickerPlatform = platform },
+                                onSwitchTrain = { onNavigateToTrainSwitch?.invoke() },
+                            )
+                            Spacer(Modifier.height(8.dp))
+                        }
+                    }
+                }
             }
 
-            // Platform action cards
-            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                val sortedPlatforms = currentState.platformStates.keys.sortedByDescending {
-                    if (it == currentState.effectivePlatform) 1 else 0
-                }
-                for (platform in sortedPlatforms) {
-                    val pState = currentState.platformStates[platform] ?: continue
-                    PlatformActionCard(
-                        platform = platform,
-                        state = pState,
-                        isEffective = platform == currentState.effectivePlatform,
-                        disallowSwitchTrain = currentState.disallowSwitchTrain,
-                        detectedPlatform = currentState.effectivePlatform,
-                        isBatteryRestricted = isBatteryRestricted,
-                        onDownload = {
-                            viewModel.startDownload(platform, pState.latestFile, InstallMode.INSTALL)
+            // ── Bottom overlay tab row ──────────────────────────────
+            if (showBottomSticky) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .background(MaterialTheme.colorScheme.surface),
+                ) {
+                    DetailTabRow(
+                        ugcAvailable = ugcAvailable,
+                        onDownloadClick = {
+                            if (downloadContentTopY < 0) return@DetailTabRow
+                            coroutineScope.launch {
+                                val targetY = (downloadContentTopY + topSpacerPx)
+                                    .coerceIn(0, scrollState.maxValue.coerceAtLeast(0))
+                                val speedPxPerSec = with(density) { 1800.dp.toPx() }
+                                val durationMs = (abs(targetY - scrollState.value) / speedPxPerSec * 1000f)
+                                    .roundToInt()
+                                    .coerceIn(450, 900)
+
+                                // Collapse the top app bar smoothly alongside the scroll
+                                launch {
+                                    animate(
+                                        initialValue = scrollBehavior.state.heightOffset,
+                                        targetValue = scrollBehavior.state.heightOffsetLimit,
+                                        animationSpec = tween(
+                                            durationMillis = durationMs.coerceAtMost(600),
+                                            easing = FastOutSlowInEasing,
+                                        ),
+                                    ) { value, _ ->
+                                        scrollBehavior.state.heightOffset = value
+                                    }
+                                }
+                                scrollState.animateScrollTo(
+                                    value = targetY,
+                                    animationSpec = tween(
+                                        durationMillis = durationMs,
+                                        easing = FastOutSlowInEasing,
+                                    ),
+                                )
+                            }
                         },
-                        onUpdate = {
-                            viewModel.startDownload(platform, pState.latestFile, InstallMode.UPDATE)
+                        onCommentsClick = { showComments = true },
+                        isDownloadSelected = false,
+                        modifier = Modifier.onSizeChanged {
+                            if (it.height > 0) tabRowHeightPx = it.height
                         },
-                        onUninstall = {
-                            viewModel.requestUninstall(currentState.identifier, platform)
-                        },
-                        onCancel = {
-                            viewModel.cancelDownload(currentState.identifier, platform)
-                        },
-                        onPause = {
-                            viewModel.pauseTask(currentState.identifier, platform)
-                        },
-                        onResume = {
-                            viewModel.resumeTask(currentState.identifier, platform)
-                        },
-                        onRetry = {
-                            viewModel.retryTask(currentState.identifier, platform)
-                        },
-                        onVersionPicker = { versionPickerPlatform = platform },
-                        onSwitchTrain = { onNavigateToTrainSwitch?.invoke() },
                     )
-                    Spacer(Modifier.height(8.dp))
                 }
             }
         }
-    }
     } // Scaffold content
 }
 
@@ -724,6 +770,59 @@ private fun UgcCommentsScreen(
         onDispose {
             oauthChildWebView?.apply { stopLoading(); destroy() }
             webViewRef?.apply { stopLoading(); destroy() }
+        }
+    }
+}
+
+/** Shared tab row used both inline and as the bottom-sticky overlay. */
+@Composable
+private fun DetailTabRow(
+    ugcAvailable: Boolean,
+    onDownloadClick: () -> Unit,
+    onCommentsClick: () -> Unit,
+    isDownloadSelected: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    SecondaryScrollableTabRow(
+        selectedTabIndex = TAB_DOWNLOAD,
+        edgePadding = 16.dp,
+        modifier = modifier.fillMaxWidth(),
+        indicator = {
+            if (isDownloadSelected) {
+                TabRowDefaults.SecondaryIndicator(
+                    modifier = Modifier.tabIndicatorOffset(
+                        selectedTabIndex = TAB_DOWNLOAD,
+                        matchContentSize = true,
+                    ),
+                    height = 2.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            } else {
+                null
+            }
+        },
+    ) {
+        LeadingIconTab(
+            selected = true,
+            onClick = onDownloadClick,
+            icon = { Icon(
+                Icons.Default.Inventory2,
+                stringResource(R.string.tab_download),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            ) },
+            text = { Text(stringResource(R.string.tab_download)) },
+        )
+        if (ugcAvailable) {
+            LeadingIconTab(
+                selected = false,
+                onClick = onCommentsClick,
+                icon = { Icon(
+                    Icons.AutoMirrored.Default.Comment,
+                    stringResource(R.string.tab_comments),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                ) },
+                text = { Text(stringResource(R.string.tab_comments)) },
+            )
         }
     }
 }

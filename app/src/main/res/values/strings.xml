@@ -2,7 +2,6 @@
     <string name="app_name">HSRoutes</string>
     <string name="app_name_extension">线路库</string>
     <string name="app_name_extended">HSRoutes 线路库</string>
-    <string name="app_title">HSRoutes 线路库</string>
 
     <!-- Navigation -->
     <string name="nav_explore">探索</string>
@@ -38,6 +37,7 @@
     <!-- Explore Screen -->
     <string name="search_placeholder">搜索作品…</string>
     <string name="offline_banner">离线模式。现在显示的是上次同步的缓存数据。</string>
+    <string name="warning_ugc_failed">热门作品数据加载失败，无法按热度排序。其他功能可正常使用。</string>
     <string name="filter_all">全部</string>
     <string name="filter_sort_pop">按热度</string>
     <string name="filter_sort_time">按时间</string>
@@ -196,7 +196,7 @@
     <string name="settings_version">%s v%s</string>
     <string name="settings_license">本软件以 GNU General Public License v3 授权开放源代码</string>
     <string name="settings_source_dialog_title">源服务器配置</string>
-    <string name="settings_index_servers_label">索引服务器 (逗号分隔主备)</string>
+    <string name="settings_index_servers_label">索引服务器 (每行一个)</string>
     <string name="settings_source_empty_default">留空使用默认值</string>
     <string name="btn_save">保存</string>
 

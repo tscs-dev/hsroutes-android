@@ -16,12 +16,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import me.zincbox.tscs.R
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
 import me.zincbox.tscs.core.storage.StoragePermissionHelper
 import me.zincbox.tscs.data.repository.CatalogRepository
+import me.zincbox.tscs.data.repository.NonCriticalWarning
 import me.zincbox.tscs.data.repository.TelemetryRepository
 import me.zincbox.tscs.domain.model.ChecklistPhase
 import me.zincbox.tscs.domain.model.StartupChecklistState
+import me.zincbox.tscs.domain.model.TASK_UGC_POP
+import me.zincbox.tscs.domain.model.TaskStatus
 import me.zincbox.tscs.domain.usecase.RunStartupChecklistUseCase
 import me.zincbox.tscs.domain.usecase.RunStartupChecklistUseCase.NotificationPhaseResult
 import javax.inject.Inject
@@ -83,6 +87,7 @@ class SplashChecklistViewModel @Inject constructor(
     fun onEnterOffline() {
         viewModelScope.launch {
             catalogRepository.loadOfflineSnapshot()
+            publishNonCriticalWarnings()
             _navigationEvent.emit(NavigationTarget.Main)
         }
     }
@@ -96,6 +101,7 @@ class SplashChecklistViewModel @Inject constructor(
             runChecklist.resumeAfterUpdateDismissed(_state)
 
             if (_state.value.phase == ChecklistPhase.DONE) {
+                publishNonCriticalWarnings()
                 kotlinx.coroutines.delay(800.milliseconds)
                 _navigationEvent.emit(NavigationTarget.Main)
                 launch {
@@ -103,6 +109,20 @@ class SplashChecklistViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    /** Collects WARNING-status tasks from the checklist and publishes them to the repository. */
+    private fun publishNonCriticalWarnings() {
+        val warnings = _state.value.tasks
+            .filter { it.status == TaskStatus.WARNING }
+            .mapNotNull { task ->
+                val resId = when (task.id) {
+                    TASK_UGC_POP -> R.string.warning_ugc_failed
+                    else -> null
+                }
+                resId?.let { NonCriticalWarning(messageResId = it, taskId = task.id) }
+            }
+        catalogRepository.setNonCriticalWarnings(warnings)
     }
 
     private fun hasNotificationPermission(): Boolean {

@@ -326,14 +326,13 @@ private fun IndexServerDialog(
             Spacer(Modifier.height(16.dp))
 
             OutlinedTextField(
-                value = localIndexServers,
-                onValueChange = { localIndexServers = it },
+                value = localIndexServers.replace(',', '\n'),
+                onValueChange = { localIndexServers = it.replace('\n', ',') },
                 label = { Text(stringResource(R.string.settings_index_servers_label)) },
-                placeholder = { Text(defaultIndex, maxLines = 1) },
                 supportingText = { Text(stringResource(R.string.settings_source_empty_default)) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = false,
-                maxLines = 3,
+                maxLines = 5,
             )
 
             Spacer(Modifier.height(16.dp))

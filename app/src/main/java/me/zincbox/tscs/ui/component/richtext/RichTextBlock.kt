@@ -50,7 +50,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -60,10 +60,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import android.util.Log
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import kotlin.math.roundToInt
+
+private const val TAG = "RichImage"
 
 // ── Immutable Block Model ─────────────────────────────────────────
 
@@ -188,46 +191,65 @@ private enum class ImageLoadState { LOADING, SUCCESS, ERROR }
 @Composable
 private fun RenderImage(block: RichBlock.Image, onImageClick: ((String) -> Unit)?) {
     var loadState by remember(block.src) { mutableStateOf(ImageLoadState.LOADING) }
+    var bitmapWidth by remember(block.src) { mutableStateOf(0) }
+    var bitmapHeight by remember(block.src) { mutableStateOf(0) }
 
     val hasDimensions = block.width != null && block.height != null && block.width > 0 && block.height > 0
+    val hasBitmapSize = bitmapWidth > 0 && bitmapHeight > 0
 
     val density = LocalDensity.current
-    val windowHeightPx = LocalWindowInfo.current.containerSize.height
-    val maxHeightPx = if (windowHeightPx > 0) {
-        (windowHeightPx / 2).coerceAtLeast(1)
-    } else {
-        with(density) { 640.dp.roundToPx() }
-    }
+    val configuration = LocalConfiguration.current
+    val screenHeightDp = configuration.screenHeightDp.dp
+    val maxHeightPx = with(density) { (screenHeightDp / 2).roundToPx().coerceAtLeast(1) }
     val maxHeightDp = with(density) { maxHeightPx.toDp() }
+    val screenWidthPx = with(density) { configuration.screenWidthDp.dp.roundToPx() }
+
+    Log.d(TAG, "[${block.src.takeLast(30)}] screenHeightDp=${configuration.screenHeightDp}, " +
+            "maxHeightPx=$maxHeightPx, maxHeightDp=$maxHeightDp, " +
+            "screenWidthPx=$screenWidthPx, density=${density.density}")
+
+    // Precise layout modifier for images with known dimensions (HTML attrs or bitmap intrinsic)
+    fun aspectFitModifier(imgW: Int, imgH: Int, label: String): Modifier = Modifier.layout { measurable, constraints ->
+        val maxH = minOf(constraints.maxHeight, maxHeightPx)
+        val maxW = if (constraints.hasBoundedWidth) minOf(constraints.maxWidth, imgW) else imgW
+        val ratio = imgW.toFloat() / imgH.toFloat()
+        val heightAtMaxW = (maxW / ratio).roundToInt()
+        val (targetW, targetH) = if (heightAtMaxW <= maxH) {
+            maxW to heightAtMaxW
+        } else {
+            val widthAtMaxH = (maxH * ratio).roundToInt().coerceAtMost(maxW)
+            widthAtMaxH to maxH
+        }
+        val finalW = constraints.constrainWidth(targetW.coerceAtLeast(1))
+        val finalH = constraints.constrainHeight(targetH.coerceAtLeast(1))
+        Log.d(TAG, "[${block.src.takeLast(30)}] aspectFit($label): " +
+                "img=${imgW}x${imgH}, constraints=${constraints.maxWidth}x${constraints.maxHeight}, " +
+                "maxHeightPx=$maxHeightPx, maxW=$maxW, maxH=$maxH, " +
+                "ratio=$ratio, heightAtMaxW=$heightAtMaxW, " +
+                "target=${targetW}x${targetH}, final=${finalW}x${finalH}")
+        val placeable = measurable.measure(Constraints.fixed(finalW, finalH))
+        layout(finalW, finalH) {
+            placeable.placeRelative(0, 0)
+        }
+    }
 
     val sizeModifier = if (hasDimensions) {
-        val imgW = block.width
-        val imgH = block.height
-        Modifier.layout { measurable, constraints ->
-            val maxH = minOf(constraints.maxHeight, maxHeightPx)
-            val maxW = if (constraints.hasBoundedWidth) minOf(constraints.maxWidth, imgW) else imgW
-            val ratio = imgW.toFloat() / imgH.toFloat()
-            val heightAtMaxW = (maxW / ratio).roundToInt()
-            val (targetW, targetH) = if (heightAtMaxW <= maxH) {
-                maxW to heightAtMaxW
-            } else {
-                val widthAtMaxH = (maxH * ratio).roundToInt().coerceAtMost(maxW)
-                widthAtMaxH to maxH
-            }
-            val finalW = constraints.constrainWidth(targetW.coerceAtLeast(1))
-            val finalH = constraints.constrainHeight(targetH.coerceAtLeast(1))
-            val placeable = measurable.measure(Constraints.fixed(finalW, finalH))
-            layout(finalW, finalH) {
-                placeable.placeRelative(0, 0)
-            }
-        }
+        aspectFitModifier(block.width!!, block.height!!, "html")
     } else {
         when (loadState) {
             ImageLoadState.LOADING -> Modifier.fillMaxWidth().height(160.dp.coerceAtMost(maxHeightDp))
             ImageLoadState.ERROR -> Modifier.widthIn(min = 120.dp).fillMaxWidth().height(100.dp.coerceAtMost(maxHeightDp))
-            ImageLoadState.SUCCESS -> Modifier.heightIn(max = maxHeightDp)
+            ImageLoadState.SUCCESS -> if (hasBitmapSize) {
+                aspectFitModifier(bitmapWidth, bitmapHeight, "bitmap")
+            } else {
+                Log.w(TAG, "[${block.src.takeLast(30)}] SUCCESS but no bitmap size, fallback heightIn(max=$maxHeightDp)")
+                Modifier.heightIn(max = maxHeightDp)
+            }
         }
     }
+
+    // When we have precise sizing (either from HTML or from bitmap), use Fit + fillMaxSize
+    val hasPreciseSizing = hasDimensions || (loadState == ImageLoadState.SUCCESS && hasBitmapSize)
 
     val clickModifier = if (onImageClick != null) {
         Modifier.clickable { onImageClick(block.src) }
@@ -268,15 +290,22 @@ private fun RenderImage(block: RichBlock.Image, onImageClick: ((String) -> Unit)
             model = ImageRequest.Builder(LocalContext.current)
                 .data(block.src)
                 .crossfade(true)
+                .size(screenWidthPx, maxHeightPx)
                 .build(),
             contentDescription = block.alt,
             alignment = Alignment.CenterStart,
-            // 已知宽高时 Box 已精确锁定为最终尺寸，用 Fit 即可；未知宽高时用 Inside 避免小图被放大发虚
-            contentScale = if (hasDimensions) ContentScale.Fit else ContentScale.Inside,
+            contentScale = if (hasPreciseSizing) ContentScale.Fit else ContentScale.Inside,
             onLoading = { loadState = ImageLoadState.LOADING },
-            onSuccess = { loadState = ImageLoadState.SUCCESS },
+            onSuccess = { state ->
+                val w = state.result.image.width
+                val h = state.result.image.height
+                Log.d(TAG, "[${block.src.takeLast(30)}] onSuccess: bitmap=${w}x${h}")
+                bitmapWidth = w
+                bitmapHeight = h
+                loadState = ImageLoadState.SUCCESS
+            },
             onError = { loadState = ImageLoadState.ERROR },
-            modifier = if (hasDimensions) Modifier.fillMaxSize() else Modifier,
+            modifier = if (hasPreciseSizing) Modifier.fillMaxSize() else Modifier,
         )
 
         if (loadState == ImageLoadState.ERROR) {

@@ -21,6 +21,16 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
+ * A non-critical warning produced during the Splash checklist.
+ * Displayed as a banner on the Explore page so the user knows
+ * a particular feature may not work.
+ */
+data class NonCriticalWarning(
+    val messageResId: Int,
+    val taskId: String,
+)
+
+/**
  * In-memory state store for the active source, catalog data, DevSpec,
  * and UGC popularity rankings. Exposed as [StateFlow] for reactive UI binding.
  */
@@ -49,6 +59,17 @@ class CatalogRepository @Inject constructor(
 ) {
     private val _state = MutableStateFlow(CatalogState())
     val state: StateFlow<CatalogState> = _state.asStateFlow()
+
+    private val _nonCriticalWarnings = MutableStateFlow<List<NonCriticalWarning>>(emptyList())
+    val nonCriticalWarnings: StateFlow<List<NonCriticalWarning>> = _nonCriticalWarnings.asStateFlow()
+
+    fun setNonCriticalWarnings(warnings: List<NonCriticalWarning>) {
+        _nonCriticalWarnings.value = warnings
+    }
+
+    fun clearNonCriticalWarnings() {
+        _nonCriticalWarnings.value = emptyList()
+    }
 
     fun updateFromDiscovery(result: SourceDiscoveryResult) {
         _state.update { it.copy(source = result.activeSource, endpoints = result.endpoints) }

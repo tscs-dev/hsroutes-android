@@ -131,6 +131,23 @@ class WebViewConfigurator @Inject constructor(
         )
     }
 
+    // ── Shared helpers ───────────────────────────────────────────────
+
+    /**
+     * Returns `true` (and routes to [onExternalUrl]) when [url] has a non-web scheme
+     * such as `mailto:`, `tel:`, `geo:`, `sms:`, etc.  Call this inside
+     * `shouldOverrideUrlLoading` before any scenario-specific logic.
+     */
+    private fun handleExternalSchemeIfNeeded(
+        url: String,
+        onExternalUrl: ((String) -> Unit)?,
+    ): Boolean {
+        val scheme = url.toUri().scheme?.lowercase() ?: return false
+        if (scheme in WEB_SCHEMES) return false
+        onExternalUrl?.invoke(url)
+        return true
+    }
+
     // ── Baseline (all scenarios) ───────────────────────────────────
 
     private fun applySecurityBaseline(webView: WebView) {
@@ -159,7 +176,7 @@ class WebViewConfigurator @Inject constructor(
             WebViewScenario.RICH_DESCRIPTION -> configureRichDescription(webView, onExternalUrl, jsBridgeCallbacks)
             WebViewScenario.BULLETIN -> configureBulletin(webView, onExternalUrl, bulletinJsBridgeCallbacks)
             WebViewScenario.PRE_DOWNLOAD -> configurePreDownload(webView, onDownloadIntercepted, onExternalUrl)
-            WebViewScenario.UGC_COMMENT -> configureUgcComment(webView, ugcChildWindowCallbacks)
+            WebViewScenario.UGC_COMMENT -> configureUgcComment(webView, onExternalUrl, ugcChildWindowCallbacks)
         }
     }
 
@@ -229,6 +246,12 @@ class WebViewConfigurator @Inject constructor(
             }, "bcs")
         }
 
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                return handleExternalSchemeIfNeeded(request.url.toString(), onExternalUrl)
+            }
+        }
+
         // target="_blank" links are routed here; open them in the system browser.
         webView.webChromeClient = object : WebChromeClient() {
             override fun onCreateWindow(
@@ -265,6 +288,9 @@ class WebViewConfigurator @Inject constructor(
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url.toString()
+
+                // Non-web schemes (mailto:, tel:, etc.)
+                if (handleExternalSchemeIfNeeded(url, onExternalUrl)) return true
 
                 // bcs://startDownload protocol
                 if (url.equals("bcs://startDownload", ignoreCase = true) ||
@@ -314,6 +340,7 @@ class WebViewConfigurator @Inject constructor(
 
     private fun configureUgcComment(
         webView: WebView,
+        onExternalUrl: ((String) -> Unit)?,
         childWindowCallbacks: UgcChildWindowCallbacks?,
     ) {
         webView.settings.apply {
@@ -326,6 +353,12 @@ class WebViewConfigurator @Inject constructor(
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
             setAcceptThirdPartyCookies(webView, true)
+        }
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                return handleExternalSchemeIfNeeded(request.url.toString(), onExternalUrl)
+            }
         }
 
         webView.webChromeClient = object : WebChromeClient() {
@@ -377,6 +410,8 @@ class WebViewConfigurator @Inject constructor(
  * `onPageStarted`. Pages that do not go through [WebViewConfigurator] must
  * call this themselves.
  */
+private val WEB_SCHEMES = setOf("http", "https", "about", "data", "javascript", "blob")
+
 fun WebView.enforceLightContent() {
     setBackgroundColor(Color.WHITE)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

@@ -14,6 +14,7 @@ import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
 import me.zincbox.tscs.data.dto.UploaderDto
 import me.zincbox.tscs.data.repository.CatalogRepository
+import me.zincbox.tscs.data.repository.NonCriticalWarning
 import me.zincbox.tscs.domain.model.RichPack
 import me.zincbox.tscs.domain.usecase.ObserveRichCatalogUseCase
 import javax.inject.Inject
@@ -30,6 +31,7 @@ data class ExploreUiState(
     val allUploaders: List<UploaderDto> = emptyList(),
     val isOffline: Boolean = false,
     val devNotice: String? = null,
+    val nonCriticalWarnings: List<NonCriticalWarning> = emptyList(),
     val effectivePlatform: GamePlatform? = null,
     val preferEnglish: Boolean = false,
     val isRefreshing: Boolean = false,
@@ -60,6 +62,7 @@ class ExploreViewModel @Inject constructor(
         installFilter,
         uploaderFilter,
         isRefreshing,
+        catalogRepo.nonCriticalWarnings,
     ) { args ->
         @Suppress("UNCHECKED_CAST")
         val packs = args[0] as List<RichPack>
@@ -72,6 +75,7 @@ class ExploreViewModel @Inject constructor(
         val inf = args[7] as InstallFilter
         val uf = args[8] as String?
         val refreshing = args[9] as Boolean
+        val warnings = args[10] as List<NonCriticalWarning>
 
         val filtered = packs
             .filter { matchesSearch(it, query, english, catalog.uploaders) }
@@ -98,6 +102,7 @@ class ExploreViewModel @Inject constructor(
             allUploaders = catalog.uploaders.values.toList(),
             isOffline = catalog.isOfflineSnapshot,
             devNotice = catalog.devSpec.noticeRaw,
+            nonCriticalWarnings = warnings,
             effectivePlatform = effective,
             preferEnglish = english,
             isRefreshing = refreshing,

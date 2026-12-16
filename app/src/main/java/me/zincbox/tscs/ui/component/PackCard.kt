@@ -55,9 +55,14 @@ fun PackCard(
 ) {
     val name = if (preferEnglish && pack.catalog.nameEn.isNotBlank())
         pack.catalog.nameEn else pack.catalog.nameLo
-    val author = pack.uploader?.let {
-        if (preferEnglish && it.nameEn.isNotBlank()) it.nameEn else it.nameLo
-    } ?: pack.catalog.uploader
+    val isRepost = pack.catalog.originLo.isNotBlank() || pack.catalog.originEn.isNotBlank()
+    val author = if (isRepost) {
+        if (preferEnglish && pack.catalog.originEn.isNotBlank()) pack.catalog.originEn else pack.catalog.originLo
+    } else {
+        pack.uploader?.let {
+            if (preferEnglish && it.nameEn.isNotBlank()) it.nameEn else it.nameLo
+        } ?: pack.catalog.uploader
+    }
 
     ElevatedCard(
         onClick = onClick,
