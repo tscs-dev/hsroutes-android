@@ -1,5 +1,13 @@
 package me.zincbox.tscs.ui.splash
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -20,12 +28,23 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import me.zincbox.tscs.R
 import me.zincbox.tscs.data.dto.UpdateV2Info
 import me.zincbox.tscs.domain.model.ChecklistPhase
+
+private val SheetPhases = setOf(
+    ChecklistPhase.PERMISSION_STORAGE,
+    ChecklistPhase.PERMISSION_NOTIFICATION,
+    ChecklistPhase.FAILED,
+    ChecklistPhase.UPDATE_AVAILABLE,
+)
 
 @Composable
 internal fun SplashActionBottomSheet(
@@ -42,51 +61,72 @@ internal fun SplashActionBottomSheet(
     onEnterOffline: () -> Unit,
     onUpdateDismissed: () -> Unit = {},
 ) {
-    when (phase) {
-        ChecklistPhase.UPDATE_AVAILABLE -> {
-            if (pendingUpdate != null) {
-                UpdateSheetContent(
-                    updateInfo = pendingUpdate,
-                    nonDismissable = updateNonDismissable,
-                    onDismiss = onUpdateDismissed,
-                )
-            }
-        }
-        else -> {
-            Surface(
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shadowElevation = 8.dp,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp)
-                        .padding(top = 20.dp, bottom = 24.dp)
-                        .navigationBarsPadding(),
-                ) {
-                    when (phase) {
-                        ChecklistPhase.PERMISSION_STORAGE -> {
-                            PermissionStorageContent(onGrantPermission)
-                        }
-                        ChecklistPhase.PERMISSION_NOTIFICATION -> {
-                            PermissionNotificationContent(
-                                deniedPermanently = notificationDeniedPermanently,
-                                onGrant = onGrantNotificationPermission,
-                                onOpenSettings = onOpenNotificationSettings,
-                                onSkip = onSkipNotificationPermission,
-                            )
-                        }
-                        ChecklistPhase.FAILED -> {
-                            FailedContent(
-                                hasOfflineSnapshot = hasOfflineSnapshot,
-                                onRetry = onRetryFailed,
-                                onEnterOffline = onEnterOffline,
-                            )
-                        }
-                        else -> Unit
+    // 缓存最后一次有效 Sheet 状态，确保退出缩起动画期间内容不会提前变空白
+    var activePhase by remember { mutableStateOf(phase) }
+    if (phase in SheetPhases) {
+        activePhase = phase
+    }
+    var cachedUpdate by remember { mutableStateOf(pendingUpdate) }
+    if (pendingUpdate != null) {
+        cachedUpdate = pendingUpdate
+    }
+
+    Surface(
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shadowElevation = 12.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(top = 24.dp, bottom = 24.dp)
+                .navigationBarsPadding()
+                .animateContentSize(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    )
+                ),
+        ) {
+            AnimatedContent(
+                targetState = activePhase,
+                transitionSpec = {
+                    fadeIn(tween(200, delayMillis = 60)).togetherWith(fadeOut(tween(120)))
+                },
+                label = "sheet_phase_content",
+            ) { currentPhase ->
+                when (currentPhase) {
+                    ChecklistPhase.PERMISSION_STORAGE -> {
+                        PermissionStorageContent(onGrantPermission)
                     }
+                    ChecklistPhase.PERMISSION_NOTIFICATION -> {
+                        PermissionNotificationContent(
+                            deniedPermanently = notificationDeniedPermanently,
+                            onGrant = onGrantNotificationPermission,
+                            onOpenSettings = onOpenNotificationSettings,
+                            onSkip = onSkipNotificationPermission,
+                        )
+                    }
+                    ChecklistPhase.FAILED -> {
+                        FailedContent(
+                            hasOfflineSnapshot = hasOfflineSnapshot,
+                            onRetry = onRetryFailed,
+                            onEnterOffline = onEnterOffline,
+                        )
+                    }
+                    ChecklistPhase.UPDATE_AVAILABLE -> {
+                        val info = pendingUpdate ?: cachedUpdate
+                        if (info != null) {
+                            UpdateSheetContent(
+                                updateInfo = info,
+                                nonDismissable = updateNonDismissable,
+                                onDismiss = onUpdateDismissed,
+                            )
+                        }
+                    }
+                    else -> Unit
                 }
             }
         }
@@ -104,7 +144,7 @@ private fun PermissionStorageContent(onGrant: () -> Unit) {
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Button(
             onClick = onGrant,
             shape = RoundedCornerShape(16.dp),
@@ -136,7 +176,7 @@ private fun PermissionNotificationContent(
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
 
         if (deniedPermanently) {
             Button(

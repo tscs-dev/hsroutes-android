@@ -1,21 +1,27 @@
 package me.zincbox.tscs.ui.splash
 
+import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,48 +36,41 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import android.content.res.Configuration
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.zincbox.tscs.domain.model.ChecklistPhase
-import me.zincbox.tscs.domain.model.TaskStatus
 
 @Composable
 fun SplashChecklistScreen(
     onNavigateToMain: () -> Unit,
     viewModel: SplashChecklistViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.state.collectAsState()
+    // 若项目中未引入 lifecycle-runtime-compose，可换回 collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
 
     LaunchedEffect(Unit) {
         viewModel.navigationEvent.collect { target ->
             when (target) {
                 is NavigationTarget.Main -> onNavigateToMain()
             }
-        }
-    }
-
-    LaunchedEffect(state.phase) {
-        if (state.phase in setOf(
-                ChecklistPhase.FAILED,
-                ChecklistPhase.PERMISSION_STORAGE,
-                ChecklistPhase.PERMISSION_NOTIFICATION,
-                ChecklistPhase.UPDATE_AVAILABLE,
-            )
-        ) {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         }
     }
 
@@ -93,11 +92,13 @@ fun SplashChecklistScreen(
         }
     }
 
-    val activity = context as? android.app.Activity
+    val activity = context as? Activity
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        val shouldShowRationale = Build.VERSION.SDK_INT >= 33 && activity != null && activity.shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)
+        val shouldShowRationale = Build.VERSION.SDK_INT >= 33 &&
+                activity != null &&
+                activity.shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)
         viewModel.onNotificationPermissionResult(granted, shouldShowRationale)
     }
 
@@ -105,46 +106,63 @@ fun SplashChecklistScreen(
         ActivityResultContracts.StartActivityForResult()
     ) {
         if (Build.VERSION.SDK_INT >= 33) {
-            val granted = androidx.core.content.ContextCompat.checkSelfPermission(
-                context, android.Manifest.permission.POST_NOTIFICATIONS
-            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
             viewModel.onNotificationPermissionResult(granted, shouldShowRationale = false)
         }
     }
 
-    // ── Progress calculation ──────────────────────────────────────
+    // ── Sheet visibility & ambient daylight glow ──────────────────
 
-    val completedCount = remember(state.tasks) {
-        state.tasks.count { it.status == TaskStatus.SUCCESS || it.status == TaskStatus.WARNING }
-    }
-    val totalCount = state.tasks.size.coerceAtLeast(1)
-    val animatedProgress by animateFloatAsState(
-        targetValue = completedCount.toFloat() / totalCount.toFloat(),
+    val showSheet = state.phase == ChecklistPhase.PERMISSION_STORAGE ||
+            state.phase == ChecklistPhase.PERMISSION_NOTIFICATION ||
+            state.phase == ChecklistPhase.FAILED ||
+            state.phase == ChecklistPhase.UPDATE_AVAILABLE
+
+    val ambientGlowColor by animateColorAsState(
+        targetValue = when (state.phase) {
+            ChecklistPhase.FAILED -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.16f)
+            ChecklistPhase.UPDATE_AVAILABLE -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.16f)
+            else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.16f)
+        },
+        animationSpec = tween(durationMillis = 600),
+        label = "ambient_daylight_glow",
+    )
+
+    val topSpacer by animateDpAsState(
+        targetValue = if (showSheet) 24.dp else 72.dp,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessLow,
         ),
-        label = "checklist_progress",
+        label = "elastic_top_spacer",
     )
-
-    // ── Sheet visibility ──────────────────────────────────────────
-
-    val showSheet = state.phase == ChecklistPhase.PERMISSION_STORAGE
-            || state.phase == ChecklistPhase.PERMISSION_NOTIFICATION
-            || state.phase == ChecklistPhase.FAILED
-            || state.phase == ChecklistPhase.UPDATE_AVAILABLE
 
     // ── Layout ────────────────────────────────────────────────────
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
             AnimatedVisibility(
                 visible = showSheet,
-                enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
-                exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
+                enter = fadeIn(tween(220)) + expandVertically(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                    expandFrom = Alignment.Bottom,
+                ),
+                exit = fadeOut(tween(180)) + shrinkVertically(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                    shrinkTowards = Alignment.Bottom,
+                ),
             ) {
                 SplashActionBottomSheet(
                     phase = state.phase,
@@ -153,11 +171,10 @@ fun SplashChecklistScreen(
                     pendingUpdate = state.pendingUpdate,
                     updateNonDismissable = state.updateNonDismissable,
                     onGrantPermission = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         if (Build.VERSION.SDK_INT >= 30) {
                             val intent = Intent(
                                 Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                                "package:${context.packageName}".toUri()
+                                "package:${context.packageName}".toUri(),
                             )
                             permissionLauncher.launch(intent)
                         } else {
@@ -170,95 +187,148 @@ fun SplashChecklistScreen(
                         }
                     },
                     onGrantNotificationPermission = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         if (Build.VERSION.SDK_INT >= 33) {
                             notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                         }
                     },
                     onOpenNotificationSettings = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
                             putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                         }
                         notificationSettingsLauncher.launch(intent)
                     },
                     onSkipNotificationPermission = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         viewModel.onSkipNotificationPermission()
                     },
                     onRetryFailed = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         viewModel.onRetryFailed()
                     },
                     onEnterOffline = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         viewModel.onEnterOffline()
                     },
                     onUpdateDismissed = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         viewModel.onUpdateDismissed()
                     },
                 )
             }
-        }
+        },
     ) { innerPadding ->
-        val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(ambientGlowColor, Color.Transparent),
+                            center = Offset(size.width * 0.18f, size.height * 0.10f),
+                            radius = size.maxDimension * 0.85f,
+                        )
+                    )
+                }
+                .padding(innerPadding),
+        ) {
+            val isWideAspect = maxWidth > maxHeight
+            val scrollState = rememberScrollState()
 
-        if (isLandscape) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxSize()
-                        .padding(horizontal = 32.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
+            if (isWideAspect) {
+                Row(modifier = Modifier.fillMaxSize()) {
                     Box(
-                        modifier = Modifier.padding(bottom = 48.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .padding(horizontal = 32.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        SplashHeroHeader()
+                        Box(
+                            modifier = Modifier.padding(bottom = 28.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            SplashHeroHeader(centered = true)
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .padding(end = 28.dp)
+                            .verticalFadingEdge(scrollState)
+                            .verticalScroll(scrollState),
+                        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                    ) {
+                        Spacer(Modifier.height(16.dp))
+                        ChecklistItems(state)
+                        Spacer(Modifier.height(16.dp))
                     }
                 }
+            } else {
                 Column(
                     modifier = Modifier
-                        .weight(1f)
                         .fillMaxSize()
-                        .padding(end = 24.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                        .padding(horizontal = 24.dp),
                 ) {
-                    Spacer(Modifier.height(16.dp))
-                    ChecklistItems(state)
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(topSpacer))
+                    SplashHeroHeader(centered = false)
+                    Spacer(Modifier.height(28.dp))
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .verticalFadingEdge(scrollState)
+                            .verticalScroll(scrollState),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        ChecklistItems(state)
+                        Spacer(Modifier.height(20.dp))
+                    }
                 }
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(horizontal = 24.dp),
-            ) {
-                Spacer(Modifier.height(20.dp))
-                Spacer(Modifier.height(96.dp))
-                SplashHeroHeader()
-                Spacer(Modifier.height(28.dp))
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ChecklistItems(state)
-                }
-                Spacer(Modifier.height(24.dp))
             }
         }
     }
 }
+
+/**
+ * 仅在列表实际溢出可滚动的方向上，呈现极轻柔的上下边缘渐隐，
+ * 避免底部 Sheet 弹出或错误日志展开时卡片被生硬截断。
+ */
+private fun Modifier.verticalFadingEdge(
+    scrollState: ScrollState,
+    fadeHeight: Dp = 14.dp,
+): Modifier = this
+    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+    .drawWithContent {
+        drawContent()
+
+        val fadePx = fadeHeight.toPx().coerceAtMost(size.height / 2f)
+        if (fadePx <= 0f) return@drawWithContent
+
+        val topAlpha = (scrollState.value / fadePx).coerceIn(0f, 1f)
+        if (topAlpha > 0f) {
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.Black.copy(alpha = 1f - topAlpha), Color.Black),
+                    startY = 0f,
+                    endY = fadePx,
+                ),
+                topLeft = Offset.Zero,
+                size = Size(size.width, fadePx),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+
+        val remaining = (scrollState.maxValue - scrollState.value).coerceAtLeast(0)
+        val bottomAlpha = (remaining / fadePx).coerceIn(0f, 1f)
+        if (bottomAlpha > 0f) {
+            val startY = size.height - fadePx
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.Black, Color.Black.copy(alpha = 1f - bottomAlpha)),
+                    startY = startY,
+                    endY = size.height,
+                ),
+                topLeft = Offset(0f, startY),
+                size = Size(size.width, fadePx),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }
