@@ -1,5 +1,7 @@
 <resources>
     <string name="app_name">HSRoutes</string>
+    <string name="app_name_extension">线路库</string>
+    <string name="app_name_extended">HSRoutes 线路库</string>
     <string name="app_title">HSRoutes 线路库</string>
 
     <!-- Navigation -->
