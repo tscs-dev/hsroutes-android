@@ -204,10 +204,6 @@ private fun RenderImage(block: RichBlock.Image, onImageClick: ((String) -> Unit)
     val maxHeightDp = with(density) { maxHeightPx.toDp() }
     val screenWidthPx = with(density) { configuration.screenWidthDp.dp.roundToPx() }
 
-    Log.d(TAG, "[${block.src.takeLast(30)}] screenHeightDp=${configuration.screenHeightDp}, " +
-            "maxHeightPx=$maxHeightPx, maxHeightDp=$maxHeightDp, " +
-            "screenWidthPx=$screenWidthPx, density=${density.density}")
-
     // Precise layout modifier for images with known dimensions (HTML attrs or bitmap intrinsic)
     fun aspectFitModifier(imgW: Int, imgH: Int, label: String): Modifier = Modifier.layout { measurable, constraints ->
         val maxH = minOf(constraints.maxHeight, maxHeightPx)
@@ -222,11 +218,6 @@ private fun RenderImage(block: RichBlock.Image, onImageClick: ((String) -> Unit)
         }
         val finalW = constraints.constrainWidth(targetW.coerceAtLeast(1))
         val finalH = constraints.constrainHeight(targetH.coerceAtLeast(1))
-        Log.d(TAG, "[${block.src.takeLast(30)}] aspectFit($label): " +
-                "img=${imgW}x${imgH}, constraints=${constraints.maxWidth}x${constraints.maxHeight}, " +
-                "maxHeightPx=$maxHeightPx, maxW=$maxW, maxH=$maxH, " +
-                "ratio=$ratio, heightAtMaxW=$heightAtMaxW, " +
-                "target=${targetW}x${targetH}, final=${finalW}x${finalH}")
         val placeable = measurable.measure(Constraints.fixed(finalW, finalH))
         layout(finalW, finalH) {
             placeable.placeRelative(0, 0)
@@ -242,7 +233,6 @@ private fun RenderImage(block: RichBlock.Image, onImageClick: ((String) -> Unit)
             ImageLoadState.SUCCESS -> if (hasBitmapSize) {
                 aspectFitModifier(bitmapWidth, bitmapHeight, "bitmap")
             } else {
-                Log.w(TAG, "[${block.src.takeLast(30)}] SUCCESS but no bitmap size, fallback heightIn(max=$maxHeightDp)")
                 Modifier.heightIn(max = maxHeightDp)
             }
         }
@@ -299,7 +289,6 @@ private fun RenderImage(block: RichBlock.Image, onImageClick: ((String) -> Unit)
             onSuccess = { state ->
                 val w = state.result.image.width
                 val h = state.result.image.height
-                Log.d(TAG, "[${block.src.takeLast(30)}] onSuccess: bitmap=${w}x${h}")
                 bitmapWidth = w
                 bitmapHeight = h
                 loadState = ImageLoadState.SUCCESS
