@@ -132,7 +132,8 @@ private fun RenderBlock(
             Text(
                 text = block.text,
                 style = style,
-                fontWeight = FontWeight.Bold,
+                // In Mi Sans Bold is actually quite thin, bump it up
+                fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }

@@ -724,7 +724,8 @@ private fun emitAnnotated(
             is InlineNode.Text -> out.append(cur.content)
             is InlineNode.Code -> out.withStyle(inlineCodeStyle) { append(cur.content) }
             is InlineNode.Emph -> {
-                val style = if (cur.strong) SpanStyle(fontWeight = FontWeight.Bold)
+                // In Mi Sans Bold is actually quite thin, bump it up
+                val style = if (cur.strong) SpanStyle(fontWeight = FontWeight.ExtraBold)
                 else SpanStyle(fontStyle = FontStyle.Italic)
                 out.withStyle(style) {
                     emitAnnotated(cur.head, out, inlineCodeStyle, linkStyles, linkInteractionListener)

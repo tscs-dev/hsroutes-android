@@ -68,12 +68,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
@@ -84,101 +86,55 @@ import me.zincbox.tscs.domain.model.ChecklistTask
 import me.zincbox.tscs.domain.model.StartupChecklistState
 import me.zincbox.tscs.domain.model.TASK_PERMISSION
 import me.zincbox.tscs.domain.model.TaskStatus
+import me.zincbox.tscs.ui.component.AppLauncherIcon
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 internal fun SplashHeroHeader(
+    modifier: Modifier = Modifier,
     centered: Boolean = false,
-    modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
-    ) {
-        AppLauncherIcon(
-            iconRes = R.mipmap.ic_launcher, // 如你的启动图标资源名不同，请替换此处
-            modifier = Modifier.size(if (centered) 64.dp else 56.dp),
-        )
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = stringResource(R.string.app_title),
-            style = MaterialTheme.typography.headlineMedium.copy(
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.5).sp,
-            ),
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-    }
-}
-
-/**
- * 稳妥渲染 Android AdaptiveIconDrawable（支持矢量清晰度与统一圆角裁剪）：
- * 按规范 108dp 全画布 vs 72dp 可见视口，将图层向四边外扩 25% 绘制，
- * 并对前景图层施加极轻柔的入场弹性缩放以呈现层次景深。
- */
-@Composable
-private fun AppLauncherIcon(
-    @DrawableRes iconRes: Int,
-    modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(percent = 26),
-) {
-    val context = LocalContext.current
-    val drawable = remember(iconRes) {
-        ResourcesCompat.getDrawable(context.resources, iconRes, context.theme)?.mutate()
-    }
-
-    var appeared by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { appeared = true }
-
-    val foregroundScale by animateFloatAsState(
-        targetValue = if (appeared) 1f else 0.90f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow,
-        ),
-        label = "icon_fg_scale",
-    )
-
-    Surface(
-        modifier = modifier,
-        shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        shadowElevation = 6.dp,
-        border = BorderStroke(
-            width = 0.5.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f),
-        ),
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val d = drawable ?: return@Canvas
-            drawIntoCanvas { canvas ->
-                val nativeCanvas = canvas.nativeCanvas
-                val w = size.width
-                val h = size.height
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && d is AdaptiveIconDrawable) {
-                    val left = (-w * 0.25f).roundToInt()
-                    val top = (-h * 0.25f).roundToInt()
-                    val right = (w * 1.25f).roundToInt()
-                    val bottom = (h * 1.25f).roundToInt()
-
-                    d.background?.let { bg ->
-                        bg.setBounds(left, top, right, bottom)
-                        bg.draw(nativeCanvas)
-                    }
-                    d.foreground?.let { fg ->
-                        fg.setBounds(left, top, right, bottom)
-                        nativeCanvas.save()
-                        nativeCanvas.scale(foregroundScale, foregroundScale, w / 2f, h / 2f)
-                        fg.draw(nativeCanvas)
-                        nativeCanvas.restore()
-                    }
-                } else {
-                    d.setBounds(0, 0, w.roundToInt(), h.roundToInt())
-                    d.draw(nativeCanvas)
-                }
-            }
+    if (centered) {
+        Column(
+            modifier = modifier,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            AppLauncherIcon(
+                iconRes = R.mipmap.ic_launcher,
+                modifier = Modifier.size(64.dp),
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.5).sp,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    } else {
+        Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            AppLauncherIcon(
+                iconRes = R.mipmap.ic_launcher,
+                modifier = Modifier.size(48.dp),
+            )
+            Spacer(Modifier.width(14.dp))
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    lineHeightStyle = LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Bottom,
+                        trim = LineHeightStyle.Trim.LastLineBottom,
+                    ),
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 }

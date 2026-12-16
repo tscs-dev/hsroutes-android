@@ -418,7 +418,8 @@ private fun renderInlineElement(
     val builder = state.builder
     when (element.tag) {
         "strong", "b" -> {
-            builder.pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
+            // In Mi Sans Bold is actually quite thin, bump it up
+            builder.pushStyle(SpanStyle(fontWeight = FontWeight.ExtraBold))
             renderInlineChildNodes(element, state, inlineCodeStyle, linkStyles, linkInteractionListener)
             builder.pop()
         }
@@ -476,88 +477,6 @@ private fun renderInlineChildNodes(
 ) {
     for (child in element.children) {
         renderInlineNode(child, state, inlineCodeStyle, linkStyles, linkInteractionListener)
-    }
-}
-
-private fun renderInlineNode(
-    node: HtmlNode,
-    builder: AnnotatedString.Builder,
-    inlineCodeStyle: SpanStyle,
-    linkStyles: TextLinkStyles,
-    linkInteractionListener: LinkInteractionListener?,
-    preserveWs: Boolean,
-) {
-    when (node) {
-        is HtmlNode.Text -> {
-            val text = if (preserveWs) node.content else collapseWhitespace(node.content)
-            builder.append(text)
-        }
-        is HtmlNode.Element -> renderInlineElement(node, builder, inlineCodeStyle, linkStyles, linkInteractionListener, preserveWs)
-    }
-}
-
-private fun renderInlineElement(
-    element: HtmlNode.Element,
-    builder: AnnotatedString.Builder,
-    inlineCodeStyle: SpanStyle,
-    linkStyles: TextLinkStyles,
-    linkInteractionListener: LinkInteractionListener?,
-    preserveWs: Boolean,
-) {
-    when (element.tag) {
-        "strong", "b" -> {
-            builder.pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
-            renderInlineChildNodes(element, builder, inlineCodeStyle, linkStyles, linkInteractionListener, preserveWs)
-            builder.pop()
-        }
-        "em", "i" -> {
-            builder.pushStyle(SpanStyle(fontStyle = FontStyle.Italic))
-            renderInlineChildNodes(element, builder, inlineCodeStyle, linkStyles, linkInteractionListener, preserveWs)
-            builder.pop()
-        }
-        "u" -> {
-            builder.pushStyle(SpanStyle(textDecoration = TextDecoration.Underline))
-            renderInlineChildNodes(element, builder, inlineCodeStyle, linkStyles, linkInteractionListener, preserveWs)
-            builder.pop()
-        }
-        "s", "del", "strike" -> {
-            builder.pushStyle(SpanStyle(textDecoration = TextDecoration.LineThrough))
-            renderInlineChildNodes(element, builder, inlineCodeStyle, linkStyles, linkInteractionListener, preserveWs)
-            builder.pop()
-        }
-        "code" -> {
-            builder.pushStyle(inlineCodeStyle)
-            renderInlineChildNodes(element, builder, inlineCodeStyle, linkStyles, linkInteractionListener, preserveWs)
-            builder.pop()
-        }
-        "a" -> {
-            val href = element.attributes["href"]?.trim()
-            val safeUrl = href?.let { sanitizeLinkUrl(it) }
-            if (safeUrl != null) {
-                builder.pushLink(LinkAnnotation.Url(safeUrl, linkStyles, linkInteractionListener))
-                renderInlineChildNodes(element, builder, inlineCodeStyle, linkStyles, linkInteractionListener, preserveWs)
-                builder.pop()
-            } else {
-                renderInlineChildNodes(element, builder, inlineCodeStyle, linkStyles, linkInteractionListener, preserveWs)
-            }
-        }
-        "br" -> builder.append('\n')
-        else -> {
-            renderInlineChildNodes(element, builder, inlineCodeStyle, linkStyles, linkInteractionListener, preserveWs)
-        }
-    }
-}
-
-private fun renderInlineChildNodes(
-    element: HtmlNode.Element,
-    builder: AnnotatedString.Builder,
-    inlineCodeStyle: SpanStyle,
-    linkStyles: TextLinkStyles,
-    linkInteractionListener: LinkInteractionListener?,
-    preserveWs: Boolean,
-) {
-    for (child in element.children) {
-        renderInlineNode(child, builder, inlineCodeStyle, linkStyles, linkInteractionListener, preserveWs)
     }
 }
 

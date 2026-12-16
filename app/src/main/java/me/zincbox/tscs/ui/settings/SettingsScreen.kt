@@ -1,10 +1,12 @@
 package me.zincbox.tscs.ui.settings
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.os.Build
 import androidx.annotation.DrawableRes
+import androidx.annotation.RawRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -32,8 +34,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -61,20 +61,29 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.minus
 import androidx.compose.material.icons.filled.Copyright
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import me.zincbox.tscs.R
+import me.zincbox.tscs.ui.component.AppLauncherIcon
+import me.zincbox.tscs.ui.component.richtext.MarkdownText
+import me.zincbox.tscs.ui.component.richtext.rememberRawResourceString
 import java.time.Year
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -152,47 +161,30 @@ fun SettingsScreen(
 
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
 
-        // ── Section: 游戏 ──────────────────────────────────────
-        SectionHeader(stringResource(R.string.settings_section_game))
-
-        // Detected game (read-only info)
-        ListItem(
-            leadingContent = settingsLeadingContent(null),
-            supportingContent = { Text(state.detectedGameLabel) },
-        ) { Text(stringResource(R.string.settings_detected_game)) }
-
-        SwitchListItem(
-            title = stringResource(R.string.settings_close_after_launch),
-            subtitle = stringResource(R.string.settings_close_after_launch_desc),
-            checked = state.closeAfterLaunch,
-            onCheckedChange = viewModel::setCloseAfterLaunch,
-        )
-
-        HorizontalDivider(Modifier.padding(vertical = 12.dp))
-
         // ── Section: 诊断与关于 ──────────────────────────────────
         SectionHeader(stringResource(R.string.settings_section_about))
 
         // Version info
         ListItem(
             leadingContent = {
-                Icon(
-                    painter = adaptiveIconPainterResource(id = R.mipmap.ic_launcher),
-                    contentDescription = stringResource(R.string.app_name),
-                    modifier = Modifier.size(24.dp)
-                )
+                AppLauncherIcon(R.mipmap.ic_launcher, modifier = Modifier.size(24.dp), shadowElevation = 0.dp)
             },
+            contentPadding = ListItemDefaults.ContentPadding.minus(PaddingValues(bottom = ListItemDefaults.ContentPadding.calculateBottomPadding()))
         ) { Text(stringResource(R.string.settings_version, stringResource(R.string.app_name), state.appVersion)) }
 
-        ListItem(
-            leadingContent = settingsLeadingContent(Icons.Default.Copyright),
-            supportingContent = { Text("www.zbx1425.cn") },
-            onClick = {
-                try {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, "https://www.zbx1425.cn".toUri()))
-                } catch (_: Exception) { }
-            }
-        ) { Text("Zbx1425 2020-${Year.now().value}") }
+        val aboutMdRawContent by rememberRawResourceString(R.raw.about)
+        val aboutMdContent = remember(aboutMdRawContent, Year.now().value) {
+            aboutMdRawContent?.replace("{{currentYear}}", Year.now().value.toString())
+        }
+        if (aboutMdContent != null) {
+            MarkdownText(
+                aboutMdContent,
+                modifier = Modifier
+                    .padding(ListItemDefaults.ContentPadding.minus(PaddingValues(top = ListItemDefaults.ContentPadding.calculateTopPadding())))
+            )
+        }
+
+        HorizontalDivider(Modifier.padding(vertical = 12.dp))
 
         ListItem(
             leadingContent = settingsLeadingContent(null),
@@ -261,14 +253,6 @@ fun SettingsScreen(
                 }
             },
         ) { Text(stringResource(R.string.settings_device_uuid)) }
-
-        Spacer(Modifier.height(8.dp))
-
-        Text(
-            stringResource(R.string.settings_license),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
 
         Spacer(Modifier.height(32.dp))
     }
