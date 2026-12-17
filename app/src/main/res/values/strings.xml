@@ -225,12 +225,15 @@
     <string name="btn_uninstall_legacy">卸载旧版软件</string>
 
     <!-- Download / Transfer -->
-    <string name="notification_channel_name">作品下载</string>
-    <string name="notification_channel_desc">作品下载进度与完成通知</string>
+    <string name="notification_channel_name">作品下载进度</string>
+    <string name="notification_channel_desc">下载进度的通知</string>
+    <string name="notification_result_channel_name">作品下载结果</string>
+    <string name="notification_result_channel_desc">下载完成或失败的通知</string>
     <string name="download_complete">下载完成</string>
     <string name="download_complete_hl">已下载至 HSRoutesDownload，请在 Hmmsim Legacy 软件内选择导入</string>
     <string name="download_failed_default">下载失败</string>
     <string name="zip_signature_invalid">ZIP 签名校验失败：文件不是有效的 ZIP 包</string>
+    <string name="insufficient_disk_space">磁盘空间不足：需要 %1$s，可用 %2$s</string>
 
     <!-- Error formatting -->
     <string name="error_protocol_too_new">服务端协议版本 %1$s 高于客户端支持的 %2$s，请更新应用</string>

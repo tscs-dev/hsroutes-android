@@ -13,20 +13,25 @@ import me.zincbox.tscs.R
 import me.zincbox.tscs.core.database.DownloadTaskEntity
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.math.abs
 
 /**
  * Creates and manages download progress / completion / failure notifications.
  *
- * Notification IDs are stable per `(packId, platform)` to allow in-place updates.
+ * **FGS progress notifications** use a per-task ID derived from [notificationIdFor].
+ * **Result notifications** (completed / failed) use the tag-based [notifyResult] API
+ * with a fixed [RESULT_NOTIF_ID] so they are physically isolated from the FGS
+ * notification and are not cleared when WorkManager stops the foreground service.
  */
 @Singleton
 class DownloadNotificationManager @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
-    /** Derives a stable notification ID from (packId, platform). */
+    /**
+     * Derives a stable notification ID from (packId, platform).
+     * Guarantees the result is in the range `[1000, 100999]` — never 0 or negative.
+     */
     fun notificationIdFor(packId: String, platform: String): Int =
-        abs("$packId:$platform".hashCode())
+        ("$packId:$platform".hashCode() and 0x7FFFFFFF) % 100_000 + 1000
 
     /** Builds a progress notification for the foreground service. */
     fun buildProgressNotification(task: DownloadTaskEntity): Notification {
@@ -67,7 +72,7 @@ class DownloadNotificationManager @Inject constructor(
             context.getString(R.string.download_complete)
         }
 
-        return NotificationCompat.Builder(context, CHANNEL_ID)
+        return NotificationCompat.Builder(context, RESULT_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle(task.titleLo.ifBlank { task.titleEn }.ifBlank { task.packId })
             .setContentText(subtitle)
@@ -80,10 +85,11 @@ class DownloadNotificationManager @Inject constructor(
     fun buildFailedNotification(task: DownloadTaskEntity): Notification {
         val errorText = task.errorMessage ?: context.getString(R.string.download_failed_default)
 
-        return NotificationCompat.Builder(context, CHANNEL_ID)
+        return NotificationCompat.Builder(context, RESULT_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentTitle(task.titleLo.ifBlank { task.titleEn }.ifBlank { task.packId })
             .setContentText(errorText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(errorText))
             .setAutoCancel(true)
             .setContentIntent(launcherPendingIntent())
             .build()
@@ -95,10 +101,26 @@ class DownloadNotificationManager @Inject constructor(
         nm.notify(id, notification)
     }
 
-    /** Cancels a notification by ID. */
+    /**
+     * Posts a result notification using the tag-based API.
+     * The fixed [RESULT_NOTIF_ID] combined with a unique tag ensures these
+     * notifications are never confused with the FGS progress notification.
+     */
+    fun notifyResult(packId: String, platform: String, notification: Notification) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify("download_result:$packId:$platform", RESULT_NOTIF_ID, notification)
+    }
+
+    /** Cancels a progress notification by ID. */
     fun cancel(id: Int) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.cancel(id)
+    }
+
+    /** Cancels a previous result notification (e.g. old failure) for this task. */
+    fun cancelResult(packId: String, platform: String) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel("download_result:$packId:$platform", RESULT_NOTIF_ID)
     }
 
     private fun launcherPendingIntent(): PendingIntent =
@@ -112,10 +134,12 @@ class DownloadNotificationManager @Inject constructor(
 
     companion object {
         const val CHANNEL_ID = "download_channel"
+        const val RESULT_CHANNEL_ID = "download_result_channel"
+        private const val RESULT_NOTIF_ID = 2001
 
         /** Must be called once during [android.app.Application.onCreate]. */
         fun createNotificationChannel(context: Context) {
-            val channel = NotificationChannel(
+            val progressChannel = NotificationChannel(
                 CHANNEL_ID,
                 context.getString(R.string.notification_channel_name),
                 NotificationManager.IMPORTANCE_LOW,
@@ -123,8 +147,15 @@ class DownloadNotificationManager @Inject constructor(
                 description = context.getString(R.string.notification_channel_desc)
                 setShowBadge(false)
             }
+            val resultChannel = NotificationChannel(
+                RESULT_CHANNEL_ID,
+                context.getString(R.string.notification_result_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = context.getString(R.string.notification_result_channel_desc)
+            }
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            nm.createNotificationChannel(channel)
+            nm.createNotificationChannels(listOf(progressChannel, resultChannel))
         }
 
         private fun formatBytes(bytes: Long): String = when {

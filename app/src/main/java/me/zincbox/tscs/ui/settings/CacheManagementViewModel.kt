@@ -173,7 +173,7 @@ class CacheManagementViewModel @Inject constructor(
         if (!dlDir.exists()) return
 
         val activeTasks = downloadRepository.getAll()
-            .filter { it.status in setOf(DownloadStatus.RUNNING, DownloadStatus.PENDING, DownloadStatus.PAUSED, DownloadStatus.FAILED) }
+            .filter { it.status in setOf(DownloadStatus.RUNNING, DownloadStatus.QUEUED, DownloadStatus.PENDING, DownloadStatus.PAUSED, DownloadStatus.FAILED) }
             .map { it.tempFilePath }
             .toSet()
 

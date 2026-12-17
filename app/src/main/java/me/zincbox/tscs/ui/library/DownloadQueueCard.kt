@@ -59,7 +59,7 @@ fun DownloadQueueCard(
     val dividerColor = colors.outlineVariant.copy(alpha = 0.6f)
 
     val isRunning = task.status == DownloadStatus.RUNNING
-    val isPending = task.status == DownloadStatus.PENDING
+    val isPending = task.status == DownloadStatus.PENDING || task.status == DownloadStatus.QUEUED
     val isVerifying = task.status == DownloadStatus.VERIFYING
     val isPaused = task.status == DownloadStatus.PAUSED
     val isFailed = task.status == DownloadStatus.FAILED
@@ -164,7 +164,7 @@ fun DownloadQueueCard(
                         }
                     }
 
-                    DownloadStatus.PENDING -> {
+                    DownloadStatus.PENDING, DownloadStatus.QUEUED -> {
                         TextButton(onClick = onCancel) { Text(stringResource(R.string.btn_cancel)) }
                     }
 

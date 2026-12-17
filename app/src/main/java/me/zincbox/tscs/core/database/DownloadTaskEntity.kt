@@ -26,12 +26,16 @@ data class DownloadTaskEntity(
     val status: DownloadStatus = DownloadStatus.PENDING,
     val errorMessage: String? = null,
     val retryable: Boolean = true,
+    /** Identifies which Worker execution owns this task; used for conditional DB writes. */
+    val workerUuid: String? = null,
     val createdAtMillis: Long = System.currentTimeMillis(),
     val updatedAtMillis: Long = System.currentTimeMillis(),
 )
 
 enum class DownloadStatus {
     PENDING,
+    /** Worker has been enqueued in WorkManager but has not yet called [claimRunning]. */
+    QUEUED,
     RUNNING,
     PAUSED,
     VERIFYING,

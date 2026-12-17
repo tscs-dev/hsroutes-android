@@ -52,27 +52,39 @@ class DownloadRepository @Inject constructor(
 
     // ── Targeted state transitions ──────────────────────────────────
 
-    /** Atomically claim a task for execution. Returns true if the claim succeeded. */
-    suspend fun claimRunning(packId: String, platform: String): Boolean =
-        dao.claimRunning(packId, platform) > 0
+    /**
+     * Atomically claim a task for execution.
+     * [workerUuid] is recorded so subsequent writes can be guarded against stale workers.
+     */
+    suspend fun claimRunning(packId: String, platform: String, workerUuid: String): Boolean =
+        dao.claimRunning(packId, platform, workerUuid) > 0
 
     suspend fun markVerifying(packId: String, platform: String) =
         dao.markVerifying(packId, platform)
 
-    suspend fun markPaused(packId: String, platform: String) =
-        dao.markPaused(packId, platform)
-
-    suspend fun markFailed(packId: String, platform: String, errorMessage: String?, retryable: Boolean) =
-        dao.markFailed(packId, platform, errorMessage, retryable)
+    /**
+     * Worker-initiated pause: only succeeds if [workerUuid] still owns the task.
+     * Returns the number of rows affected (0 = uuid mismatch or task deleted).
+     */
+    suspend fun markPaused(packId: String, platform: String, workerUuid: String): Int =
+        dao.markPaused(packId, platform, workerUuid)
 
     /**
-     * Recovers zombie tasks left in RUNNING/PENDING state after a process death.
+     * Worker-initiated failure: only succeeds if [workerUuid] still owns the task.
+     */
+    suspend fun markFailed(
+        packId: String, platform: String, workerUuid: String,
+        errorMessage: String?, retryable: Boolean,
+    ): Int = dao.markFailed(packId, platform, workerUuid, errorMessage, retryable)
+
+    /**
+     * Recovers zombie tasks left in RUNNING/QUEUED/PENDING state after a process death.
      *
      * Guarded by [reconcileDone] so it executes **at most once per cold start**;
      * Splash screen re-entry (pull-to-refresh) is therefore harmless.
      *
      * Steps:
-     * 1. Query all RUNNING/PENDING tasks.
+     * 1. Query all RUNNING/QUEUED/PENDING tasks.
      * 2. Batch-mark them PAUSED in Room.
      * 3. Cancel their WorkManager unique work so ForceStopRunnable cannot
      *    re-invoke the worker and fight with the PAUSED state.
@@ -110,21 +122,26 @@ class DownloadRepository @Inject constructor(
         logger.debug(TAG, "[$packId] Temp file ${task.tempFilePath}: deleted=$deleted")
         dao.deleteByKey(packId, platform)
         logger.info(TAG, "[$packId] Task cancelled and cleaned up (was ${task.status})")
+        // Freed a concurrency slot — let waiting PENDING tasks fill it
+        scheduler.drainQueue()
     }
 
     /**
      * Pauses a download task: cancels the scheduler so the coroutine is cancelled,
-     * then marks the task as PAUSED in DB (best-effort; executor may have already done this).
+     * then unconditionally marks the task as PAUSED in DB.
      */
     suspend fun pauseTask(packId: String, platform: String) {
         val task = dao.getByKey(packId, platform)
         logger.info(TAG, "pauseTask($packId, $platform): currentStatus=${task?.status}")
         scheduler.cancel(packId, platform)
-        dao.markPaused(packId, platform)
+        dao.forceMarkPaused(packId, platform)
+        // Freed a concurrency slot — let waiting PENDING tasks fill it
+        scheduler.drainQueue()
     }
 
     /**
-     * Resumes a paused or failed task by re-marking it as PENDING and rescheduling.
+     * Resumes a paused or failed task by re-marking it as PENDING and
+     * triggering the scheduler queue drain.
      */
     suspend fun resumeTask(packId: String, platform: String) {
         val task = dao.getByKey(packId, platform)

@@ -443,7 +443,7 @@ fun PackDetailPane(
                             for ((platform, _) in currentState.platformStates) {
                                 val pBadge = currentState.platformStates[platform]?.let { ps ->
                                     when {
-                                        ps.downloadTask?.status in setOf(DownloadStatus.PENDING, DownloadStatus.RUNNING, DownloadStatus.VERIFYING) -> BadgeStatus.DOWNLOADING
+                                        ps.downloadTask?.status in setOf(DownloadStatus.PENDING, DownloadStatus.QUEUED, DownloadStatus.RUNNING, DownloadStatus.VERIFYING) -> BadgeStatus.DOWNLOADING
                                         ps.hasUpdate -> BadgeStatus.HAS_UPDATE
                                         ps.installedVersion != null -> BadgeStatus.INSTALLED_LATEST
                                         else -> BadgeStatus.NOT_INSTALLED

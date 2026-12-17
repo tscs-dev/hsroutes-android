@@ -191,7 +191,7 @@ internal fun formatCompactCount(count: Int): String = when {
 
 internal fun PlatformLocalState.toBadgeStatus(): BadgeStatus = when {
     downloadTask != null && downloadTask.status in setOf(
-        DownloadStatus.PENDING, DownloadStatus.RUNNING, DownloadStatus.VERIFYING
+        DownloadStatus.PENDING, DownloadStatus.QUEUED, DownloadStatus.RUNNING, DownloadStatus.VERIFYING
     ) -> BadgeStatus.DOWNLOADING
     hasUpdate -> BadgeStatus.HAS_UPDATE
     installedVersion != null -> BadgeStatus.INSTALLED_LATEST

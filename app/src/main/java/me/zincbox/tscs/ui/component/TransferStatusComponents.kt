@@ -77,7 +77,7 @@ fun TransferProgressBlock(
     )
 
     val titleText = when (task.status) {
-        DownloadStatus.PENDING -> stringResource(R.string.detail_task_pending, task.targetVersion)
+        DownloadStatus.PENDING, DownloadStatus.QUEUED -> stringResource(R.string.detail_task_pending, task.targetVersion)
         DownloadStatus.VERIFYING -> stringResource(R.string.detail_task_verifying, task.targetVersion)
         DownloadStatus.PAUSED -> stringResource(R.string.detail_task_paused, task.targetVersion)
         else -> when (task.installMode) {
@@ -88,7 +88,7 @@ fun TransferProgressBlock(
     }
 
     val leftTelemetry = when (task.status) {
-        DownloadStatus.PENDING -> stringResource(R.string.detail_task_pending_hint)
+        DownloadStatus.PENDING, DownloadStatus.QUEUED -> stringResource(R.string.detail_task_pending_hint)
         DownloadStatus.VERIFYING -> stringResource(R.string.detail_task_verifying_hint)
         else -> formatProgressBytes(task.downloadedBytes, task.totalBytes)
     }

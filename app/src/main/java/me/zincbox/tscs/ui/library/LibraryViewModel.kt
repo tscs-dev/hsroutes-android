@@ -89,7 +89,7 @@ class LibraryViewModel @Inject constructor(
         val taskStates = tasks.map { it.toDomainState() }
         val activeTasks = taskStates.filter {
             it.status in setOf(
-                DownloadStatus.PENDING, DownloadStatus.RUNNING,
+                DownloadStatus.PENDING, DownloadStatus.QUEUED, DownloadStatus.RUNNING,
                 DownloadStatus.PAUSED, DownloadStatus.VERIFYING, DownloadStatus.FAILED,
             )
         }
