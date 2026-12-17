@@ -15,7 +15,8 @@ import me.zincbox.tscs.core.database.InstallMode
 
 /**
  * WorkManager [CoroutineWorker] for download tasks on Android 8.0–13 (API 26–33),
- * or as a fallback when UIDT scheduling fails on API 34+.
+ * Runs as a foreground service with `FOREGROUND_SERVICE_TYPE_DATA_SYNC`
+ * to prevent the system from killing the process during large transfers.
  *
  * Runs as a foreground service with `FOREGROUND_SERVICE_TYPE_DATA_SYNC` on
  * API 29+ to prevent the system from killing the process during large transfers.

@@ -273,14 +273,15 @@ class SourceDiscoveryService @Inject constructor(
             logger.debug(TAG, "    Floor matched: nonDismissable=${it.nonDismissable}")
         }
 
-        // Fetch description markdown only if update is needed
         var descriptionMarkdown: String? = null
         if (descriptionUrl != null) {
             try {
-                descriptionMarkdown = fetchString(httpClient, descriptionUrl)
-                logger.debug(TAG, "    Description fetched (${descriptionMarkdown.length} chars)")
+                descriptionMarkdown = fetchChangelogChain(descriptionUrl = descriptionUrl,
+                    currentAppVersion = BuildConfig.VERSION_NAME,
+                    httpClient, logger)
+                logger.debug(TAG, "    Changelog fetched (${descriptionMarkdown.length} chars)")
             } catch (e: Exception) {
-                logger.warn(TAG, "UpdateV2 description fetch failed: ${e.message}")
+                logger.warn(TAG, "UpdateV2 changelog fetch failed: ${e.message}")
             }
         }
 

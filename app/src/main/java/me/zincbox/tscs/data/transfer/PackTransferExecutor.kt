@@ -6,9 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.AppLogger
@@ -87,8 +85,6 @@ class PackTransferExecutor @Inject constructor(
     private val logger: AppLogger,
 ) {
     private val semaphore = Semaphore(permits = 2)
-    private val initMutex = Mutex()
-    @Volatile private var coldStartInitDone = false
 
     /**
      * Executes a download task identified by `(packId, platform)`.
@@ -120,22 +116,6 @@ class PackTransferExecutor @Inject constructor(
                 "installMode=${task.installMode}, downloaded=${task.downloadedBytes}/${task.totalBytes}, " +
                 "url=${task.entryDownloadUrl}, etag=${task.etag ?: "null"}")
 
-            // Lazy cold-start initialization (process may have been started by UIDT/WorkManager)
-            if (!coldStartInitDone) {
-                initMutex.withLock {
-                    if (!coldStartInitDone) {
-                        logger.info(TAG, "[$packId] Cold start detected, running identity + inventory init")
-                        try {
-                            identityManager.reconcileQuorum()
-                            inventoryManager.refresh()
-                        } catch (e: Exception) {
-                            logger.warn(TAG, "[$packId] Cold start init failed: ${e.message}")
-                        }
-                        coldStartInitDone = true
-                    }
-                }
-            }
-
             redirectCookieJar.clear()
 
             val notifId = notificationManager.notificationIdFor(packId, platform)
@@ -148,9 +128,13 @@ class PackTransferExecutor @Inject constructor(
                     return@withContext simulateBan(task, notifId, startTimeMs)
                 }
 
-                // ── Step 2: Mark as RUNNING ──────────────────────────────
-                logger.debug(TAG, "[$packId] Marking RUNNING")
-                updateStatus(task, DownloadStatus.RUNNING)
+                // ── Step 2: Conditional claim RUNNING ────────────────────
+                val claimed = downloadRepo.claimRunning(packId, platform)
+                if (!claimed) {
+                    logger.info(TAG, "[$packId] Claim failed (task was paused/cancelled), exiting quietly")
+                    return@withContext TransferResult.Paused
+                }
+                logger.debug(TAG, "[$packId] Marked RUNNING")
                 notificationManager.notify(notifId, notificationManager.buildProgressNotification(task))
 
                 // ── Step 3: Breakpoint resume + HTTP streaming ───────────
@@ -165,7 +149,7 @@ class PackTransferExecutor @Inject constructor(
                 // ── Step 4: Binary ZIP signature verification ────────────
                 val fileSize = partFile.length()
                 logger.debug(TAG, "[$packId] Verifying ZIP signature, fileSize=${formatBytes(fileSize)}")
-                updateStatus(task, DownloadStatus.VERIFYING)
+                downloadRepo.markVerifying(packId, platform)
                 if (!verifyZipSignature(partFile)) {
                     logger.error(TAG, "[$packId] ZIP signature verification FAILED, deleting $fileSize bytes")
                     partFile.delete()
@@ -213,7 +197,7 @@ class PackTransferExecutor @Inject constructor(
             } catch (e: Exception) {
                 if (!coroutineContext.isActive) {
                     logger.info(TAG, "[$packId] Coroutine cancelled (user pause or system stop), marking PAUSED")
-                    updateStatus(task, DownloadStatus.PAUSED)
+                    downloadRepo.markPaused(packId, platform)
                     notificationManager.cancel(notifId)
                     return@withContext TransferResult.Paused
                 }
@@ -230,7 +214,7 @@ class PackTransferExecutor @Inject constructor(
         notifId: Int,
         startTimeMs: Long,
     ): TransferResult {
-        updateStatus(task, DownloadStatus.RUNNING)
+        downloadRepo.claimRunning(task.packId, task.platform)
         notificationManager.notify(notifId, notificationManager.buildProgressNotification(task))
         delay(Random.nextLong(5000, 10001).milliseconds)
         return fail(task, notifId, startTimeMs, "Connection reset by peer")
@@ -297,7 +281,7 @@ class PackTransferExecutor @Inject constructor(
                 }
                 416 -> {
                     logger.warn(TAG, "[${task.packId}] 416 Range Not Satisfiable: deleting .part " +
-                        "(${formatBytes(partFile.length())}), retrying from scratch")
+                            "(${formatBytes(partFile.length())}), retrying from scratch")
                     partFile.delete()
                     val retryRequest = buildDownloadRequest(task, 0L)
                     val retryResponse = httpClient.newCall(retryRequest).execute()
@@ -335,9 +319,8 @@ class PackTransferExecutor @Inject constructor(
             "existingBytes=${formatBytes(existingBytes)}, totalBytes=${formatBytes(totalBytes)}, " +
             "append=${existingBytes > 0}")
 
-        // Update total in DB if newly known
-        if (totalBytes > 0 && task.totalBytes != totalBytes) {
-            logger.debug(TAG, "[${task.packId}] Updating totalBytes in DB: ${formatBytes(task.totalBytes)} -> ${formatBytes(totalBytes)}")
+        // Update total in DB immediately so pause always has the latest total
+        if (totalBytes > 0) {
             downloadRepo.updateProgress(task.packId, task.platform, DownloadStatus.RUNNING, existingBytes, totalBytes, 0L)
         }
 
@@ -401,7 +384,7 @@ class PackTransferExecutor @Inject constructor(
         if (!currentCoroutineContext().isActive) {
             logger.info(TAG, "[${task.packId}] Stream interrupted (coroutine cancelled) after ${streamDurationSec}s, " +
                 "downloaded=${formatBytes(downloaded)}, pausing")
-            updateStatus(task, DownloadStatus.PAUSED)
+            downloadRepo.markPaused(task.packId, task.platform)
             notificationManager.cancel(notifId)
             return TransferResult.Paused
         }
@@ -509,8 +492,6 @@ class PackTransferExecutor @Inject constructor(
         val key = me.zincbox.tscs.domain.model.PackPlatformKey(packId, platform)
         val existingFiles = inventory.bcsGrouped[key] ?: return
 
-        // Keep only the freshly installed version (which hasn't been scanned yet).
-        // Delete all pre-existing standard pack files for this (packId, platform).
         for ((file) in existingFiles) {
             try {
                 file.delete()
@@ -528,10 +509,6 @@ class PackTransferExecutor @Inject constructor(
         GamePlatform.HMMSIM_LEGACY -> legacyInstaller
     }
 
-    private suspend fun updateStatus(task: DownloadTaskEntity, status: DownloadStatus) {
-        downloadRepo.update(task.copy(status = status, updatedAtMillis = System.currentTimeMillis()))
-    }
-
     private suspend fun fail(
         task: DownloadTaskEntity,
         notifId: Int,
@@ -540,12 +517,7 @@ class PackTransferExecutor @Inject constructor(
         retryable: Boolean = true,
     ): TransferResult.Failed {
         val durationSec = (System.currentTimeMillis() - startTimeMs) / 1000
-        downloadRepo.update(task.copy(
-            status = DownloadStatus.FAILED,
-            errorMessage = message,
-            retryable = retryable,
-            updatedAtMillis = System.currentTimeMillis(),
-        ))
+        downloadRepo.markFailed(task.packId, task.platform, message, retryable)
         notificationManager.notify(notifId, notificationManager.buildFailedNotification(
             task.copy(errorMessage = message),
         ))

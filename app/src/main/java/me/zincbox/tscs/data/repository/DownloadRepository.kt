@@ -7,6 +7,7 @@ import me.zincbox.tscs.core.database.DownloadTaskDao
 import me.zincbox.tscs.core.database.DownloadTaskEntity
 import me.zincbox.tscs.data.transfer.DownloadScheduler
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -17,6 +18,8 @@ class DownloadRepository @Inject constructor(
     private val scheduler: DownloadScheduler,
     private val logger: AppLogger,
 ) {
+    private val reconcileDone = AtomicBoolean(false)
+
     fun observeAll(): Flow<List<DownloadTaskEntity>> = dao.observeAll()
 
     suspend fun getAll(): List<DownloadTaskEntity> = dao.getAll()
@@ -47,6 +50,50 @@ class DownloadRepository @Inject constructor(
     suspend fun updateStatus(packId: String, platform: String, status: DownloadStatus, errorMessage: String? = null) =
         dao.updateStatus(packId, platform, status, errorMessage)
 
+    // ── Targeted state transitions ──────────────────────────────────
+
+    /** Atomically claim a task for execution. Returns true if the claim succeeded. */
+    suspend fun claimRunning(packId: String, platform: String): Boolean =
+        dao.claimRunning(packId, platform) > 0
+
+    suspend fun markVerifying(packId: String, platform: String) =
+        dao.markVerifying(packId, platform)
+
+    suspend fun markPaused(packId: String, platform: String) =
+        dao.markPaused(packId, platform)
+
+    suspend fun markFailed(packId: String, platform: String, errorMessage: String?, retryable: Boolean) =
+        dao.markFailed(packId, platform, errorMessage, retryable)
+
+    /**
+     * Recovers zombie tasks left in RUNNING/PENDING state after a process death.
+     *
+     * Guarded by [reconcileDone] so it executes **at most once per cold start**;
+     * Splash screen re-entry (pull-to-refresh) is therefore harmless.
+     *
+     * Steps:
+     * 1. Query all RUNNING/PENDING tasks.
+     * 2. Batch-mark them PAUSED in Room.
+     * 3. Cancel their WorkManager unique work so ForceStopRunnable cannot
+     *    re-invoke the worker and fight with the PAUSED state.
+     *
+     * The user must tap "Resume" to restart the download (avoids silent data usage).
+     */
+    suspend fun reconcileZombieTasks() {
+        if (!reconcileDone.compareAndSet(false, true)) return
+
+        val staleTasks = dao.getRunningOrPending()
+        if (staleTasks.isEmpty()) return
+
+        val count = dao.reconcileStaleRunning()
+        for (task in staleTasks) {
+            scheduler.cancel(task.packId, task.platform)
+        }
+        logger.info(TAG, "Reconciled $count zombie tasks -> PAUSED, cancelled ${staleTasks.size} WM works")
+    }
+
+    // ── High-level operations ───────────────────────────────────────
+
     /**
      * Cancels a download task: stops the scheduler, deletes temp file, removes DB row.
      */
@@ -73,7 +120,7 @@ class DownloadRepository @Inject constructor(
         val task = dao.getByKey(packId, platform)
         logger.info(TAG, "pauseTask($packId, $platform): currentStatus=${task?.status}")
         scheduler.cancel(packId, platform)
-        dao.updateStatus(packId, platform, DownloadStatus.PAUSED)
+        dao.markPaused(packId, platform)
     }
 
     /**

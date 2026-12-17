@@ -64,7 +64,11 @@ fun TransferProgressBlock(
     val colors = MaterialTheme.colorScheme
     val isRunning = task.status == DownloadStatus.RUNNING
     val isPaused = task.status == DownloadStatus.PAUSED
-    val hasDeterminateProgress = (isRunning || isPaused) && task.totalBytes > 0L
+    val hasDeterminateProgress = when {
+        isPaused -> true // PAUSED always shows a determinate (gray) bar, even if totalBytes is 0
+        isRunning -> task.totalBytes > 0L
+        else -> false
+    }
 
     val animatedProgress by animateFloatAsState(
         targetValue = task.progress.coerceIn(0f, 1f),

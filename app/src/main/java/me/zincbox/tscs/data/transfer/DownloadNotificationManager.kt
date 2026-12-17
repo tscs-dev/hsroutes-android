@@ -28,7 +28,7 @@ class DownloadNotificationManager @Inject constructor(
     fun notificationIdFor(packId: String, platform: String): Int =
         abs("$packId:$platform".hashCode())
 
-    /** Builds a progress notification suitable for FGS or UIDT `setNotification`. */
+    /** Builds a progress notification for the foreground service. */
     fun buildProgressNotification(task: DownloadTaskEntity): Notification {
         val progress = if (task.totalBytes > 0) {
             (task.downloadedBytes * 100 / task.totalBytes).toInt()

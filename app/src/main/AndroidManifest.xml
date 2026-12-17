@@ -7,7 +7,6 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
-    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
@@ -73,14 +72,7 @@
             </intent-filter>
         </activity>
 
-        <!-- UIDT JobService for Android 14+ (API 34) download tasks -->
-        <service
-            android:name=".data.transfer.UidtDownloadJobService"
-            android:permission="android.permission.BIND_JOB_SERVICE"
-            android:exported="false"
-            tools:targetApi="34" />
-
-        <!-- WorkManager foreground service type for download tasks (API 26-33) -->
+        <!-- WorkManager foreground service type for download tasks -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"

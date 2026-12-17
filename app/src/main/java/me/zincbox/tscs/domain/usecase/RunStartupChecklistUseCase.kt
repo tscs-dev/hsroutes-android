@@ -16,6 +16,7 @@ import me.zincbox.tscs.core.storage.GameEnvironmentDetector
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
 import me.zincbox.tscs.data.repository.CatalogRepository
 import me.zincbox.tscs.data.repository.ContentRepository
+import me.zincbox.tscs.data.repository.DownloadRepository
 import me.zincbox.tscs.data.repository.SourceDiscoveryResult
 import me.zincbox.tscs.data.repository.SourceDiscoveryService
 import me.zincbox.tscs.data.repository.UgcRepository
@@ -49,6 +50,7 @@ class RunStartupChecklistUseCase @Inject constructor(
     private val sourceDiscovery: SourceDiscoveryService,
     private val catalogRepository: CatalogRepository,
     private val contentRepository: ContentRepository,
+    private val downloadRepository: DownloadRepository,
     private val ugcRepository: UgcRepository,
     private val interceptor: ClientMetadataInterceptor,
     private val prefs: AppPreferencesDataSource,
@@ -121,8 +123,16 @@ class RunStartupChecklistUseCase @Inject constructor(
                     inventoryManager.refresh()
                 }
             }
+            val zombieJob = async {
+                try {
+                    downloadRepository.reconcileZombieTasks()
+                } catch (e: Exception) {
+                    logger.warn(TAG, "Zombie task reconciliation failed: ${e.message}")
+                }
+            }
             identityJob.await()
             scanJob.await()
+            zombieJob.await()
         }
 
         if (state.value.tasks.any { it.id in setOf(TASK_IDENTITY, TASK_LOCAL_SCAN) && it.status == TaskStatus.FAILED }) {
