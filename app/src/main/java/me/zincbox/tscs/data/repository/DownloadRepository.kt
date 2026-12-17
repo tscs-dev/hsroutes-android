@@ -2,10 +2,14 @@ package me.zincbox.tscs.data.repository
 
 import kotlinx.coroutines.flow.Flow
 import me.zincbox.tscs.core.common.AppLogger
+import me.zincbox.tscs.core.common.GamePlatform
+import me.zincbox.tscs.core.common.Version
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.core.database.DownloadTaskDao
 import me.zincbox.tscs.core.database.DownloadTaskEntity
 import me.zincbox.tscs.data.transfer.DownloadScheduler
+import me.zincbox.tscs.domain.model.LocalInventory
+import me.zincbox.tscs.domain.model.PackPlatformKey
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -157,6 +161,36 @@ class DownloadRepository @Inject constructor(
             "downloaded=${task.downloadedBytes}/${task.totalBytes}")
         dao.updateStatus(packId, platform, DownloadStatus.PENDING)
         scheduler.schedule(packId, platform)
+    }
+
+    // ── External-install reconciliation ────────────────────────────
+
+    /**
+     * Called from Library refresh: if a download task is active for the **exact same
+     * version** that is already installed on disk, the download is redundant and
+     * should be cancelled (without deleting the installed file).
+     *
+     * Only tasks in PENDING / QUEUED / RUNNING / PAUSED are eligible; VERIFYING
+     * means the download is completing and should not be interrupted.
+     */
+    suspend fun reconcileExternallyInstalled(inventory: LocalInventory) {
+        val tasks = dao.getAll()
+        val cancellableStatuses = setOf(
+            DownloadStatus.PENDING, DownloadStatus.QUEUED,
+            DownloadStatus.RUNNING, DownloadStatus.PAUSED,
+        )
+        for (task in tasks) {
+            if (task.status !in cancellableStatuses) continue
+            val gp = GamePlatform.fromApiName(task.platform) ?: continue
+            val key = PackPlatformKey(task.packId, gp)
+            val installed = inventory.activeVersions[key] ?: continue
+            val targetVersion = try { Version(task.targetVersion) } catch (_: Exception) { continue }
+            if (installed.version == targetVersion) {
+                logger.info(TAG, "[${task.packId}] Same version ${task.targetVersion} already installed " +
+                    "externally, cancelling redundant download (was ${task.status})")
+                cancelAndCleanup(task.packId, task.platform)
+            }
+        }
     }
 
     companion object {

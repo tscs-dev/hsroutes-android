@@ -133,7 +133,7 @@ private fun VersionListItem(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val enabled = !file.noFile
+    val enabled = !file.noFile && !isInstalled
 
     val deliveryModeText = when {
         file.noFile -> stringResource(R.string.version_no_file)

@@ -216,7 +216,10 @@ class LibraryViewModel @Inject constructor(
     fun setPlatformFilter(p: GamePlatform?) { platformFilter.value = p }
 
     fun refreshInventory() {
-        viewModelScope.launch { inventoryManager.refresh() }
+        viewModelScope.launch {
+            inventoryManager.refresh()
+            downloadRepo.reconcileExternallyInstalled(inventoryManager.inventory.value)
+        }
     }
 
     fun cancelTask(packId: String, platform: GamePlatform) {

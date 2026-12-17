@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import me.zincbox.tscs.core.common.AppLogger
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -24,6 +25,7 @@ import javax.inject.Singleton
 @Singleton
 class ExternalWorkspace @Inject constructor(
     private val prefs: AppPreferencesDataSource,
+    private val logger: AppLogger,
 ) {
     private val extRoot: File get() = Environment.getExternalStorageDirectory()
 
@@ -101,8 +103,14 @@ class ExternalWorkspace @Inject constructor(
         require(source.exists()) { "Source file does not exist: $source" }
         target.parentFile?.mkdirs()
 
-        if (source.renameTo(target)) return@withContext
+        if (source.renameTo(target)) {
+            if (!target.exists()) {
+                logger.error(TAG, "ANOMALY: renameTo returned true but target does not exist: ${target.absolutePath}")
+            }
+            return@withContext
+        }
 
+        logger.debug(TAG, "renameTo failed, falling back to copy+rename: ${target.absolutePath}")
         val tmp = File(target.parentFile, "${target.name}.tmp")
         try {
             BufferedInputStream(FileInputStream(source)).use { input ->
@@ -122,5 +130,9 @@ class ExternalWorkspace @Inject constructor(
             tmp.delete()
             throw e
         }
+    }
+
+    companion object {
+        private const val TAG = "ExtWorkspace"
     }
 }

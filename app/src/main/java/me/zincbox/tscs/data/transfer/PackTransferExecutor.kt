@@ -21,10 +21,12 @@ import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.core.database.DownloadTaskEntity
 import me.zincbox.tscs.core.identity.DeviceIdentityManager
 import me.zincbox.tscs.core.network.RedirectCookieJar
+import me.zincbox.tscs.core.storage.ExternalWorkspace
 import me.zincbox.tscs.core.storage.FilenameCodec
 import me.zincbox.tscs.core.storage.HmmsimInstaller
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
 import me.zincbox.tscs.core.storage.LegacyInstaller
+import me.zincbox.tscs.core.storage.ParsedLocalFile
 import me.zincbox.tscs.core.storage.PlatformInstaller
 import me.zincbox.tscs.data.repository.DownloadRepository
 import me.zincbox.tscs.data.repository.TelemetryRepository
@@ -82,6 +84,7 @@ class PackTransferExecutor @Inject constructor(
     private val downloadRepo: DownloadRepository,
     @HmmsimInstaller private val hmmsimInstaller: PlatformInstaller,
     @LegacyInstaller private val legacyInstaller: PlatformInstaller,
+    private val workspace: ExternalWorkspace,
     private val inventoryManager: HmmsimInventoryManager,
     private val identityManager: DeviceIdentityManager,
     private val telemetryRepo: TelemetryRepository,
@@ -196,15 +199,25 @@ class PackTransferExecutor @Inject constructor(
                 val gamePlatform = GamePlatform.fromApiName(platform) ?: GamePlatform.HMMSIM
                 val installer = installerFor(gamePlatform)
                 val targetFileName = FilenameCodec.encodeBcsPack(packId, task.targetVersion)
-                logger.debug(TAG, "[$packId] Installing as $targetFileName via ${gamePlatform.apiName} installer")
-                installer.install(partFile, targetFileName)
-                logger.debug(TAG, "[$packId] Install complete")
 
-                // ── Step 6: Clean up old-version standard packs ──────────
-                logger.debug(TAG, "[$packId] Cleaning up old versions")
-                cleanupOldVersions(packId, gamePlatform, keepFileName = targetFileName)
+                // Step 5a: Pre-install cleanup — delete ALL existing BCS files
+                // for this packId BEFORE install.  Android FUSE normalises
+                // zero-width Unicode chars, so two version-different BCS names
+                // may collide; removing old files first avoids the collision.
+                cleanupOldVersions(packId, gamePlatform)
 
-                // ── Step 7: Refresh inventory (after cleanup so it reflects current disk state) ──
+                // Step 5b: Atomic deployment
+                logger.debug(TAG, "[$packId] Installing as ${escapeInvisible(targetFileName)} via ${gamePlatform.apiName} installer")
+                val installedFile = installer.install(partFile, targetFileName)
+                val exists = installedFile.exists()
+                val size = if (exists) installedFile.length() else -1
+                logger.debug(TAG, "[$packId] Install complete: target=${installedFile.absolutePath}, " +
+                    "exists=$exists, size=${formatBytes(size)}, name=${escapeInvisible(installedFile.name)}")
+                if (!exists) {
+                    logger.error(TAG, "[$packId] CRITICAL: installed file does not exist after moveAtomically!")
+                }
+
+                // ── Step 6: Refresh inventory ──────────────────────────────
                 logger.debug(TAG, "[$packId] Refreshing inventory")
                 inventoryManager.refresh()
 
@@ -609,23 +622,49 @@ class PackTransferExecutor @Inject constructor(
     // ── Old version cleanup ───────────────────────────────────────
 
     /**
-     * Deletes old-version BCS files for [packId], excluding [keepFileName]
-     * (the just-installed file) to prevent same-version reinstall self-deletion.
+     * Deletes **all** BCS files for [packId] from the platform target directory.
+     *
+     * Called **before** [PlatformInstaller.install] to avoid filename collisions
+     * caused by Android FUSE normalising zero-width Unicode characters (which makes
+     * version-different BCS filenames resolve to the same directory entry).
+     *
+     * Uses a fresh [File.listFiles] scan instead of the in-memory inventory to
+     * guarantee we see every file currently on disk.
      */
-    private fun cleanupOldVersions(packId: String, platform: GamePlatform, keepFileName: String) {
-        val inventory = inventoryManager.inventory.value
-        val key = me.zincbox.tscs.domain.model.PackPlatformKey(packId, platform)
-        val existingFiles = inventory.bcsGrouped[key] ?: return
+    private fun cleanupOldVersions(packId: String, platform: GamePlatform) {
+        val dir = targetDirFor(platform)
+        val files = dir.listFiles()
+        if (files == null) {
+            logger.debug(TAG, "[$packId] Pre-install cleanup: listFiles()=null for ${dir.absolutePath}")
+            return
+        }
 
-        for ((file) in existingFiles) {
-            if (file.name == keepFileName) continue
-            try {
-                file.delete()
-                logger.info(TAG, "Cleaned up old version: ${file.name}")
-            } catch (e: Exception) {
-                logger.warn(TAG, "Failed to delete old file ${file.name}: ${e.message}")
+        var deletedCount = 0
+        for (file in files) {
+            if (!file.isFile) continue
+            if (!file.name.endsWith(".zip", ignoreCase = true)) continue
+            val parsed = FilenameCodec.parse(file, platform)
+            if (parsed is ParsedLocalFile.ManagedBcs && parsed.packId == packId) {
+                val escaped = escapeInvisible(file.name)
+                try {
+                    val deleted = file.delete()
+                    logger.info(TAG, "[$packId] Pre-install cleanup: $escaped v${parsed.version} " +
+                        "(deleted=$deleted)")
+                    if (deleted) deletedCount++
+                } catch (e: Exception) {
+                    logger.warn(TAG, "[$packId] Pre-install cleanup failed: $escaped: ${e.message}")
+                }
             }
         }
+
+        if (deletedCount == 0) {
+            logger.debug(TAG, "[$packId] Pre-install cleanup: no existing BCS files found")
+        }
+    }
+
+    private fun targetDirFor(platform: GamePlatform): File = when (platform) {
+        GamePlatform.HMMSIM -> workspace.getHmmsimDir()
+        GamePlatform.HMMSIM_LEGACY -> workspace.getLegacyDownloadDir()
     }
 
     // ── Helpers ────────────────────────────────────────────────────
@@ -713,6 +752,13 @@ class PackTransferExecutor @Inject constructor(
             bytes < 1024 * 1024 -> "%.1fKB".format(bytes / 1024.0)
             bytes < 1024 * 1024 * 1024 -> "%.2fMB".format(bytes / (1024.0 * 1024))
             else -> "%.2fGB".format(bytes / (1024.0 * 1024 * 1024))
+        }
+
+        private fun escapeInvisible(s: String): String = buildString {
+            for (c in s) {
+                if (c.code in 0x20..0x7E) append(c)
+                else append("\\u%04X".format(c.code))
+            }
         }
     }
 }
