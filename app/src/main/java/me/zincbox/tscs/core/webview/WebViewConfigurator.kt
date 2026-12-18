@@ -1,16 +1,17 @@
 package me.zincbox.tscs.core.webview
 
 import android.annotation.SuppressLint
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.http.SslError
 import android.os.Build
+import android.view.ViewGroup
 import android.webkit.CookieManager
-import android.webkit.DownloadListener
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.net.toUri
@@ -30,8 +31,6 @@ import javax.inject.Singleton
  * WebView display scenarios per general-plan §5.3 security matrix.
  */
 enum class WebViewScenario {
-    /** Rich-text description / source announcement via `loadDataWithBaseURL`. */
-    RICH_DESCRIPTION,
     /** Bulletin homepage loaded via `loadUrl`. */
     BULLETIN,
     /** Pre-download source selection / guided download / autoOpen page. */
@@ -45,14 +44,6 @@ enum class WebViewScenario {
  */
 fun interface OnDownloadIntercepted {
     fun onIntercepted(url: String, cookie: String?, referer: String?, userAgent: String?)
-}
-
-/**
- * Callback interface for `window.bcs` JS Bridge in [WebViewScenario.RICH_DESCRIPTION] scenarios.
- */
-interface BcsJsBridgeCallbacks {
-    fun onResizeView(heightPx: Int)
-    fun onPopupZoomWeb(url: String)
 }
 
 /**
@@ -112,14 +103,20 @@ class WebViewConfigurator @Inject constructor(
         scenario: WebViewScenario,
         onDownloadIntercepted: OnDownloadIntercepted? = null,
         onExternalUrl: ((String) -> Unit)? = null,
-        jsBridgeCallbacks: BcsJsBridgeCallbacks? = null,
+        onRenderProcessGone: ((didCrash: Boolean) -> Unit)? = null,
+        onPageStarted: ((url: String?) -> Unit)? = null,
+        onPageFinished: ((url: String?) -> Unit)? = null,
+        onVisitedHistoryUpdated: ((url: String?, isReload: Boolean) -> Unit)? = null,
         bulletinJsBridgeCallbacks: BulletinJsBridgeCallbacks? = null,
         ugcChildWindowCallbacks: UgcChildWindowCallbacks? = null,
         ugcJsBridgeCallbacks: UgcJsBridgeCallbacks? = null,
     ) {
         applySecurityBaseline(webView)
-        applyScenarioSettings(webView, scenario, onDownloadIntercepted, onExternalUrl,
-            jsBridgeCallbacks, bulletinJsBridgeCallbacks, ugcChildWindowCallbacks, ugcJsBridgeCallbacks)
+        applyScenarioSettings(
+            webView, scenario, onDownloadIntercepted, onExternalUrl,
+            onRenderProcessGone, onPageStarted, onPageFinished, onVisitedHistoryUpdated,
+            bulletinJsBridgeCallbacks, ugcChildWindowCallbacks, ugcJsBridgeCallbacks,
+        )
     }
 
     /**
@@ -173,6 +170,41 @@ class WebViewConfigurator @Inject constructor(
         }
     }
 
+    // ── SafeWebViewClient base ────────────────────────────────────
+
+    /**
+     * Base [WebViewClient] that handles [onRenderProcessGone] (detach + destroy +
+     * callback) and dispatches page lifecycle events.  Every scenario-specific
+     * client should extend this class instead of bare [WebViewClient].
+     */
+    private open class SafeWebViewClient(
+        private val onRenderProcessGone: ((Boolean) -> Unit)?,
+        private val onPageStartedCallback: ((String?) -> Unit)?,
+        private val onPageFinishedCallback: ((String?) -> Unit)?,
+        private val onVisitedHistoryCallback: ((String?, Boolean) -> Unit)?,
+    ) : WebViewClient() {
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            (view.parent as? ViewGroup)?.removeView(view)
+            view.destroy()
+            onRenderProcessGone?.invoke(detail.didCrash())
+            return true
+        }
+
+        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            view.enforceLightContent()
+            onPageStartedCallback?.invoke(url)
+        }
+
+        override fun onPageFinished(view: WebView, url: String?) {
+            onPageFinishedCallback?.invoke(url)
+        }
+
+        override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+            onVisitedHistoryCallback?.invoke(url, isReload)
+        }
+    }
+
     // ── Per-scenario ───────────────────────────────────────────────
 
     private fun applyScenarioSettings(
@@ -180,64 +212,42 @@ class WebViewConfigurator @Inject constructor(
         scenario: WebViewScenario,
         onDownloadIntercepted: OnDownloadIntercepted?,
         onExternalUrl: ((String) -> Unit)?,
-        jsBridgeCallbacks: BcsJsBridgeCallbacks?,
+        onRenderProcessGone: ((Boolean) -> Unit)?,
+        onPageStarted: ((String?) -> Unit)?,
+        onPageFinished: ((String?) -> Unit)?,
+        onVisitedHistoryUpdated: ((String?, Boolean) -> Unit)?,
         bulletinJsBridgeCallbacks: BulletinJsBridgeCallbacks?,
         ugcChildWindowCallbacks: UgcChildWindowCallbacks?,
         ugcJsBridgeCallbacks: UgcJsBridgeCallbacks?,
     ) {
         when (scenario) {
-            WebViewScenario.RICH_DESCRIPTION -> configureRichDescription(webView, onExternalUrl, jsBridgeCallbacks)
-            WebViewScenario.BULLETIN -> configureBulletin(webView, onExternalUrl, bulletinJsBridgeCallbacks)
-            WebViewScenario.PRE_DOWNLOAD -> configurePreDownload(webView, onDownloadIntercepted, onExternalUrl)
-            WebViewScenario.UGC_COMMENT -> configureUgcComment(webView, onExternalUrl, ugcChildWindowCallbacks, ugcJsBridgeCallbacks)
+            WebViewScenario.BULLETIN -> configureBulletin(
+                webView, onExternalUrl, onRenderProcessGone,
+                onPageStarted, onPageFinished, onVisitedHistoryUpdated,
+                bulletinJsBridgeCallbacks,
+            )
+            WebViewScenario.PRE_DOWNLOAD -> configurePreDownload(
+                webView, onDownloadIntercepted, onExternalUrl,
+                onRenderProcessGone, onPageStarted, onPageFinished, onVisitedHistoryUpdated,
+            )
+            WebViewScenario.UGC_COMMENT -> configureUgcComment(
+                webView, onExternalUrl, onRenderProcessGone,
+                onPageStarted, onPageFinished, onVisitedHistoryUpdated,
+                ugcChildWindowCallbacks, ugcJsBridgeCallbacks,
+            )
         }
     }
 
-    // ── Scenario 1: Rich-text description / source announcement ───
-
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun configureRichDescription(
-        webView: WebView,
-        onExternalUrl: ((String) -> Unit)?,
-        jsBridgeCallbacks: BcsJsBridgeCallbacks?,
-    ) {
-        webView.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = false
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            setSupportMultipleWindows(false)
-        }
-
-        CookieManager.getInstance().setAcceptCookie(false)
-
-        if (jsBridgeCallbacks != null) {
-            webView.addJavascriptInterface(object {
-                @JavascriptInterface
-                fun resizeView(heightPx: Int) {
-                    jsBridgeCallbacks.onResizeView(heightPx)
-                }
-
-                @JavascriptInterface
-                fun popupZoomWeb(url: String) {
-                    jsBridgeCallbacks.onPopupZoomWeb(url)
-                }
-            }, "bcs")
-        }
-
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                onExternalUrl?.invoke(request.url.toString())
-                return true
-            }
-        }
-    }
-
-    // ── Scenario 2: Bulletin homepage ──────────────────────────────
+    // ── Scenario 1: Bulletin homepage ──────────────────────────────
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun configureBulletin(
         webView: WebView,
         onExternalUrl: ((String) -> Unit)?,
+        onRenderProcessGone: ((Boolean) -> Unit)?,
+        onPageStarted: ((String?) -> Unit)?,
+        onPageFinished: ((String?) -> Unit)?,
+        onVisitedHistoryUpdated: ((String?, Boolean) -> Unit)?,
         bulletinJsBridgeCallbacks: BulletinJsBridgeCallbacks?,
     ) {
         webView.settings.apply {
@@ -261,7 +271,9 @@ class WebViewConfigurator @Inject constructor(
             }, "bcs")
         }
 
-        webView.webViewClient = object : WebViewClient() {
+        webView.webViewClient = object : SafeWebViewClient(
+            onRenderProcessGone, onPageStarted, onPageFinished, onVisitedHistoryUpdated,
+        ) {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 return handleExternalSchemeIfNeeded(request.url.toString(), onExternalUrl)
             }
@@ -282,13 +294,17 @@ class WebViewConfigurator @Inject constructor(
         }
     }
 
-    // ── Scenario 3: Pre-download (source choose / guided / autoOpen) ──
+    // ── Scenario 2: Pre-download (source choose / guided / autoOpen) ──
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun configurePreDownload(
         webView: WebView,
         onDownloadIntercepted: OnDownloadIntercepted?,
         onExternalUrl: ((String) -> Unit)?,
+        onRenderProcessGone: ((Boolean) -> Unit)?,
+        onPageStarted: ((String?) -> Unit)?,
+        onPageFinished: ((String?) -> Unit)?,
+        onVisitedHistoryUpdated: ((String?, Boolean) -> Unit)?,
     ) {
         webView.settings.apply {
             javaScriptEnabled = true
@@ -301,7 +317,9 @@ class WebViewConfigurator @Inject constructor(
             setAcceptThirdPartyCookies(webView, false)
         }
 
-        webView.webViewClient = object : WebViewClient() {
+        webView.webViewClient = object : SafeWebViewClient(
+            onRenderProcessGone, onPageStarted, onPageFinished, onVisitedHistoryUpdated,
+        ) {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url.toString()
 
@@ -353,12 +371,16 @@ class WebViewConfigurator @Inject constructor(
         }
     }
 
-    // ── Scenario 4: UGC comment section ───────────────────────────
+    // ── Scenario 3: UGC comment section ───────────────────────────
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun configureUgcComment(
         webView: WebView,
         onExternalUrl: ((String) -> Unit)?,
+        onRenderProcessGone: ((Boolean) -> Unit)?,
+        onPageStarted: ((String?) -> Unit)?,
+        onPageFinished: ((String?) -> Unit)?,
+        onVisitedHistoryUpdated: ((String?, Boolean) -> Unit)?,
         childWindowCallbacks: UgcChildWindowCallbacks?,
         ugcJsBridgeCallbacks: UgcJsBridgeCallbacks?,
     ) {
@@ -383,7 +405,9 @@ class WebViewConfigurator @Inject constructor(
             }, "bcs")
         }
 
-        webView.webViewClient = object : WebViewClient() {
+        webView.webViewClient = object : SafeWebViewClient(
+            onRenderProcessGone, onPageStarted, onPageFinished, onVisitedHistoryUpdated,
+        ) {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 return handleExternalSchemeIfNeeded(request.url.toString(), onExternalUrl)
             }
@@ -396,6 +420,7 @@ class WebViewConfigurator @Inject constructor(
             ): Boolean {
                 if (childWindowCallbacks == null) return false
                 val child = WebView(view.context).apply {
+                    applySecurityBaseline(this)
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.javaScriptCanOpenWindowsAutomatically = true
@@ -403,7 +428,15 @@ class WebViewConfigurator @Inject constructor(
                     // Use plain system UA for 3rd-party OAuth (§5.3)
                     settings.userAgentString = uaProvider.getBaseWebUserAgent()
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                    webViewClient = WebViewClient()
+                    webViewClient = object : WebViewClient() {
+                        override fun onRenderProcessGone(
+                            view: WebView,
+                            detail: RenderProcessGoneDetail,
+                        ): Boolean {
+                            childWindowCallbacks.onChildWindowClosed(view)
+                            return true
+                        }
+                    }
                     webChromeClient = object : WebChromeClient() {
                         override fun onCloseWindow(window: WebView) {
                             childWindowCallbacks.onChildWindowClosed(window)

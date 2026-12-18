@@ -238,6 +238,11 @@ fun UgcCommentsScreen(
                                 scenario = WebViewScenario.UGC_COMMENT,
                                 ugcChildWindowCallbacks = childCallbacks,
                                 ugcJsBridgeCallbacks = jsBridgeCallbacks,
+                                onRenderProcessGone = { _ ->
+                                    oauthChildWebView?.let { childCallbacks.onChildWindowClosed(it) }
+                                    oauthChildWebView = null
+                                    webViewRef = null
+                                },
                             )
                             webViewRef = this
                         }

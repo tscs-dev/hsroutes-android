@@ -5,9 +5,7 @@ import android.content.Intent
 import android.content.MutableContextWrapper
 import android.os.Looper
 import android.view.ViewGroup
-import android.webkit.WebResourceRequest
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -139,35 +137,28 @@ class BulletinWebViewHolder @Inject constructor(
                         ctx.startActivity(intent)
                     } catch (_: Exception) { }
                 },
+                onPageFinished = {
+                    _canGoBack.value = canGoBack()
+                    _isLoading.value = false
+                },
+                onVisitedHistoryUpdated = { _, _ ->
+                    _canGoBack.value = canGoBack()
+                },
+                onRenderProcessGone = { _ ->
+                    // WebView already detached & destroyed by SafeWebViewClient
+                    webView = null
+                    contextWrapper = null
+                    loadedUrl = null
+                    _isLoading.value = false
+                    _canGoBack.value = false
+                    _locales.value = null
+                },
                 bulletinJsBridgeCallbacks = object : BulletinJsBridgeCallbacks {
                     override fun onBulletinReady(localesJson: String, currentLocale: String) {
                         _locales.value = BulletinLocalesPayload(localesJson, currentLocale)
                     }
                 },
             )
-
-            val configuredClient = webViewClient
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(
-                    view: WebView,
-                    request: WebResourceRequest,
-                ): Boolean = configuredClient.shouldOverrideUrlLoading(view, request)
-
-                override fun onPageFinished(view: WebView, url: String?) {
-                    configuredClient.onPageFinished(view, url)
-                    _canGoBack.value = view.canGoBack()
-                    _isLoading.value = false
-                }
-
-                override fun doUpdateVisitedHistory(
-                    view: WebView,
-                    url: String?,
-                    isReload: Boolean,
-                ) {
-                    configuredClient.doUpdateVisitedHistory(view, url, isReload)
-                    _canGoBack.value = view.canGoBack()
-                }
-            }
         }.also { webView = it }
     }
 }

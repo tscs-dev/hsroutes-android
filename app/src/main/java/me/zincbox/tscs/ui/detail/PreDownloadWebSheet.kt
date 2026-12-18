@@ -32,7 +32,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import me.zincbox.tscs.R
-import me.zincbox.tscs.core.webview.OnDownloadIntercepted
 import me.zincbox.tscs.core.webview.WebViewConfigurator
 import me.zincbox.tscs.core.webview.WebViewScenario
 import me.zincbox.tscs.core.webview.enforceLightContent
@@ -113,37 +112,13 @@ fun PreDownloadWebSheet(
                                     onDownloadIntercepted(resolvedUrl, cookie, referer, userAgent)
                                 },
                                 onExternalUrl = onExternalUrl,
-                            )
-
-                            // Wrap existing client to track loading state
-                            val existingClient = webViewClient
-                            webViewClient = object : android.webkit.WebViewClient() {
-                                override fun shouldOverrideUrlLoading(
-                                    view: WebView,
-                                    request: android.webkit.WebResourceRequest,
-                                ): Boolean = existingClient.shouldOverrideUrlLoading(view, request)
-
-                                override fun onReceivedSslError(
-                                    view: WebView,
-                                    handler: android.webkit.SslErrorHandler,
-                                    error: android.net.http.SslError,
-                                ) = existingClient.onReceivedSslError(view, handler, error)
-
-                                override fun onPageStarted(
-                                    view: WebView,
-                                    pageUrl: String?,
-                                    favicon: android.graphics.Bitmap?,
-                                ) {
-                                    // A 302 hop replaces the document and Chromium
-                                    // clears back to black while the next URL loads.
-                                    view.enforceLightContent()
-                                    isLoading = true
-                                }
-
-                                override fun onPageFinished(view: WebView, pageUrl: String?) {
+                                onPageStarted = { isLoading = true },
+                                onPageFinished = { isLoading = false },
+                                onRenderProcessGone = { _ ->
+                                    webView = null
                                     isLoading = false
-                                }
-                            }
+                                },
+                            )
 
                             loadUrl(url, extraHeaders)
                             // Factory runs before the view is attached. Chromium
