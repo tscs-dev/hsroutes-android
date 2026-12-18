@@ -64,6 +64,15 @@ interface BulletinJsBridgeCallbacks {
 }
 
 /**
+ * Callback interface for `window.bcs` JS Bridge in [WebViewScenario.UGC_COMMENT] scenarios.
+ * Called from the JavaBridge thread — implementations must post to main thread if needed.
+ */
+interface UgcJsBridgeCallbacks {
+    /** Called when the UGC page reports that third-party ads may be present. */
+    fun onThirdPartyAds(hasAds: Boolean)
+}
+
+/**
  * Callback interface for multi-window management in [WebViewScenario.UGC_COMMENT] scenarios.
  * Used for GitHub OAuth popup handling via Utterances.
  */
@@ -105,9 +114,11 @@ class WebViewConfigurator @Inject constructor(
         jsBridgeCallbacks: BcsJsBridgeCallbacks? = null,
         bulletinJsBridgeCallbacks: BulletinJsBridgeCallbacks? = null,
         ugcChildWindowCallbacks: UgcChildWindowCallbacks? = null,
+        ugcJsBridgeCallbacks: UgcJsBridgeCallbacks? = null,
     ) {
         applySecurityBaseline(webView)
-        applyScenarioSettings(webView, scenario, onDownloadIntercepted, onExternalUrl, jsBridgeCallbacks, bulletinJsBridgeCallbacks, ugcChildWindowCallbacks)
+        applyScenarioSettings(webView, scenario, onDownloadIntercepted, onExternalUrl,
+            jsBridgeCallbacks, bulletinJsBridgeCallbacks, ugcChildWindowCallbacks, ugcJsBridgeCallbacks)
     }
 
     /**
@@ -171,12 +182,13 @@ class WebViewConfigurator @Inject constructor(
         jsBridgeCallbacks: BcsJsBridgeCallbacks?,
         bulletinJsBridgeCallbacks: BulletinJsBridgeCallbacks?,
         ugcChildWindowCallbacks: UgcChildWindowCallbacks?,
+        ugcJsBridgeCallbacks: UgcJsBridgeCallbacks?,
     ) {
         when (scenario) {
             WebViewScenario.RICH_DESCRIPTION -> configureRichDescription(webView, onExternalUrl, jsBridgeCallbacks)
             WebViewScenario.BULLETIN -> configureBulletin(webView, onExternalUrl, bulletinJsBridgeCallbacks)
             WebViewScenario.PRE_DOWNLOAD -> configurePreDownload(webView, onDownloadIntercepted, onExternalUrl)
-            WebViewScenario.UGC_COMMENT -> configureUgcComment(webView, onExternalUrl, ugcChildWindowCallbacks)
+            WebViewScenario.UGC_COMMENT -> configureUgcComment(webView, onExternalUrl, ugcChildWindowCallbacks, ugcJsBridgeCallbacks)
         }
     }
 
@@ -342,6 +354,7 @@ class WebViewConfigurator @Inject constructor(
         webView: WebView,
         onExternalUrl: ((String) -> Unit)?,
         childWindowCallbacks: UgcChildWindowCallbacks?,
+        ugcJsBridgeCallbacks: UgcJsBridgeCallbacks?,
     ) {
         webView.settings.apply {
             javaScriptEnabled = true
@@ -353,6 +366,15 @@ class WebViewConfigurator @Inject constructor(
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
             setAcceptThirdPartyCookies(webView, true)
+        }
+
+        if (ugcJsBridgeCallbacks != null) {
+            webView.addJavascriptInterface(object {
+                @JavascriptInterface
+                fun onThirdPartyAds(hasAds: Boolean) {
+                    ugcJsBridgeCallbacks.onThirdPartyAds(hasAds)
+                }
+            }, "bcs")
         }
 
         webView.webViewClient = object : WebViewClient() {

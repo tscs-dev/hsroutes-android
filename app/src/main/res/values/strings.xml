@@ -110,6 +110,7 @@
     <string name="tab_download">下载</string>
     <string name="tab_comments">评论</string>
     <string name="comments_header">用户评论</string>
+    <string name="comments_third_party_ad_notice">风险提示：当前页面内可能有第三方平台嵌入的广告。受限于外部网页机制，本应用无法读取或干预其内容。广告中可能存在违规高风险信息，切勿轻信。</string>
 
     <!-- Platform Action Card -->
     <string name="chip_current_game">当前安装</string>
@@ -164,7 +165,7 @@
 
     <!-- Zoom Media Dialog -->
     <string name="cd_close">关闭</string>
-    <string name="oauth_dialog_title">登录</string>
+    <string name="oauth_dialog_title">由网页弹出的窗口</string>
     <string name="cd_back">返回</string>
     <string name="cd_clear_search">清除搜索</string>
 
