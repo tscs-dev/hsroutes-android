@@ -44,6 +44,11 @@ android {
         compose = true
         buildConfig = true
     }
+
+    androidResources {
+        generateLocaleConfig = true
+        localeFilters += setOf("en", "zh", "zh-rCN", "ja", "ko")
+    }
 }
 
 room {
