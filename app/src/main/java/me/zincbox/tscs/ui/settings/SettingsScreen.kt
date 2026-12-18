@@ -1,12 +1,9 @@
 package me.zincbox.tscs.ui.settings
 
 import android.annotation.SuppressLint
-import android.content.Context
-import android.content.Intent
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.os.Build
 import androidx.annotation.DrawableRes
-import androidx.annotation.RawRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -63,27 +60,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.minus
-import androidx.compose.material.icons.filled.Copyright
+import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.drawable.toBitmap
-import androidx.core.net.toUri
+import androidx.core.os.ConfigurationCompat
 import androidx.hilt.navigation.compose.hiltViewModel
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import me.zincbox.tscs.R
 import me.zincbox.tscs.ui.component.AppLauncherIcon
 import me.zincbox.tscs.ui.component.richtext.MarkdownText
-import me.zincbox.tscs.ui.component.richtext.rememberRawResourceString
 import java.time.Year
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -91,8 +84,9 @@ import kotlin.time.Duration.Companion.milliseconds
 fun SettingsScreen(
     onShowSyncLog: () -> Unit,
     modifier: Modifier = Modifier,
-    onRequestFullReload: () -> Unit = {},
-    onNavigateToCacheManagement: () -> Unit = {},
+    onRequestFullReload: () -> Unit,
+    onNavigateToCacheManagement: () -> Unit,
+    onNavigateToOssLicenses: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
@@ -172,17 +166,30 @@ fun SettingsScreen(
             contentPadding = ListItemDefaults.ContentPadding.minus(PaddingValues(bottom = ListItemDefaults.ContentPadding.calculateBottomPadding()))
         ) { Text(stringResource(R.string.settings_version, stringResource(R.string.app_name), state.appVersion)) }
 
-        val aboutMdRawContent by rememberRawResourceString(R.raw.about)
-        val aboutMdContent = remember(aboutMdRawContent, Year.now().value) {
-            aboutMdRawContent?.replace("{{currentYear}}", Year.now().value.toString())
+        val configuration = LocalConfiguration.current
+        val resources = LocalResources.current
+        val localeTag = remember(configuration) {
+            ConfigurationCompat.getLocales(configuration).toLanguageTags()
         }
-        if (aboutMdContent != null) {
-            MarkdownText(
-                aboutMdContent,
-                modifier = Modifier
-                    .padding(ListItemDefaults.ContentPadding.minus(PaddingValues(top = ListItemDefaults.ContentPadding.calculateTopPadding())))
-            )
+        val currentYear = Year.now().value
+        // This is tiny, no need to load it async
+        val aboutMdContent = remember(resources, localeTag, currentYear) {
+            resources.openRawResource(R.raw.about)
+                .bufferedReader()
+                .use { it.readText() }
+                .replace("{{currentYear}}", currentYear.toString())
         }
+        MarkdownText(
+            aboutMdContent,
+            modifier = Modifier
+                .padding(ListItemDefaults.ContentPadding.minus(PaddingValues(top = ListItemDefaults.ContentPadding.calculateTopPadding())))
+        )
+
+        ListItem(
+            leadingContent = settingsLeadingContent(Icons.Default.Balance),
+            modifier = Modifier.clickable(onClick = onNavigateToOssLicenses),
+            contentPadding = ListItemDefaults.ContentPadding.minus(PaddingValues(top = ListItemDefaults.ContentPadding.calculateTopPadding()))
+        ) { Text(stringResource(R.string.settings_view_oss_licenses)) }
 
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
 

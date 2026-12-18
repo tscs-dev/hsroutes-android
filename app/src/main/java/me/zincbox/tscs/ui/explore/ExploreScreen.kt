@@ -1,6 +1,5 @@
 package me.zincbox.tscs.ui.explore
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,8 +17,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Card
@@ -28,7 +27,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,6 +40,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -122,73 +122,43 @@ fun ExploreScreen(
                 // Offline banner
                 if (state.isOffline) {
                     item(key = "offline", contentType = "banner") {
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(12.dp),
-                            ) {
-                                Icon(
-                                    Icons.Default.WifiOff,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    stringResource(R.string.offline_banner),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
+                        ExploreBanner(
+                            icon = Icons.Default.WifiOff,
+                            message = stringResource(R.string.offline_banner),
+                            action = {
+                                TextButton(onClick = onRequestFullReload) {
+                                    Text(stringResource(R.string.settings_refresh_data))
+                                }
+                            },
+                        )
                     }
                 }
 
                 // Non-critical warnings banner
                 if (state.nonCriticalWarnings.isNotEmpty()) {
                     item(key = "warnings", contentType = "banner") {
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(12.dp),
-                            ) {
-                                Icon(
-                                    Icons.Default.Warning,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    state.nonCriticalWarnings.forEach { warning ->
-                                        Text(
-                                            stringResource(warning.messageResId),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onErrorContainer,
-                                        )
-                                    }
-                                }
+                        ExploreBanner(
+                            icon = Icons.Default.Warning,
+                            messages = state.nonCriticalWarnings.map { stringResource(it.messageResId) },
+                            action = {
                                 TextButton(onClick = onRequestFullReload) {
                                     Text(stringResource(R.string.settings_refresh_data))
                                 }
-                            }
-                        }
+                            },
+                        )
                     }
                 }
 
-                // Dev notice
-                if (!state.devNotice.isNullOrBlank()) {
-                    item(key = "notice", contentType = "notice") {
-                        DevNoticeCard(notice = state.devNotice!!)
+                // Device notice banner
+                val devNotice = state.devNotice
+                if (!devNotice.isNullOrBlank()) {
+                    item(key = "notice", contentType = "banner") {
+                        ExploreBanner(
+                            icon = Icons.Default.Info,
+                            message = devNotice,
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
                     }
                 }
 
@@ -302,39 +272,61 @@ private fun InstallStatusDropdownChip(
     }
 }
 
-// ── Dev Notice ────────────────────────────────────────────────────
+// ── Banner ──────────────────────────────────────────────────────────
 
 @Composable
-private fun DevNoticeCard(notice: String) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+private fun ExploreBanner(
+    icon: ImageVector,
+    message: String,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.errorContainer,
+    contentColor: Color = MaterialTheme.colorScheme.onErrorContainer,
+    action: (@Composable () -> Unit)? = null,
+) {
+    ExploreBanner(
+        icon = icon,
+        messages = listOf(message),
+        modifier = modifier,
+        containerColor = containerColor,
+        contentColor = contentColor,
+        action = action,
+    )
+}
 
+@Composable
+private fun ExploreBanner(
+    icon: ImageVector,
+    messages: List<String>,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.errorContainer,
+    contentColor: Color = MaterialTheme.colorScheme.onErrorContainer,
+    action: (@Composable () -> Unit)? = null,
+) {
     Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-        ),
-        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        modifier = modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.dev_notice_title),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = { expanded = !expanded }) {
-                    Icon(
-                        if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = stringResource(if (expanded) R.string.cd_collapse else R.string.cd_expand),
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(12.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+            )
+            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                messages.forEach { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentColor,
                     )
                 }
             }
-            AnimatedVisibility(visible = expanded) {
-                Text(
-                    text = notice,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                )
+            if (action != null) {
+                action()
             }
         }
     }

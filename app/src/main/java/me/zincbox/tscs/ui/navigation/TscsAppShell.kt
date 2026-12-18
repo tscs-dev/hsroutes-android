@@ -1,6 +1,8 @@
 package me.zincbox.tscs.ui.navigation
 
 import android.app.Activity
+import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.widget.Toast
@@ -42,25 +44,29 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.adaptive.WindowAdaptiveInfo
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.navigation.NavGraphBuilder
@@ -68,6 +74,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import kotlinx.coroutines.launch
@@ -89,6 +96,7 @@ import me.zincbox.tscs.ui.explore.ExploreScreen
 import me.zincbox.tscs.ui.importzip.ImportZipDialog
 import me.zincbox.tscs.ui.library.LibraryScreen
 import me.zincbox.tscs.ui.settings.CacheManagementScreen
+import me.zincbox.tscs.ui.settings.OpenSourceLicensesScreen
 import me.zincbox.tscs.ui.settings.SettingsScreen
 import me.zincbox.tscs.ui.theme.OnAppBarTeal
 import me.zincbox.tscs.ui.trainswitch.TrainSwitchScreen
@@ -103,6 +111,81 @@ enum class TopDestination(@StringRes val labelRes: Int, val icon: ImageVector) {
 }
 
 data class WebLocaleItem(val code: String, val label: String)
+
+private object Routes {
+    const val HOME = "home"
+    const val EMPTY = "empty"
+    const val TRAIN_SWITCH = "train_switch?packId={packId}"
+    const val PACK_DETAIL = "pack/{packId}"
+    const val UPLOADER = "uploader/{email}"
+    const val CACHE_MANAGEMENT = "cache_management"
+    const val OSS_LICENSES = "oss_licenses"
+
+    fun trainSwitch(packId: String? = null) = "train_switch?packId=${packId.orEmpty()}"
+    fun packDetail(packId: String) = "pack/$packId"
+    fun uploader(email: String) = "uploader/$email"
+}
+
+@Stable
+private class SearchState(
+    queryState: MutableState<String>,
+    activeState: MutableState<Boolean>,
+) {
+    var query by queryState
+    var active by activeState
+
+    fun clear() {
+        active = false
+        query = ""
+    }
+}
+
+@Composable
+private fun rememberSearchState(): SearchState {
+    val query = rememberSaveable { mutableStateOf("") }
+    val active = rememberSaveable { mutableStateOf(false) }
+    return remember(query, active) { SearchState(query, active) }
+}
+
+@Stable
+private class BulletinLocaleState {
+    var locales by mutableStateOf<List<WebLocaleItem>>(emptyList())
+    var currentLocale by mutableStateOf("")
+    var pendingChange by mutableStateOf<String?>(null)
+
+    fun onLocalesReady(localesJson: String, current: String) {
+        try {
+            val arr = JSONArray(localesJson)
+            locales = (0 until arr.length()).map { i ->
+                val obj = arr.getJSONObject(i)
+                WebLocaleItem(obj.getString("code"), obj.getString("label"))
+            }
+            currentLocale = current
+        } catch (_: Exception) { }
+    }
+}
+
+@Stable
+private data class ShellState(
+    val selectedDestination: TopDestination,
+    val onDestinationChange: (TopDestination) -> Unit,
+    val adaptiveInfo: WindowAdaptiveInfo,
+    val exploreSearch: SearchState,
+    val librarySearch: SearchState,
+    val preferEnglish: Boolean,
+    val onToggleEnglish: () -> Unit,
+    val bulletinLocaleState: BulletinLocaleState,
+    val fabContentDesc: String,
+    val launchGame: () -> Unit,
+    val catalogRepository: CatalogRepository,
+    val configurator: WebViewConfigurator,
+    val onShowSyncLog: () -> Unit,
+    val totalUpdatable: Int,
+    val onRequestFullReload: () -> Unit,
+    val onTrainSwitchBusyChanged: (Boolean) -> Unit,
+    val onImportZip: (Uri) -> Unit,
+    val mainViewModel: MainViewModel,
+)
 
 @Composable
 fun TscsAppShell(
@@ -122,84 +205,41 @@ fun TscsAppShell(
     val adaptiveInfo = currentWindowAdaptiveInfoV2()
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-    val catalogState by catalogRepository.state.collectAsState()
-    val homepageUrl = catalogState.endpoints.homepage
-
-
     // ── Shared state ──────────────────────────────────────────────
-    var selectedDestination by rememberSaveable { mutableStateOf(if (homepageUrl.isNullOrBlank()) {
-        TopDestination.EXPLORE
-    } else {
-        TopDestination.BULLETIN
-    }) }
-    var showSyncLog by remember { mutableStateOf(false) }
-    var exploreSearchQuery by rememberSaveable { mutableStateOf("") }
-    var librarySearchQuery by rememberSaveable { mutableStateOf("") }
-    var exploreSearchActive by rememberSaveable { mutableStateOf(false) }
-    var librarySearchActive by rememberSaveable { mutableStateOf(false) }
-    val preferEnglish by prefs.preferEnglish.collectAsState(initial = false)
-    val onToggleEnglish: () -> Unit = { scope.launch { prefs.setPreferEnglish(!preferEnglish) } }
-
-    // ── Bulletin locale bridge state ──────────────────────────────
-    var bulletinLocales by remember { mutableStateOf<List<WebLocaleItem>>(emptyList()) }
-    var currentBulletinLocale by remember { mutableStateOf("") }
-    var pendingBulletinLocaleChange by remember { mutableStateOf<String?>(null) }
-
-    val onBulletinLocalesReady: (String, String) -> Unit = { localesJson, currentLocale ->
-        try {
-            val arr = JSONArray(localesJson)
-            val parsed = (0 until arr.length()).map { i ->
-                val obj = arr.getJSONObject(i)
-                WebLocaleItem(obj.getString("code"), obj.getString("label"))
-            }
-            bulletinLocales = parsed
-            currentBulletinLocale = currentLocale
-        } catch (_: Exception) { }
+    var selectedDestination by rememberSaveable {
+        val homepageUrl = catalogRepository.state.value.endpoints.homepage
+        mutableStateOf(
+            if (homepageUrl.isNullOrBlank()) TopDestination.EXPLORE else TopDestination.BULLETIN
+        )
     }
+    var showSyncLog by remember { mutableStateOf(false) }
+    val exploreSearch = rememberSearchState()
+    val librarySearch = rememberSearchState()
+    val preferEnglish by prefs.preferEnglish.collectAsState(initial = false)
+    val bulletinLocaleState = remember { BulletinLocaleState() }
 
     // ── Train switch busy gate ────────────────────────────────────
-    var isTrainSwitchBusy by remember { mutableStateOf(false) }
+    val isTrainSwitchBusy = remember { mutableStateOf(false) }
     var showBusyBlockDialog by remember { mutableStateOf(false) }
-    var pendingGatedNavigation: (() -> Unit)? by remember { mutableStateOf(null) }
-
-    fun gatedNavigate(action: () -> Unit) {
-        if (isTrainSwitchBusy) {
-            pendingGatedNavigation = action
-            showBusyBlockDialog = true
-        } else {
-            action()
-        }
-    }
 
     if (showBusyBlockDialog) {
         AlertDialog(
-            onDismissRequest = {
-                showBusyBlockDialog = false
-                pendingGatedNavigation = null
-            },
+            onDismissRequest = { showBusyBlockDialog = false },
             title = { Text(stringResource(R.string.train_switch_busy_title)) },
             text = { Text(stringResource(R.string.train_switch_busy_message)) },
             confirmButton = {
-                TextButton(onClick = {
-                    showBusyBlockDialog = false
-                    pendingGatedNavigation = null
-                }) {
+                TextButton(onClick = { showBusyBlockDialog = false }) {
                     Text(stringResource(android.R.string.ok))
                 }
             },
         )
     }
 
-    // ── Import ZIP dialog ─────────────────────────────────────────
+    // ── Import ZIP & SyncLog ──────────────────────────────────────
     var importZipUri by remember { mutableStateOf<Uri?>(null) }
-    if (importZipUri != null) {
-        ImportZipDialog(
-            uri = importZipUri!!,
-            onDismiss = { importZipUri = null },
-        )
+    importZipUri?.let { uri ->
+        ImportZipDialog(uri = uri, onDismiss = { importZipUri = null })
     }
-
-    // ── PendingAction consumption ─────────────────────────────────
     if (showSyncLog) {
         SyncLogBottomSheet(logger = logger, onDismiss = { showSyncLog = false })
     }
@@ -212,256 +252,111 @@ fun TscsAppShell(
         DetectedGame.NONE -> stringResource(R.string.fab_launch_game)
     }
 
-    val launchGame: () -> Unit = {
-        if (detectedGame == DetectedGame.NONE) {
-            Toast.makeText(context, noGameMsg, Toast.LENGTH_SHORT).show()
-        } else {
-            scope.launch {
-                val activity = context as? Activity ?: return@launch
-                when (val result = launchGameUseCase.launch(activity)) {
-                    is LaunchGameUseCase.Result.Launched -> { }
-                    is LaunchGameUseCase.Result.NoGameInstalled ->
-                        Toast.makeText(context, noGameMsg, Toast.LENGTH_SHORT).show()
-                    is LaunchGameUseCase.Result.LaunchFailed ->
-                        Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
+    val currentDetectedGame by rememberUpdatedState(detectedGame)
+    val currentPreferEnglish by rememberUpdatedState(preferEnglish)
+
+    val launchGame: () -> Unit = remember(context, launchGameUseCase, scope, noGameMsg) {
+        {
+            if (currentDetectedGame == DetectedGame.NONE) {
+                Toast.makeText(context, noGameMsg, Toast.LENGTH_SHORT).show()
+            } else {
+                scope.launch {
+                    val activity = context as? Activity ?: return@launch
+                    when (val result = launchGameUseCase.launch(activity)) {
+                        is LaunchGameUseCase.Result.Launched -> Unit
+                        is LaunchGameUseCase.Result.NoGameInstalled ->
+                            Toast.makeText(context, noGameMsg, Toast.LENGTH_SHORT).show()
+                        is LaunchGameUseCase.Result.LaunchFailed ->
+                            Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }
     }
 
-    // ── Layout dispatch ───────────────────────────────────────────
-    // Compact and wide modes use fundamentally different trees:
-    // - Compact: NavHost outermost, NavigationSuiteScaffold only in "home" route
-    //   → detail routes cover the bottom nav bar.
-    // - Wide: NavigationSuiteScaffold (rail) groups with left pane,
-    //   right pane is an independent detail NavHost.
+    val onDestinationChange: (TopDestination) -> Unit = remember(exploreSearch, librarySearch) {
+        { dest ->
+            if (isTrainSwitchBusy.value) {
+                showBusyBlockDialog = true
+            } else {
+                exploreSearch.clear()
+                librarySearch.clear()
+                selectedDestination = dest
+            }
+        }
+    }
+    val onToggleEnglish: () -> Unit = remember(scope, prefs) {
+        {
+            scope.launch { prefs.setPreferEnglish(!currentPreferEnglish) }
+        }
+    }
+    val onShowSyncLog: () -> Unit = remember { { showSyncLog = true } }
+    val onTrainSwitchBusyChanged: (Boolean) -> Unit = remember { { isTrainSwitchBusy.value = it } }
+    val onImportZip: (Uri) -> Unit = remember { { importZipUri = it } }
+
+    val shellState = ShellState(
+        selectedDestination = selectedDestination,
+        onDestinationChange = onDestinationChange,
+        adaptiveInfo = adaptiveInfo,
+        exploreSearch = exploreSearch,
+        librarySearch = librarySearch,
+        preferEnglish = preferEnglish,
+        onToggleEnglish = onToggleEnglish,
+        bulletinLocaleState = bulletinLocaleState,
+        fabContentDesc = fabContentDesc,
+        launchGame = launchGame,
+        catalogRepository = catalogRepository,
+        configurator = configurator,
+        onShowSyncLog = onShowSyncLog,
+        totalUpdatable = totalUpdatable,
+        onRequestFullReload = onRequestFullReload,
+        onTrainSwitchBusyChanged = onTrainSwitchBusyChanged,
+        onImportZip = onImportZip,
+        mainViewModel = mainViewModel,
+    )
+
     if (!isLandscape) {
-        CompactShell(
-            selectedDestination = selectedDestination,
-            onDestinationChange = { dest ->
-                gatedNavigate {
-                    exploreSearchActive = false
-                    exploreSearchQuery = ""
-                    librarySearchActive = false
-                    librarySearchQuery = ""
-                    selectedDestination = dest
-                }
-            },
-            adaptiveInfo = adaptiveInfo,
-            exploreSearchQuery = exploreSearchQuery,
-            onExploreSearchQueryChange = { exploreSearchQuery = it },
-            exploreSearchActive = exploreSearchActive,
-            onExploreSearchActiveChange = { exploreSearchActive = it },
-            librarySearchQuery = librarySearchQuery,
-            onLibrarySearchQueryChange = { librarySearchQuery = it },
-            librarySearchActive = librarySearchActive,
-            onLibrarySearchActiveChange = { librarySearchActive = it },
-            preferEnglish = preferEnglish,
-            onToggleEnglish = onToggleEnglish,
-            bulletinLocales = bulletinLocales,
-            currentBulletinLocale = currentBulletinLocale,
-            onBulletinLocaleChange = { pendingBulletinLocaleChange = it },
-            fabContentDesc = fabContentDesc,
-            launchGame = launchGame,
-            catalogRepository = catalogRepository,
-            configurator = configurator,
-            onShowSyncLog = { showSyncLog = true },
-            totalUpdatable = totalUpdatable,
-            onRequestFullReload = onRequestFullReload,
-            onTrainSwitchBusyChanged = { isTrainSwitchBusy = it },
-            onImportZip = { uri -> importZipUri = uri },
-            mainViewModel = mainViewModel,
-            onBulletinLocalesReady = onBulletinLocalesReady,
-            pendingBulletinLocaleChange = pendingBulletinLocaleChange,
-            onPendingBulletinLocaleChangeConsumed = { pendingBulletinLocaleChange = null },
-        )
+        CompactShell(shellState)
     } else {
-        WideShell(
-            selectedDestination = selectedDestination,
-            onDestinationChange = { dest ->
-                gatedNavigate {
-                    exploreSearchActive = false
-                    exploreSearchQuery = ""
-                    librarySearchActive = false
-                    librarySearchQuery = ""
-                    selectedDestination = dest
-                }
-            },
-            adaptiveInfo = adaptiveInfo,
-            exploreSearchQuery = exploreSearchQuery,
-            onExploreSearchQueryChange = { exploreSearchQuery = it },
-            exploreSearchActive = exploreSearchActive,
-            onExploreSearchActiveChange = { exploreSearchActive = it },
-            librarySearchQuery = librarySearchQuery,
-            onLibrarySearchQueryChange = { librarySearchQuery = it },
-            librarySearchActive = librarySearchActive,
-            onLibrarySearchActiveChange = { librarySearchActive = it },
-            preferEnglish = preferEnglish,
-            onToggleEnglish = onToggleEnglish,
-            bulletinLocales = bulletinLocales,
-            currentBulletinLocale = currentBulletinLocale,
-            onBulletinLocaleChange = { pendingBulletinLocaleChange = it },
-            fabContentDesc = fabContentDesc,
-            launchGame = launchGame,
-            catalogRepository = catalogRepository,
-            configurator = configurator,
-            onShowSyncLog = { showSyncLog = true },
-            totalUpdatable = totalUpdatable,
-            onRequestFullReload = onRequestFullReload,
-            onTrainSwitchBusyChanged = { isTrainSwitchBusy = it },
-            onImportZip = { uri -> importZipUri = uri },
-            mainViewModel = mainViewModel,
-            onBulletinLocalesReady = onBulletinLocalesReady,
-            pendingBulletinLocaleChange = pendingBulletinLocaleChange,
-            onPendingBulletinLocaleChangeConsumed = { pendingBulletinLocaleChange = null },
-        )
+        WideShell(shellState)
     }
 }
 
 // ── Compact: NavHost outermost, NavigationSuiteScaffold in "home" ─
 
 @Composable
-private fun CompactShell(
-    selectedDestination: TopDestination,
-    onDestinationChange: (TopDestination) -> Unit,
-    adaptiveInfo: androidx.compose.material3.adaptive.WindowAdaptiveInfo,
-    exploreSearchQuery: String,
-    onExploreSearchQueryChange: (String) -> Unit,
-    exploreSearchActive: Boolean,
-    onExploreSearchActiveChange: (Boolean) -> Unit,
-    librarySearchQuery: String,
-    onLibrarySearchQueryChange: (String) -> Unit,
-    librarySearchActive: Boolean,
-    onLibrarySearchActiveChange: (Boolean) -> Unit,
-    preferEnglish: Boolean,
-    onToggleEnglish: () -> Unit,
-    bulletinLocales: List<WebLocaleItem>,
-    currentBulletinLocale: String,
-    onBulletinLocaleChange: (String) -> Unit,
-    fabContentDesc: String,
-    launchGame: () -> Unit,
-    catalogRepository: CatalogRepository,
-    configurator: WebViewConfigurator,
-    onShowSyncLog: () -> Unit,
-    totalUpdatable: Int,
-    onRequestFullReload: () -> Unit,
-    onTrainSwitchBusyChanged: (Boolean) -> Unit,
-    onImportZip: (Uri) -> Unit,
-    mainViewModel: MainViewModel,
-    onBulletinLocalesReady: (String, String) -> Unit,
-    pendingBulletinLocaleChange: String?,
-    onPendingBulletinLocaleChangeConsumed: () -> Unit,
-) {
+private fun CompactShell(state: ShellState) {
     val context = LocalContext.current
     val navController = rememberNavController()
 
-    ConsumePendingAction(mainViewModel, navController, onImportZip)
+    ConsumePendingAction(state.mainViewModel, navController, state.onImportZip)
 
     // NavHost is the outermost layer so that detail routes replace
     // the entire screen, covering the bottom NavigationBar.
-    NavHost(
+    SlideNavHost(
         navController = navController,
-        startDestination = "home",
-        enterTransition = { slideInHorizontally(tween(300)) { it } },
-        exitTransition = { slideOutHorizontally(tween(300)) { -it / 4 } },
-        popEnterTransition = { slideInHorizontally(tween(300)) { -it / 4 } },
-        popExitTransition = { slideOutHorizontally(tween(300)) { it } },
+        startDestination = Routes.HOME,
     ) {
-        composable("home") {
-            // Bottom NavigationBar lives inside this route only.
-            NavigationSuiteScaffold(
-                navigationSuiteItems = {
-                    TopDestination.entries.forEach { dest ->
-                        item(
-                            selected = selectedDestination == dest,
-                            onClick = { onDestinationChange(dest) },
-                            icon = { Icon(dest.icon, contentDescription = null) },
-                            label = { Text(stringResource(dest.labelRes)) },
-                        )
-                    }
-                },
-                layoutType = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(adaptiveInfo),
-            ) {
-                Scaffold(
-                    topBar = {
-                        HomeTopBar(
-                            selectedDestination = selectedDestination,
-                            exploreSearchQuery = exploreSearchQuery,
-                            onExploreSearchQueryChange = onExploreSearchQueryChange,
-                            exploreSearchActive = exploreSearchActive,
-                            onExploreSearchActiveChange = onExploreSearchActiveChange,
-                            librarySearchQuery = librarySearchQuery,
-                            onLibrarySearchQueryChange = onLibrarySearchQueryChange,
-                            librarySearchActive = librarySearchActive,
-                            onLibrarySearchActiveChange = onLibrarySearchActiveChange,
-                            preferEnglish = preferEnglish,
-                            onToggleEnglish = onToggleEnglish,
-                            bulletinLocales = bulletinLocales,
-                            currentBulletinLocale = currentBulletinLocale,
-                            onBulletinLocaleChange = onBulletinLocaleChange,
-                            totalUpdatable = totalUpdatable,
-                            onNavigateToLibrary = { onDestinationChange(TopDestination.LIBRARY) },
-                        )
-                    },
-                    floatingActionButton = {
-                        if (selectedDestination == TopDestination.EXPLORE) {
-                            FloatingActionButton(onClick = launchGame) {
-                                Icon(Icons.Default.Train, contentDescription = fabContentDesc)
-                            }
-                        }
-                    },
-                ) { innerPadding ->
-                    HomeContent(
-                        selectedDestination = selectedDestination,
-                        exploreSearchQuery = exploreSearchQuery,
-                        librarySearchQuery = librarySearchQuery,
-                        onPackClick = { id -> navController.navigate("pack/$id") },
-                        catalogRepository = catalogRepository,
-                        configurator = configurator,
-                        onShowSyncLog = onShowSyncLog,
-                        onRequestFullReload = onRequestFullReload,
-                        onNavigateToCacheManagement = { navController.navigate("cache_management") },
-                        onNavigateToTrainSwitch = { packId -> navController.navigate("train_switch?packId=${packId ?: ""}") },
-                        onImportZip = onImportZip,
-                        onBulletinLocalesReady = onBulletinLocalesReady,
-                        pendingBulletinLocaleChange = pendingBulletinLocaleChange,
-                        onPendingBulletinLocaleChangeConsumed = onPendingBulletinLocaleChangeConsumed,
-                        modifier = Modifier.padding(innerPadding),
-                    )
-                }
+        composable(Routes.HOME) {
+            TscsNavigationSuite(state) {
+                HomeScaffold(
+                    state = state,
+                    onPackClick = { id -> navController.navigate(Routes.packDetail(id)) },
+                    onNavigateToTrainSwitch = { packId -> navController.navigate(Routes.trainSwitch(packId)) },
+                    onNavigateToCacheManagement = { navController.navigate(Routes.CACHE_MANAGEMENT) },
+                    onNavigateToOssLicenses = { navController.navigate(Routes.OSS_LICENSES) },
+                )
             }
         }
 
-        // Cache management route — covers bottom nav like detail routes
-        composable("cache_management") {
-            CacheManagementScreen(
-                onNavigateBack = { navController.popBackStack() },
-            )
-        }
-
-        // Train switch route — covers bottom nav like detail routes
-        composable(
-            route = "train_switch?packId={packId}",
-            arguments = listOf(navArgument("packId") { type = NavType.StringType; defaultValue = "" }),
-        ) { entry ->
-            val packId = entry.arguments?.getString("packId")?.takeIf { it.isNotBlank() }
-            TrainSwitchScreen(
-                preSelectedRoutePackId = packId,
-                onNavigateBack = { navController.popBackStack() },
-                onBusyChanged = onTrainSwitchBusyChanged,
-                onLaunchGame = launchGame,
-            )
-        }
-
-        // Detail routes live outside NavigationSuiteScaffold → no bottom nav.
-        detailRoutes(
-            configurator = configurator,
+        commonRoutes(
+            navController = navController,
+            configurator = state.configurator,
             onExternalUrl = { url -> openExternalUrl(context, url) },
-            onNavigateBack = { navController.popBackStack() },
-            onPackClick = { id -> navController.navigate("pack/$id") },
-            onUploaderClick = { email -> navController.navigate("uploader/$email") },
-            onNavigateToTrainSwitch = { packId -> navController.navigate("train_switch?packId=${packId ?: ""}") },
-            onRequestFullReload = onRequestFullReload,
+            onTrainSwitchBusyChanged = state.onTrainSwitchBusyChanged,
+            onLaunchGame = state.launchGame,
+            onNavigateToTrainSwitch = { packId -> navController.navigate(Routes.trainSwitch(packId)) },
+            onRequestFullReload = state.onRequestFullReload,
         )
     }
 }
@@ -469,170 +364,52 @@ private fun CompactShell(
 // ── Wide: Rail outside Row, content areas equal-width ─────────────
 
 @Composable
-private fun WideShell(
-    selectedDestination: TopDestination,
-    onDestinationChange: (TopDestination) -> Unit,
-    adaptiveInfo: androidx.compose.material3.adaptive.WindowAdaptiveInfo,
-    exploreSearchQuery: String,
-    onExploreSearchQueryChange: (String) -> Unit,
-    exploreSearchActive: Boolean,
-    onExploreSearchActiveChange: (Boolean) -> Unit,
-    librarySearchQuery: String,
-    onLibrarySearchQueryChange: (String) -> Unit,
-    librarySearchActive: Boolean,
-    onLibrarySearchActiveChange: (Boolean) -> Unit,
-    preferEnglish: Boolean,
-    onToggleEnglish: () -> Unit,
-    bulletinLocales: List<WebLocaleItem>,
-    currentBulletinLocale: String,
-    onBulletinLocaleChange: (String) -> Unit,
-    fabContentDesc: String,
-    launchGame: () -> Unit,
-    catalogRepository: CatalogRepository,
-    configurator: WebViewConfigurator,
-    onShowSyncLog: () -> Unit,
-    totalUpdatable: Int,
-    onRequestFullReload: () -> Unit,
-    onTrainSwitchBusyChanged: (Boolean) -> Unit,
-    onImportZip: (Uri) -> Unit,
-    mainViewModel: MainViewModel,
-    onBulletinLocalesReady: (String, String) -> Unit,
-    pendingBulletinLocaleChange: String?,
-    onPendingBulletinLocaleChangeConsumed: () -> Unit,
-) {
+private fun WideShell(state: ShellState) {
     val context = LocalContext.current
     val detailNavController = rememberNavController()
 
-    ConsumePendingAction(mainViewModel, detailNavController, onImportZip)
+    ConsumePendingAction(state.mainViewModel, detailNavController, state.onImportZip)
 
-    val onPackClick: (String) -> Unit = { id ->
-        detailNavController.navigate("pack/$id") {
-            popUpTo("empty") { inclusive = false }
+    val currentBackStackEntry by detailNavController.currentBackStackEntryAsState()
+    val canPopDetail = currentBackStackEntry != null &&
+            currentBackStackEntry?.destination?.route != Routes.EMPTY
+    BackHandler(canPopDetail) { detailNavController.popBackStack() }
+
+    val navigateReplacingDetail: (String) -> Unit = { route ->
+        detailNavController.navigate(route) {
+            popUpTo(Routes.EMPTY) { inclusive = false }
         }
     }
 
-    // Back key: prioritise the detail NavHost when it has history
-    val canPopDetail = detailNavController.currentBackStackEntry
-        ?.destination?.route != "empty"
-    BackHandler(canPopDetail) { detailNavController.popBackStack() }
-
-    // NavigationRail lives outside the Row so it doesn't participate
-    // in the weight split — both content areas get exactly 50% of the
-    // remaining space after the Rail.
-    NavigationSuiteScaffold(
-        navigationSuiteItems = {
-            TopDestination.entries.forEach { dest ->
-                item(
-                    selected = selectedDestination == dest,
-                    onClick = { onDestinationChange(dest) },
-                    icon = { Icon(dest.icon, contentDescription = null) },
-                    label = { Text(stringResource(dest.labelRes)) },
-                )
-            }
-        },
-        layoutType = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(adaptiveInfo),
-    ) {
+    // NavigationRail lives outside the Row so both content areas get 50% width.
+    TscsNavigationSuite(state) {
         Row(Modifier.fillMaxSize()) {
-            // ── Left pane: list with its own AppBar ───────────────
-            Scaffold(
-                topBar = {
-                    HomeTopBar(
-                        selectedDestination = selectedDestination,
-                        exploreSearchQuery = exploreSearchQuery,
-                        onExploreSearchQueryChange = onExploreSearchQueryChange,
-                        exploreSearchActive = exploreSearchActive,
-                        onExploreSearchActiveChange = onExploreSearchActiveChange,
-                        librarySearchQuery = librarySearchQuery,
-                        onLibrarySearchQueryChange = onLibrarySearchQueryChange,
-                        librarySearchActive = librarySearchActive,
-                        onLibrarySearchActiveChange = onLibrarySearchActiveChange,
-                        preferEnglish = preferEnglish,
-                        onToggleEnglish = onToggleEnglish,
-                        bulletinLocales = bulletinLocales,
-                        currentBulletinLocale = currentBulletinLocale,
-                        onBulletinLocaleChange = onBulletinLocaleChange,
-                        totalUpdatable = totalUpdatable,
-                        onNavigateToLibrary = { onDestinationChange(TopDestination.LIBRARY) },
-                    )
-                },
-                floatingActionButton = {
-                    if (selectedDestination == TopDestination.EXPLORE) {
-                        FloatingActionButton(onClick = launchGame) {
-                            Icon(Icons.Default.Train, contentDescription = fabContentDesc)
-                        }
-                    }
-                },
+            HomeScaffold(
+                state = state,
+                onPackClick = { id -> navigateReplacingDetail(Routes.packDetail(id)) },
+                onNavigateToTrainSwitch = { packId -> navigateReplacingDetail(Routes.trainSwitch(packId)) },
+                onNavigateToCacheManagement = { navigateReplacingDetail(Routes.CACHE_MANAGEMENT) },
+                onNavigateToOssLicenses = { navigateReplacingDetail(Routes.OSS_LICENSES) },
                 modifier = Modifier.weight(1f),
-            ) { innerPadding ->
-                HomeContent(
-                    selectedDestination = selectedDestination,
-                    exploreSearchQuery = exploreSearchQuery,
-                    librarySearchQuery = librarySearchQuery,
-                    onPackClick = onPackClick,
-                    catalogRepository = catalogRepository,
-                    configurator = configurator,
-                    onShowSyncLog = onShowSyncLog,
-                    onRequestFullReload = onRequestFullReload,
-                    onNavigateToCacheManagement = {
-                        detailNavController.navigate("cache_management") {
-                            popUpTo("empty") { inclusive = false }
-                        }
-                    },
-                    onNavigateToTrainSwitch = { packId ->
-                        detailNavController.navigate("train_switch?packId=${packId ?: ""}") {
-                            popUpTo("empty") { inclusive = false }
-                        }
-                    },
-                    onImportZip = onImportZip,
-                    onBulletinLocalesReady = onBulletinLocalesReady,
-                    pendingBulletinLocaleChange = pendingBulletinLocaleChange,
-                    onPendingBulletinLocaleChangeConsumed = onPendingBulletinLocaleChangeConsumed,
-                    modifier = Modifier.padding(innerPadding),
-                )
-            }
+            )
 
             VerticalDivider(Modifier.fillMaxHeight())
 
-            // ── Right pane: detail NavHost ─────────────────────────
             Box(Modifier.weight(1f)) {
-                NavHost(
+                SlideNavHost(
                     navController = detailNavController,
-                    startDestination = "empty",
-                    enterTransition = { slideInHorizontally(tween(300)) { it } },
-                    exitTransition = { slideOutHorizontally(tween(300)) { -it / 4 } },
-                    popEnterTransition = { slideInHorizontally(tween(300)) { -it / 4 } },
-                    popExitTransition = { slideOutHorizontally(tween(300)) { it } },
+                    startDestination = Routes.EMPTY,
                 ) {
-                    composable("empty") { EmptyDetailPlaceholder() }
-                    composable("cache_management") {
-                        CacheManagementScreen(
-                            onNavigateBack = { detailNavController.popBackStack() },
-                        )
-                    }
-                    composable(
-                        route = "train_switch?packId={packId}",
-                        arguments = listOf(navArgument("packId") { type = NavType.StringType; defaultValue = "" }),
-                    ) { entry ->
-                        val packId = entry.arguments?.getString("packId")?.takeIf { it.isNotBlank() }
-                        TrainSwitchScreen(
-                            preSelectedRoutePackId = packId,
-                            onNavigateBack = { detailNavController.popBackStack() },
-                            onBusyChanged = onTrainSwitchBusyChanged,
-                            onLaunchGame = launchGame,
-                        )
-                    }
-                    detailRoutes(
-                        configurator = configurator,
+                    composable(Routes.EMPTY) { EmptyDetailPlaceholder() }
+
+                    commonRoutes(
+                        navController = detailNavController,
+                        configurator = state.configurator,
                         onExternalUrl = { url -> openExternalUrl(context, url) },
-                        onNavigateBack = { detailNavController.popBackStack() },
-                        onPackClick = { id -> detailNavController.navigate("pack/$id") },
-                        onUploaderClick = { email -> detailNavController.navigate("uploader/$email") },
-                        onNavigateToTrainSwitch = { packId ->
-                            detailNavController.navigate("train_switch?packId=${packId ?: ""}") {
-                                popUpTo("empty") { inclusive = false }
-                            }
-                        },
-                        onRequestFullReload = onRequestFullReload,
+                        onTrainSwitchBusyChanged = state.onTrainSwitchBusyChanged,
+                        onLaunchGame = state.launchGame,
+                        onNavigateToTrainSwitch = { packId -> navigateReplacingDetail(Routes.trainSwitch(packId)) },
+                        onRequestFullReload = state.onRequestFullReload,
                     )
                 }
             }
@@ -640,19 +417,90 @@ private fun WideShell(
     }
 }
 
-// ── Shared detail route definitions ───────────────────────────────
+// ── Shared Shell Components ───────────────────────────────────────
 
-private fun NavGraphBuilder.detailRoutes(
+@Composable
+private fun TscsNavigationSuite(
+    state: ShellState,
+    content: @Composable () -> Unit,
+) {
+    NavigationSuiteScaffold(
+        navigationSuiteItems = {
+            TopDestination.entries.forEach { dest ->
+                item(
+                    selected = state.selectedDestination == dest,
+                    onClick = { state.onDestinationChange(dest) },
+                    icon = { Icon(dest.icon, contentDescription = null) },
+                    label = { Text(stringResource(dest.labelRes)) },
+                )
+            }
+        },
+        layoutType = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(state.adaptiveInfo),
+        content = content,
+    )
+}
+
+@Composable
+private fun HomeScaffold(
+    state: ShellState,
+    onPackClick: (String) -> Unit,
+    onNavigateToTrainSwitch: (String?) -> Unit,
+    onNavigateToCacheManagement: () -> Unit,
+    onNavigateToOssLicenses: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Scaffold(
+        modifier = modifier,
+        topBar = { HomeTopBar(state) },
+        floatingActionButton = {
+            if (state.selectedDestination == TopDestination.EXPLORE) {
+                FloatingActionButton(onClick = state.launchGame) {
+                    Icon(Icons.Default.Train, contentDescription = state.fabContentDesc)
+                }
+            }
+        },
+    ) { innerPadding ->
+        HomeContent(
+            state = state,
+            onPackClick = onPackClick,
+            onNavigateToTrainSwitch = onNavigateToTrainSwitch,
+            onNavigateToCacheManagement = onNavigateToCacheManagement,
+            onNavigateToOssLicenses = onNavigateToOssLicenses,
+            modifier = Modifier.padding(innerPadding),
+        )
+    }
+}
+
+@Composable
+private fun SlideNavHost(
+    navController: NavHostController,
+    startDestination: String,
+    modifier: Modifier = Modifier,
+    builder: NavGraphBuilder.() -> Unit,
+) {
+    NavHost(
+        navController = navController,
+        startDestination = startDestination,
+        modifier = modifier,
+        enterTransition = { slideInHorizontally(tween(300)) { it } },
+        exitTransition = { slideOutHorizontally(tween(300)) { -it / 4 } },
+        popEnterTransition = { slideInHorizontally(tween(300)) { -it / 4 } },
+        popExitTransition = { slideOutHorizontally(tween(300)) { it } },
+        builder = builder,
+    )
+}
+
+private fun NavGraphBuilder.commonRoutes(
+    navController: NavHostController,
     configurator: WebViewConfigurator,
     onExternalUrl: (String) -> Unit,
-    onNavigateBack: () -> Unit,
-    onPackClick: (String) -> Unit,
-    onUploaderClick: (String) -> Unit,
+    onTrainSwitchBusyChanged: (Boolean) -> Unit,
+    onLaunchGame: () -> Unit,
     onNavigateToTrainSwitch: (String?) -> Unit,
-    onRequestFullReload: () -> Unit = {},
+    onRequestFullReload: () -> Unit,
 ) {
     composable(
-        route = "pack/{packId}",
+        route = Routes.PACK_DETAIL,
         arguments = listOf(navArgument("packId") { type = NavType.StringType }),
     ) { entry ->
         val packId = entry.arguments?.getString("packId") ?: return@composable
@@ -660,15 +508,15 @@ private fun NavGraphBuilder.detailRoutes(
             identifier = packId,
             configurator = configurator,
             onExternalUrl = onExternalUrl,
-            onNavigateBack = onNavigateBack,
-            onPackClick = onPackClick,
-            onUploaderClick = onUploaderClick,
+            onNavigateBack = { navController.popBackStack() },
+            onPackClick = { id -> navController.navigate(Routes.packDetail(id)) },
+            onUploaderClick = { email -> navController.navigate(Routes.uploader(email)) },
             onNavigateToTrainSwitch = { onNavigateToTrainSwitch(packId) },
-            onRequestFullReload = onRequestFullReload
+            onRequestFullReload = onRequestFullReload,
         )
     }
     composable(
-        route = "uploader/{email}",
+        route = Routes.UPLOADER,
         arguments = listOf(navArgument("email") { type = NavType.StringType }),
     ) { entry ->
         val email = entry.arguments?.getString("email") ?: return@composable
@@ -676,8 +524,30 @@ private fun NavGraphBuilder.detailRoutes(
             email = email,
             configurator = configurator,
             onExternalUrl = onExternalUrl,
-            onNavigateBack = onNavigateBack,
-            onPackClick = onPackClick,
+            onNavigateBack = { navController.popBackStack() },
+            onPackClick = { id -> navController.navigate(Routes.packDetail(id)) },
+        )
+    }
+    composable(
+        route = Routes.TRAIN_SWITCH,
+        arguments = listOf(navArgument("packId") { type = NavType.StringType; defaultValue = "" }),
+    ) { entry ->
+        val packId = entry.arguments?.getString("packId")?.takeIf { it.isNotBlank() }
+        TrainSwitchScreen(
+            preSelectedRoutePackId = packId,
+            onNavigateBack = { navController.popBackStack() },
+            onBusyChanged = onTrainSwitchBusyChanged,
+            onLaunchGame = onLaunchGame,
+        )
+    }
+    composable(Routes.CACHE_MANAGEMENT) {
+        CacheManagementScreen(
+            onNavigateBack = { navController.popBackStack() },
+        )
+    }
+    composable(Routes.OSS_LICENSES) {
+        OpenSourceLicensesScreen(
+            onNavigateBack = { navController.popBackStack() },
         )
     }
 }
@@ -704,106 +574,81 @@ private fun EmptyDetailPlaceholder() {
     }
 }
 
-// ── Shared composables ────────────────────────────────────────────
+// ── TopAppBar & HomeContent ───────────────────────────────────────
 
 @Composable
-private fun HomeTopBar(
-    selectedDestination: TopDestination,
-    exploreSearchQuery: String,
-    onExploreSearchQueryChange: (String) -> Unit,
-    exploreSearchActive: Boolean,
-    onExploreSearchActiveChange: (Boolean) -> Unit,
-    librarySearchQuery: String,
-    onLibrarySearchQueryChange: (String) -> Unit,
-    librarySearchActive: Boolean,
-    onLibrarySearchActiveChange: (Boolean) -> Unit,
-    preferEnglish: Boolean,
-    onToggleEnglish: () -> Unit,
-    bulletinLocales: List<WebLocaleItem>,
-    currentBulletinLocale: String,
-    onBulletinLocaleChange: (String) -> Unit,
-    totalUpdatable: Int,
-    onNavigateToLibrary: () -> Unit,
-) {
+private fun AppBarTitle() {
     val appName = stringResource(R.string.app_name)
     val appNameExtension = stringResource(R.string.app_name_extension)
-    val appTitleContent: @Composable () -> Unit = {
-        Row {
+    Row {
+        Text(
+            appName,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.alignByBaseline(),
+        )
+        if (appNameExtension.isNotBlank()) {
+            Spacer(Modifier.width(6.dp))
             Text(
-                appName,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                appNameExtension,
+                style = MaterialTheme.typography.titleSmall,
+                color = OnAppBarTeal.copy(alpha = 0.7f),
                 modifier = Modifier.alignByBaseline(),
             )
-            if (appNameExtension.isNotBlank()) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    appNameExtension,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = OnAppBarTeal.copy(alpha = 0.7f),
-                    modifier = Modifier.alignByBaseline(),
-                )
-            }
         }
     }
-    when (selectedDestination) {
-        TopDestination.EXPLORE -> TscsTopAppBar(
-            titleContent = appTitleContent,
-            searchable = true,
-            isSearchActive = exploreSearchActive,
-            onSearchActiveChange = onExploreSearchActiveChange,
-            searchQuery = exploreSearchQuery,
-            onSearchQueryChange = onExploreSearchQueryChange,
-            searchPlaceholder = stringResource(R.string.search_placeholder),
-            actions = {
-                IconButton(onClick = onToggleEnglish) {
-                    Icon(
-                        Icons.Default.Translate,
-                        contentDescription = stringResource(R.string.settings_prefer_english),
-                        tint = OnAppBarTeal.copy(alpha = if (preferEnglish) 1f else 0.5f),
-                    )
+}
+
+@Composable
+private fun HomeTopBar(state: ShellState) {
+    val searchState = when (state.selectedDestination) {
+        TopDestination.EXPLORE -> state.exploreSearch
+        TopDestination.LIBRARY -> state.librarySearch
+        TopDestination.BULLETIN, TopDestination.SETTINGS -> null
+    }
+
+    TscsTopAppBar(
+        titleContent = { AppBarTitle() },
+        searchable = searchState != null,
+        isSearchActive = searchState?.active ?: false,
+        onSearchActiveChange = { searchState?.active = it },
+        searchQuery = searchState?.query.orEmpty(),
+        onSearchQueryChange = { searchState?.query = it },
+        searchPlaceholder = if (searchState != null) stringResource(R.string.search_placeholder) else "",
+        actions = {
+            when (state.selectedDestination) {
+                TopDestination.EXPLORE -> {
+                    IconButton(onClick = state.onToggleEnglish) {
+                        Icon(
+                            Icons.Default.Translate,
+                            contentDescription = stringResource(R.string.settings_prefer_english),
+                            tint = OnAppBarTeal.copy(alpha = if (state.preferEnglish) 1f else 0.5f),
+                        )
+                    }
                 }
-            },
-        )
-        TopDestination.LIBRARY -> TscsTopAppBar(
-            titleContent = appTitleContent,
-            searchable = true,
-            isSearchActive = librarySearchActive,
-            onSearchActiveChange = onLibrarySearchActiveChange,
-            searchQuery = librarySearchQuery,
-            onSearchQueryChange = onLibrarySearchQueryChange,
-            searchPlaceholder = stringResource(R.string.search_placeholder),
-        )
-        TopDestination.BULLETIN -> TscsTopAppBar(
-            titleContent = appTitleContent,
-            actions = {
-                if (bulletinLocales.isNotEmpty()) {
-                    BulletinLocaleDropdown(
-                        locales = bulletinLocales,
-                        currentLocale = currentBulletinLocale,
-                        onLocaleChange = onBulletinLocaleChange,
-                    )
-                }
-                if (totalUpdatable > 0) {
-                    IconButton(onClick = onNavigateToLibrary) {
-                        BadgedBox(
-                            badge = {
-                                Badge { Text("$totalUpdatable") }
-                            },
-                        ) {
-                            Icon(
-                                Icons.Default.Inbox,
-                                contentDescription = stringResource(R.string.nav_library),
-                            )
+                TopDestination.BULLETIN -> {
+                    if (state.bulletinLocaleState.locales.isNotEmpty()) {
+                        BulletinLocaleDropdown(
+                            locales = state.bulletinLocaleState.locales,
+                            currentLocale = state.bulletinLocaleState.currentLocale,
+                            onLocaleChange = { state.bulletinLocaleState.pendingChange = it },
+                        )
+                    }
+                    if (state.totalUpdatable > 0) {
+                        IconButton(onClick = { state.onDestinationChange(TopDestination.LIBRARY) }) {
+                            BadgedBox(badge = { Badge { Text("${state.totalUpdatable}") } }) {
+                                Icon(
+                                    Icons.Default.Inbox,
+                                    contentDescription = stringResource(R.string.nav_library),
+                                )
+                            }
                         }
                     }
                 }
-            },
-        )
-        TopDestination.SETTINGS -> TscsTopAppBar(
-            titleContent = appTitleContent,
-        )
-    }
+                TopDestination.LIBRARY, TopDestination.SETTINGS -> Unit
+            }
+        },
+    )
 }
 
 @Composable
@@ -847,48 +692,40 @@ private fun BulletinLocaleDropdown(
 
 @Composable
 private fun HomeContent(
-    selectedDestination: TopDestination,
-    exploreSearchQuery: String,
-    librarySearchQuery: String,
+    state: ShellState,
     onPackClick: (String) -> Unit,
-    catalogRepository: CatalogRepository,
-    configurator: WebViewConfigurator,
-    onShowSyncLog: () -> Unit,
-    onRequestFullReload: () -> Unit,
-    onNavigateToCacheManagement: () -> Unit,
     onNavigateToTrainSwitch: (String?) -> Unit,
-    onImportZip: (Uri) -> Unit,
+    onNavigateToCacheManagement: () -> Unit,
+    onNavigateToOssLicenses: () -> Unit,
     modifier: Modifier = Modifier,
-    onBulletinLocalesReady: (String, String) -> Unit = { _, _ -> },
-    pendingBulletinLocaleChange: String? = null,
-    onPendingBulletinLocaleChangeConsumed: () -> Unit = {},
 ) {
-    when (selectedDestination) {
+    when (state.selectedDestination) {
         TopDestination.EXPLORE -> ExploreScreen(
-            searchQuery = exploreSearchQuery,
+            searchQuery = state.exploreSearch.query,
             onPackClick = onPackClick,
-            onRequestFullReload = onRequestFullReload,
+            onRequestFullReload = state.onRequestFullReload,
             modifier = modifier,
         )
         TopDestination.LIBRARY -> LibraryScreen(
-            searchQuery = librarySearchQuery,
+            searchQuery = state.librarySearch.query,
             onPackClick = onPackClick,
             onNavigateToTrainSwitch = { onNavigateToTrainSwitch(null) },
-            onImportZip = onImportZip,
+            onImportZip = state.onImportZip,
             modifier = modifier,
         )
         TopDestination.BULLETIN -> BulletinScreen(
-            catalogRepository = catalogRepository,
-            configurator = configurator,
+            catalogRepository = state.catalogRepository,
+            configurator = state.configurator,
             modifier = modifier,
-            onLocalesReady = onBulletinLocalesReady,
-            pendingLocaleChange = pendingBulletinLocaleChange,
-            onPendingLocaleChangeConsumed = onPendingBulletinLocaleChangeConsumed,
+            onLocalesReady = state.bulletinLocaleState::onLocalesReady,
+            pendingLocaleChange = state.bulletinLocaleState.pendingChange,
+            onPendingLocaleChangeConsumed = { state.bulletinLocaleState.pendingChange = null },
         )
         TopDestination.SETTINGS -> SettingsScreen(
-            onShowSyncLog = onShowSyncLog,
-            onRequestFullReload = onRequestFullReload,
+            onShowSyncLog = state.onShowSyncLog,
+            onRequestFullReload = state.onRequestFullReload,
             onNavigateToCacheManagement = onNavigateToCacheManagement,
+            onNavigateToOssLicenses = onNavigateToOssLicenses,
             modifier = modifier,
         )
     }
@@ -905,21 +742,21 @@ private fun ConsumePendingAction(
     LaunchedEffect(action) {
         when (val a = action) {
             is PendingAction.OpenPack -> {
-                navController.navigate("pack/${a.packId}")
+                navController.navigate(Routes.packDetail(a.packId))
                 mainViewModel.consumeAction()
             }
             is PendingAction.ImportZip -> {
                 onImportZip(a.uri)
                 mainViewModel.consumeAction()
             }
-            null -> { }
+            null -> Unit
         }
     }
 }
 
-private fun openExternalUrl(context: android.content.Context, url: String) {
+private fun openExternalUrl(context: Context, url: String) {
     try {
-        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, url.toUri())
+        val intent = Intent(Intent.ACTION_VIEW, url.toUri())
         context.startActivity(intent)
     } catch (_: Exception) { }
 }

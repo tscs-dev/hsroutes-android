@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
     alias(libs.plugins.room)
+    alias(libs.plugins.aboutlibraries)
 }
 
 android {
@@ -103,6 +104,9 @@ dependencies {
 
     // Ksoup HTML parser
     implementation(libs.ksoup.html)
+
+    // AboutLibraries
+    implementation(libs.aboutlibraries.compose.m3)
 
     // Testing
     testImplementation(libs.junit)

@@ -267,6 +267,7 @@
     <string name="settings_refresh_data_desc">重新加载索引与作品目录</string>
     <string name="settings_cache_management">缓存管理</string>
     <string name="settings_cache_management_desc">查看和清除应用缓存</string>
+    <string name="settings_view_oss_licenses">查看开放源代码软件许可协议</string>
 
     <!-- Cache Management Screen -->
     <string name="cache_title">缓存管理</string>
@@ -277,6 +278,9 @@
     <string name="cache_zip_inspection">ZIP 信息缓存</string>
     <string name="cache_download_temp">未完成的下载任务</string>
     <string name="cache_switch_temp">未完成的列车替换任务</string>
+
+    <!-- OSS Licenses Screen -->
+    <string name="oss_licenses_title">开放源代码软件许可协议</string>
 
     <!-- Train Switch Screen -->
     <string name="train_switch_title">列车替换</string>
