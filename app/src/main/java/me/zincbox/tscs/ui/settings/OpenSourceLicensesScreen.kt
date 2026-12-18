@@ -37,7 +37,7 @@ fun OpenSourceLicensesScreen(
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.cd_back),
+                            contentDescription = stringResource(R.string.common_cd_back),
                         )
                     }
                 },

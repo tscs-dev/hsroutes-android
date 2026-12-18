@@ -114,7 +114,7 @@ fun DownloadQueueCard(
                 Spacer(Modifier.width(4.dp))
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = stringResource(R.string.cd_open_detail),
+                    contentDescription = stringResource(R.string.library_cd_open_detail),
                     tint = colors.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )
@@ -147,41 +147,41 @@ fun DownloadQueueCard(
             ) {
                 when (task.status) {
                     DownloadStatus.RUNNING -> {
-                        TextButton(onClick = onCancel) { Text(stringResource(R.string.btn_cancel)) }
+                        TextButton(onClick = onCancel) { Text(stringResource(R.string.common_btn_cancel)) }
                         FilledTonalButton(onClick = onPause) {
                             Icon(Icons.Default.Pause, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.btn_pause))
+                            Text(stringResource(R.string.common_btn_pause))
                         }
                     }
 
                     DownloadStatus.PAUSED -> {
-                        TextButton(onClick = onCancel) { Text(stringResource(R.string.btn_cancel)) }
+                        TextButton(onClick = onCancel) { Text(stringResource(R.string.common_btn_cancel)) }
                         FilledTonalButton(onClick = onResume) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.btn_resume))
+                            Text(stringResource(R.string.common_btn_resume))
                         }
                     }
 
                     DownloadStatus.PENDING, DownloadStatus.QUEUED -> {
-                        TextButton(onClick = onCancel) { Text(stringResource(R.string.btn_cancel)) }
+                        TextButton(onClick = onCancel) { Text(stringResource(R.string.common_btn_cancel)) }
                     }
 
                     DownloadStatus.VERIFYING -> {
-                        TextButton(onClick = {}, enabled = false) { Text(stringResource(R.string.btn_cancel)) }
+                        TextButton(onClick = {}, enabled = false) { Text(stringResource(R.string.common_btn_cancel)) }
                     }
 
                     DownloadStatus.FAILED -> {
                         if (task.retryable) {
-                            TextButton(onClick = onCancel) { Text(stringResource(R.string.btn_cancel)) }
+                            TextButton(onClick = onCancel) { Text(stringResource(R.string.common_btn_cancel)) }
                             Button(onClick = onRetry) {
                                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.btn_retry))
+                                Text(stringResource(R.string.common_btn_retry))
                             }
                         } else {
-                            OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.btn_dismiss)) }
+                            OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.common_btn_dismiss)) }
                         }
                     }
 

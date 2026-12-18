@@ -178,7 +178,7 @@ fun UgcCommentsScreen(
                 title = {
                     Column {
                         Text(
-                            stringResource(R.string.comments_header),
+                            stringResource(R.string.comments_title),
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Text(
@@ -194,7 +194,7 @@ fun UgcCommentsScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.cd_back),
+                            contentDescription = stringResource(R.string.common_cd_back),
                         )
                     }
                 },
@@ -338,12 +338,12 @@ private fun OAuthChildDialog(
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(stringResource(R.string.oauth_dialog_title)) },
+                    title = { Text(stringResource(R.string.comments_dialog_oauth_title)) },
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {
                             Icon(
                                 Icons.Default.Close,
-                                contentDescription = stringResource(R.string.cd_close),
+                                contentDescription = stringResource(R.string.common_cd_close),
                             )
                         }
                     },
@@ -415,7 +415,7 @@ private fun ThirdPartyAdBanner(
                 modifier = Modifier.size(16.dp),
             )
             Text(
-                text = stringResource(R.string.comments_third_party_ad_notice),
+                text = stringResource(R.string.comments_banner_ad_warning),
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.weight(1f),
             )
@@ -427,7 +427,7 @@ private fun ThirdPartyAdBanner(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = stringResource(R.string.cd_close),
+                        contentDescription = stringResource(R.string.common_cd_close),
                         modifier = Modifier.size(16.dp),
                     )
                 }

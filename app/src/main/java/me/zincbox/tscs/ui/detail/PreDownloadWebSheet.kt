@@ -140,7 +140,7 @@ fun PreDownloadWebSheet(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
-                    Text(stringResource(R.string.btn_continue_download))
+                    Text(stringResource(R.string.detail_btn_continue_download))
                 }
             }
         }

@@ -55,7 +55,7 @@ fun UpdateSheetContent(
     Column(modifier = Modifier.fillMaxWidth()) {
         // Title
         Text(
-            text = stringResource(R.string.update_new_version, updateInfo.version),
+            text = stringResource(R.string.update_title, updateInfo.version),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
@@ -115,7 +115,7 @@ fun UpdateSheetContent(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = stringResource(R.string.btn_go_download),
+                    text = stringResource(R.string.update_btn_download),
                     style = MaterialTheme.typography.titleSmall,
                 )
             }
@@ -132,7 +132,7 @@ fun UpdateSheetContent(
                         .height(52.dp),
                 ) {
                     Text(
-                        text = stringResource(R.string.btn_cancel),
+                        text = stringResource(R.string.common_btn_cancel),
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
@@ -150,7 +150,7 @@ fun UpdateSheetContent(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = stringResource(R.string.btn_go_download),
+                        text = stringResource(R.string.update_btn_download),
                         style = MaterialTheme.typography.titleSmall,
                     )
                 }

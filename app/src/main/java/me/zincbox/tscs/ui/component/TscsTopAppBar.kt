@@ -79,7 +79,7 @@ fun TscsTopAppBar(
                 }) {
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.cd_clear_search),
+                        contentDescription = stringResource(R.string.shell_cd_clear_search),
                         tint = OnAppBarTeal,
                     )
                 }
@@ -92,7 +92,7 @@ fun TscsTopAppBar(
                 IconButton(onClick = { onSearchActiveChange(true) }) {
                     Icon(
                         Icons.Default.Search,
-                        contentDescription = stringResource(R.string.search_placeholder),
+                        contentDescription = stringResource(R.string.shell_search_placeholder),
                         tint = OnAppBarTeal,
                     )
                 }
@@ -161,7 +161,7 @@ private fun SearchField(
                     ) {
                         Icon(
                             Icons.Default.Close,
-                            contentDescription = stringResource(R.string.cd_clear_search),
+                            contentDescription = stringResource(R.string.shell_cd_clear_search),
                             tint = OnAppBarTeal.copy(alpha = 0.7f),
                             modifier = Modifier.size(16.dp),
                         )

@@ -117,7 +117,7 @@ class SplashChecklistViewModel @Inject constructor(
             .filter { it.status == TaskStatus.WARNING }
             .mapNotNull { task ->
                 val resId = when (task.id) {
-                    TASK_UGC_POP -> R.string.warning_ugc_failed
+                    TASK_UGC_POP -> R.string.explore_banner_ugc_failed
                     else -> null
                 }
                 resId?.let { NonCriticalWarning(messageResId = it, taskId = task.id) }

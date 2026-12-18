@@ -47,7 +47,7 @@ fun ImportZipDialog(
 
     AlertDialog(
         onDismissRequest = { if (dismissible) { viewModel.cancel(); onDismiss() } },
-        title = { Text(stringResource(R.string.import_title)) },
+        title = { Text(stringResource(R.string.import_zip_title)) },
         text = {
             Column {
                 when (state.phase) {
@@ -58,7 +58,7 @@ fun ImportZipDialog(
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            stringResource(R.string.import_target_info),
+                            stringResource(R.string.import_zip_hint_target_dir),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -66,7 +66,7 @@ fun ImportZipDialog(
                     ImportDialogPhase.COPYING -> {
                         Text(state.fileName, style = MaterialTheme.typography.bodyMedium)
                         Spacer(Modifier.height(8.dp))
-                        Text(stringResource(R.string.import_copying), style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.import_zip_status_copying), style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(8.dp))
                         if (state.fileSize > 0) {
                             LinearProgressIndicator(
@@ -85,28 +85,28 @@ fun ImportZipDialog(
                     ImportDialogPhase.VALIDATING -> {
                         Text(state.fileName, style = MaterialTheme.typography.bodyMedium)
                         Spacer(Modifier.height(8.dp))
-                        Text(stringResource(R.string.import_validating))
+                        Text(stringResource(R.string.import_zip_status_validating))
                         Spacer(Modifier.height(8.dp))
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
                     ImportDialogPhase.OVERWRITE_CONFIRM -> {
                         Text(
-                            stringResource(R.string.import_confirm_overwrite, state.existingFileName ?: state.fileName),
+                            stringResource(R.string.import_zip_dialog_overwrite_message, state.existingFileName ?: state.fileName),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
                     ImportDialogPhase.SUCCESS -> {
                         Text(
-                            stringResource(R.string.import_success),
+                            stringResource(R.string.import_zip_status_success),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
                     ImportDialogPhase.ERROR -> {
                         val msg = when (state.errorMessage) {
-                            "not_hmmsim_pack" -> stringResource(R.string.import_invalid_not_hmmsim)
-                            "non_utf8" -> stringResource(R.string.import_invalid_non_utf8)
-                            else -> state.errorMessage ?: stringResource(R.string.import_invalid_not_zip)
+                            "not_hmmsim_pack" -> stringResource(R.string.import_zip_error_not_hmmsim)
+                            "non_utf8" -> stringResource(R.string.import_zip_error_non_utf8)
+                            else -> state.errorMessage ?: stringResource(R.string.import_zip_error_not_zip)
                         }
                         Text(msg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                     }
@@ -117,7 +117,7 @@ fun ImportZipDialog(
             when (state.phase) {
                 ImportDialogPhase.READY -> {
                     Button(onClick = { viewModel.startImport(uri, contentResolver) }) {
-                        Text(stringResource(R.string.btn_import))
+                        Text(stringResource(R.string.import_zip_btn_import))
                     }
                 }
                 ImportDialogPhase.COPYING, ImportDialogPhase.VALIDATING -> {
@@ -125,7 +125,7 @@ fun ImportZipDialog(
                 }
                 ImportDialogPhase.OVERWRITE_CONFIRM -> {
                     Button(onClick = { viewModel.confirmOverwrite() }) {
-                        Text(stringResource(R.string.btn_overwrite))
+                        Text(stringResource(R.string.import_zip_btn_overwrite))
                     }
                 }
                 ImportDialogPhase.SUCCESS, ImportDialogPhase.ERROR -> {
@@ -139,17 +139,17 @@ fun ImportZipDialog(
             when (state.phase) {
                 ImportDialogPhase.READY -> {
                     OutlinedButton(onClick = { viewModel.cancel(); onDismiss() }) {
-                        Text(stringResource(R.string.btn_cancel))
+                        Text(stringResource(R.string.common_btn_cancel))
                     }
                 }
                 ImportDialogPhase.COPYING -> {
                     OutlinedButton(onClick = { viewModel.cancel(); onDismiss() }) {
-                        Text(stringResource(R.string.btn_cancel))
+                        Text(stringResource(R.string.common_btn_cancel))
                     }
                 }
                 ImportDialogPhase.OVERWRITE_CONFIRM -> {
                     OutlinedButton(onClick = { viewModel.cancel(); onDismiss() }) {
-                        Text(stringResource(R.string.btn_cancel))
+                        Text(stringResource(R.string.common_btn_cancel))
                     }
                 }
                 else -> { /* no dismiss button */ }

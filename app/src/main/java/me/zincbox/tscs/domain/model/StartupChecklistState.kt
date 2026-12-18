@@ -40,12 +40,12 @@ data class StartupChecklistState(
 )
 
 fun defaultTasks(): List<ChecklistTask> = listOf(
-    ChecklistTask(id = TASK_PERMISSION, labelRes = R.string.task_permission),
-    ChecklistTask(id = TASK_IDENTITY, labelRes = R.string.task_identity),
-    ChecklistTask(id = TASK_LOCAL_SCAN, labelRes = R.string.task_local_scan),
-    ChecklistTask(id = TASK_SOURCE, labelRes = R.string.task_source),
-    ChecklistTask(id = TASK_CATALOG, labelRes = R.string.task_catalog),
-    ChecklistTask(id = TASK_UGC_POP, labelRes = R.string.task_ugc_pop),
+    ChecklistTask(id = TASK_PERMISSION, labelRes = R.string.splash_task_permission),
+    ChecklistTask(id = TASK_IDENTITY, labelRes = R.string.splash_task_identity),
+    ChecklistTask(id = TASK_LOCAL_SCAN, labelRes = R.string.splash_task_local_scan),
+    ChecklistTask(id = TASK_SOURCE, labelRes = R.string.splash_task_source),
+    ChecklistTask(id = TASK_CATALOG, labelRes = R.string.splash_task_catalog),
+    ChecklistTask(id = TASK_UGC_POP, labelRes = R.string.splash_task_ugc_popularity),
 )
 
 const val TASK_PERMISSION = "permission"

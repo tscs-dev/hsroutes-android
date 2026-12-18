@@ -104,10 +104,10 @@ import me.zincbox.tscs.ui.uploader.UploaderProfileScreen
 import org.json.JSONArray
 
 enum class TopDestination(@StringRes val labelRes: Int, val icon: ImageVector) {
-    BULLETIN(R.string.nav_bulletin, Icons.Default.Newspaper),
-    EXPLORE(R.string.nav_explore, Icons.Default.Explore),
-    LIBRARY(R.string.nav_library, Icons.Default.Inbox),
-    SETTINGS(R.string.nav_settings, Icons.Default.Settings),
+    BULLETIN(R.string.shell_nav_bulletin, Icons.Default.Newspaper),
+    EXPLORE(R.string.shell_nav_explore, Icons.Default.Explore),
+    LIBRARY(R.string.shell_nav_library, Icons.Default.Inbox),
+    SETTINGS(R.string.shell_nav_settings, Icons.Default.Settings),
 }
 
 data class WebLocaleItem(val code: String, val label: String)
@@ -225,8 +225,8 @@ fun TscsAppShell(
     if (showBusyBlockDialog) {
         AlertDialog(
             onDismissRequest = { showBusyBlockDialog = false },
-            title = { Text(stringResource(R.string.train_switch_busy_title)) },
-            text = { Text(stringResource(R.string.train_switch_busy_message)) },
+            title = { Text(stringResource(R.string.train_switch_dialog_busy_title)) },
+            text = { Text(stringResource(R.string.train_switch_dialog_busy_message)) },
             confirmButton = {
                 TextButton(onClick = { showBusyBlockDialog = false }) {
                     Text(stringResource(android.R.string.ok))
@@ -244,12 +244,12 @@ fun TscsAppShell(
         SyncLogBottomSheet(logger = logger, onDismiss = { showSyncLog = false })
     }
 
-    val noGameMsg = stringResource(R.string.toast_no_game_installed)
+    val noGameMsg = stringResource(R.string.shell_toast_no_game_installed)
     val fabContentDesc = when (detectedGame) {
-        DetectedGame.HMMSIM2 -> stringResource(R.string.fab_launch_hmmsim2)
-        DetectedGame.HMMSIM_LEGACY -> stringResource(R.string.fab_launch_hmmsim_legacy)
-        DetectedGame.HMMSIM1 -> stringResource(R.string.fab_launch_hmmsim1)
-        DetectedGame.NONE -> stringResource(R.string.fab_launch_game)
+        DetectedGame.HMMSIM2 -> stringResource(R.string.shell_fab_launch_hmmsim2)
+        DetectedGame.HMMSIM_LEGACY -> stringResource(R.string.shell_fab_launch_hmmsim_legacy)
+        DetectedGame.HMMSIM1 -> stringResource(R.string.shell_fab_launch_hmmsim1)
+        DetectedGame.NONE -> stringResource(R.string.shell_fab_launch_generic)
     }
 
     val currentDetectedGame by rememberUpdatedState(detectedGame)
@@ -566,7 +566,7 @@ private fun EmptyDetailPlaceholder() {
             )
             Spacer(Modifier.height(16.dp))
             Text(
-                stringResource(R.string.placeholder_select_pack),
+                stringResource(R.string.shell_empty_select_pack),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
             )
@@ -579,7 +579,7 @@ private fun EmptyDetailPlaceholder() {
 @Composable
 private fun AppBarTitle() {
     val appName = stringResource(R.string.app_name)
-    val appNameExtension = stringResource(R.string.app_name_extension)
+    val appNameExtension = stringResource(R.string.app_name_subtitle)
     Row {
         Text(
             appName,
@@ -614,7 +614,7 @@ private fun HomeTopBar(state: ShellState) {
         onSearchActiveChange = { searchState?.active = it },
         searchQuery = searchState?.query.orEmpty(),
         onSearchQueryChange = { searchState?.query = it },
-        searchPlaceholder = if (searchState != null) stringResource(R.string.search_placeholder) else "",
+        searchPlaceholder = if (searchState != null) stringResource(R.string.shell_search_placeholder) else "",
         actions = {
             when (state.selectedDestination) {
                 TopDestination.EXPLORE -> {
@@ -639,7 +639,7 @@ private fun HomeTopBar(state: ShellState) {
                             BadgedBox(badge = { Badge { Text("${state.totalUpdatable}") } }) {
                                 Icon(
                                     Icons.Default.Inbox,
-                                    contentDescription = stringResource(R.string.nav_library),
+                                    contentDescription = stringResource(R.string.shell_nav_library),
                                 )
                             }
                         }

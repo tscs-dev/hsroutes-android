@@ -92,7 +92,7 @@ fun ExploreScreen(
                 FilterChip(
                     selected = state.sortByPop,
                     onClick = { viewModel.togglePopSort() },
-                    label = { Text(stringResource(if (state.sortByPop) R.string.filter_sort_pop else R.string.filter_sort_time)) },
+                    label = { Text(stringResource(if (state.sortByPop) R.string.explore_sort_popularity else R.string.explore_sort_time)) },
                 )
 
                 Spacer(Modifier.width(6.dp))
@@ -124,10 +124,10 @@ fun ExploreScreen(
                     item(key = "offline", contentType = "banner") {
                         ExploreBanner(
                             icon = Icons.Default.WifiOff,
-                            message = stringResource(R.string.offline_banner),
+                            message = stringResource(R.string.explore_banner_offline),
                             action = {
                                 TextButton(onClick = onRequestFullReload) {
-                                    Text(stringResource(R.string.settings_refresh_data))
+                                    Text(stringResource(R.string.common_btn_refresh_data))
                                 }
                             },
                         )
@@ -142,7 +142,7 @@ fun ExploreScreen(
                             messages = state.nonCriticalWarnings.map { stringResource(it.messageResId) },
                             action = {
                                 TextButton(onClick = onRequestFullReload) {
-                                    Text(stringResource(R.string.settings_refresh_data))
+                                    Text(stringResource(R.string.common_btn_refresh_data))
                                 }
                             },
                         )
@@ -185,7 +185,7 @@ fun ExploreScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
-                                text = stringResource(if (state.searchQuery.isNotBlank()) R.string.empty_no_match else R.string.empty_no_data),
+                                text = stringResource(if (state.searchQuery.isNotBlank()) R.string.common_empty_no_match else R.string.explore_empty_no_data),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -206,7 +206,7 @@ private fun PlatformDropdownChip(
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val label = when (selected) {
-        null -> stringResource(R.string.filter_label_platform)
+        null -> stringResource(R.string.common_filter_label_platform)
         GamePlatform.HMMSIM -> "H2"
         GamePlatform.HMMSIM_LEGACY -> "HL"
     }
@@ -220,7 +220,7 @@ private fun PlatformDropdownChip(
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.filter_all)) },
+                text = { Text(stringResource(R.string.common_filter_all)) },
                 onClick = { onSelected(null); expanded = false },
             )
             DropdownMenuItem(
@@ -242,10 +242,10 @@ private fun InstallStatusDropdownChip(
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val label = when (selected) {
-        InstallFilter.ALL -> stringResource(R.string.filter_label_status)
-        InstallFilter.UPDATABLE -> stringResource(R.string.filter_updatable)
-        InstallFilter.NOT_INSTALLED -> stringResource(R.string.filter_not_installed)
-        InstallFilter.INSTALLED -> stringResource(R.string.filter_installed)
+        InstallFilter.ALL -> stringResource(R.string.explore_filter_label_status)
+        InstallFilter.UPDATABLE -> stringResource(R.string.explore_filter_updatable)
+        InstallFilter.NOT_INSTALLED -> stringResource(R.string.explore_filter_not_installed)
+        InstallFilter.INSTALLED -> stringResource(R.string.explore_filter_installed)
     }
 
     Box {
@@ -258,10 +258,10 @@ private fun InstallStatusDropdownChip(
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             InstallFilter.entries.forEach { f ->
                 val text = when (f) {
-                    InstallFilter.ALL -> stringResource(R.string.filter_all)
-                    InstallFilter.UPDATABLE -> stringResource(R.string.filter_updatable)
-                    InstallFilter.NOT_INSTALLED -> stringResource(R.string.filter_not_installed)
-                    InstallFilter.INSTALLED -> stringResource(R.string.filter_installed)
+                    InstallFilter.ALL -> stringResource(R.string.common_filter_all)
+                    InstallFilter.UPDATABLE -> stringResource(R.string.explore_filter_updatable)
+                    InstallFilter.NOT_INSTALLED -> stringResource(R.string.explore_filter_not_installed)
+                    InstallFilter.INSTALLED -> stringResource(R.string.explore_filter_installed)
                 }
                 DropdownMenuItem(
                     text = { Text(text) },

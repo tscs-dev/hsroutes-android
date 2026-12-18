@@ -77,25 +77,25 @@ fun TransferProgressBlock(
     )
 
     val titleText = when (task.status) {
-        DownloadStatus.PENDING, DownloadStatus.QUEUED -> stringResource(R.string.detail_task_pending, task.targetVersion)
-        DownloadStatus.VERIFYING -> stringResource(R.string.detail_task_verifying, task.targetVersion)
-        DownloadStatus.PAUSED -> stringResource(R.string.detail_task_paused, task.targetVersion)
+        DownloadStatus.PENDING, DownloadStatus.QUEUED -> stringResource(R.string.transfer_task_pending, task.targetVersion)
+        DownloadStatus.VERIFYING -> stringResource(R.string.transfer_task_verifying, task.targetVersion)
+        DownloadStatus.PAUSED -> stringResource(R.string.transfer_task_paused, task.targetVersion)
         else -> when (task.installMode) {
-            InstallMode.UPDATE -> stringResource(R.string.detail_task_updating, task.targetVersion)
-            InstallMode.CHANGE_VERSION -> stringResource(R.string.detail_task_changing_version, task.targetVersion)
-            InstallMode.INSTALL -> stringResource(R.string.detail_task_downloading, task.targetVersion)
+            InstallMode.UPDATE -> stringResource(R.string.transfer_task_updating, task.targetVersion)
+            InstallMode.CHANGE_VERSION -> stringResource(R.string.transfer_task_changing_version, task.targetVersion)
+            InstallMode.INSTALL -> stringResource(R.string.transfer_task_downloading, task.targetVersion)
         }
     }
 
     val leftTelemetry = when (task.status) {
-        DownloadStatus.PENDING, DownloadStatus.QUEUED -> stringResource(R.string.detail_task_pending_hint)
-        DownloadStatus.VERIFYING -> stringResource(R.string.detail_task_verifying_hint)
+        DownloadStatus.PENDING, DownloadStatus.QUEUED -> stringResource(R.string.transfer_task_pending_hint)
+        DownloadStatus.VERIFYING -> stringResource(R.string.transfer_task_verifying_hint)
         else -> formatProgressBytes(task.downloadedBytes, task.totalBytes)
     }
 
     val rightTelemetry = when (task.status) {
         DownloadStatus.RUNNING -> formatSpeed(task.speedBytesPerSec)
-        DownloadStatus.PAUSED -> stringResource(R.string.download_status_paused)
+        DownloadStatus.PAUSED -> stringResource(R.string.transfer_status_paused)
         else -> ""
     }
 
@@ -233,7 +233,7 @@ fun ExpandableErrorBand(
             )
             Spacer(Modifier.width(6.dp))
             Text(
-                text = stringResource(R.string.download_status_failed),
+                text = stringResource(R.string.transfer_status_failed),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.error,
@@ -250,7 +250,7 @@ fun ExpandableErrorBand(
                     Icon(
                         imageVector = if (copied) Icons.Default.Check else Icons.Outlined.ContentCopy,
                         contentDescription = stringResource(
-                            if (copied) R.string.cd_copied else R.string.cd_copy_error,
+                            if (copied) R.string.common_cd_copied else R.string.common_cd_copy_error,
                         ),
                         tint = if (copied) colors.primary else colors.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
@@ -260,7 +260,7 @@ fun ExpandableErrorBand(
                     Icon(
                         imageVector = Icons.Default.ExpandMore,
                         contentDescription = stringResource(
-                            if (expanded) R.string.cd_collapse else R.string.cd_expand,
+                            if (expanded) R.string.common_cd_collapse else R.string.common_cd_expand,
                         ),
                         tint = colors.onSurfaceVariant,
                         modifier = Modifier

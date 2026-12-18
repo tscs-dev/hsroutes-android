@@ -275,7 +275,7 @@ private fun CardHeader(
                 )
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    text = stringResource(R.string.btn_history_versions_compact, versionCount),
+                    text = stringResource(R.string.detail_btn_history_versions, versionCount),
                     style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
                 )
@@ -299,7 +299,7 @@ private fun CurrentGameBadge() {
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = stringResource(R.string.chip_current_game),
+            text = stringResource(R.string.detail_chip_current_game),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Medium,
             color = colors.onSecondaryContainer,
@@ -377,7 +377,7 @@ private fun IdleSpecContent(
                 else -> {
                     SpecColumn(
                         label = stringResource(R.string.detail_col_status),
-                        value = stringResource(R.string.detail_not_installed),
+                        value = stringResource(R.string.common_status_not_installed),
                         valueColor = colors.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
@@ -451,14 +451,14 @@ private fun CardFooter(
 ) {
     val colors = MaterialTheme.colorScheme
     val uninstallLabel = if (platform == GamePlatform.HMMSIM_LEGACY) {
-        stringResource(R.string.btn_delete_file)
+        stringResource(R.string.detail_btn_delete_file)
     } else {
-        stringResource(R.string.btn_uninstall)
+        stringResource(R.string.detail_btn_uninstall)
     }
     val uninstallCd = if (platform == GamePlatform.HMMSIM_LEGACY) {
-        stringResource(R.string.cd_delete)
+        stringResource(R.string.common_cd_delete)
     } else {
-        stringResource(R.string.cd_uninstall)
+        stringResource(R.string.common_cd_uninstall)
     }
     val showSwitchTrain = state.canSwitchTrain && !disallowSwitchTrain
 
@@ -471,7 +471,7 @@ private fun CardFooter(
             DownloadStatus.RUNNING -> {
                 RightAlignedActions {
                     TextButton(onClick = onCancel) {
-                        Text(stringResource(R.string.btn_cancel))
+                        Text(stringResource(R.string.common_btn_cancel))
                     }
                     FilledTonalButton(onClick = onPause) {
                         Icon(
@@ -480,7 +480,7 @@ private fun CardFooter(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.btn_pause))
+                        Text(stringResource(R.string.common_btn_pause))
                     }
                 }
             }
@@ -488,7 +488,7 @@ private fun CardFooter(
             DownloadStatus.PAUSED -> {
                 RightAlignedActions {
                     TextButton(onClick = onCancel) {
-                        Text(stringResource(R.string.btn_cancel))
+                        Text(stringResource(R.string.common_btn_cancel))
                     }
                     FilledTonalButton(onClick = onResume) {
                         Icon(
@@ -497,7 +497,7 @@ private fun CardFooter(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.btn_resume))
+                        Text(stringResource(R.string.common_btn_resume))
                     }
                 }
             }
@@ -505,7 +505,7 @@ private fun CardFooter(
             DownloadStatus.PENDING, DownloadStatus.QUEUED -> {
                 RightAlignedActions {
                     TextButton(onClick = onCancel) {
-                        Text(stringResource(R.string.btn_cancel))
+                        Text(stringResource(R.string.common_btn_cancel))
                     }
                 }
             }
@@ -513,7 +513,7 @@ private fun CardFooter(
             DownloadStatus.VERIFYING -> {
                 RightAlignedActions {
                     TextButton(onClick = {}, enabled = false) {
-                        Text(stringResource(R.string.btn_cancel))
+                        Text(stringResource(R.string.common_btn_cancel))
                     }
                 }
             }
@@ -522,7 +522,7 @@ private fun CardFooter(
                 RightAlignedActions {
                     if (task.retryable) {
                         TextButton(onClick = onCancel) {
-                            Text(stringResource(R.string.btn_cancel))
+                            Text(stringResource(R.string.common_btn_cancel))
                         }
                         Button(onClick = onRetry) {
                             Icon(
@@ -531,11 +531,11 @@ private fun CardFooter(
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.btn_retry))
+                            Text(stringResource(R.string.common_btn_retry))
                         }
                     } else {
                         OutlinedButton(onClick = onCancel) {
-                            Text(stringResource(R.string.btn_dismiss))
+                            Text(stringResource(R.string.common_btn_dismiss))
                         }
                     }
                 }
@@ -553,7 +553,7 @@ private fun CardFooter(
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.btn_update), maxLines = 1)
+                                    Text(stringResource(R.string.detail_btn_update), maxLines = 1)
                                 }
                             },
                             rightFullContent = {
@@ -575,7 +575,7 @@ private fun CardFooter(
                                                 modifier = Modifier.size(18.dp),
                                             )
                                             Spacer(Modifier.width(6.dp))
-                                            Text(stringResource(R.string.btn_switch_train), maxLines = 1)
+                                            Text(stringResource(R.string.detail_btn_switch_train), maxLines = 1)
                                         }
                                     }
                                 }
@@ -602,7 +602,7 @@ private fun CardFooter(
                                                 modifier = Modifier.size(18.dp),
                                             )
                                             Spacer(Modifier.width(6.dp))
-                                            Text(stringResource(R.string.btn_switch_train), maxLines = 1)
+                                            Text(stringResource(R.string.detail_btn_switch_train), maxLines = 1)
                                         }
                                     }
                                 }
@@ -625,7 +625,7 @@ private fun CardFooter(
                                         FilledTonalIconButton(onClick = onSwitchTrain) {
                                             Icon(
                                                 imageVector = Icons.Default.SwapHoriz,
-                                                contentDescription = stringResource(R.string.btn_switch_train),
+                                                contentDescription = stringResource(R.string.detail_btn_switch_train),
                                             )
                                         }
                                     }
@@ -652,7 +652,7 @@ private fun CardFooter(
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.btn_switch_train), maxLines = 1)
+                                    Text(stringResource(R.string.detail_btn_switch_train), maxLines = 1)
                                 }
                             }
                         }
@@ -667,7 +667,7 @@ private fun CardFooter(
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.btn_download_short), maxLines = 1)
+                                Text(stringResource(R.string.common_btn_download), maxLines = 1)
                             }
                         }
                     }
@@ -781,7 +781,7 @@ private fun FooterHints(
 
         if (showHlImportHint) {
             HintBand(
-                text = stringResource(R.string.detail_hl_import_hint),
+                text = stringResource(R.string.detail_hint_hmmsim_legacy_import),
                 backgroundColor = colors.secondaryContainer,
                 contentColor = colors.onSecondaryContainer,
                 icon = Icons.Outlined.Info,

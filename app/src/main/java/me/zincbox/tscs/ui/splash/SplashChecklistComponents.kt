@@ -299,7 +299,7 @@ private fun TaskStepperItem(
                         phase in setOf(ChecklistPhase.PERMISSION_STORAGE, ChecklistPhase.PERMISSION_NOTIFICATION)
 
                 val displayLabel = if (isPermissionAwaitingUser) {
-                    stringResource(R.string.task_permission_awaiting_user)
+                    stringResource(R.string.splash_task_permission_awaiting)
                 } else {
                     stringResource(task.labelRes)
                 }
@@ -393,14 +393,14 @@ private fun TaskStepperItem(
                                 if (isCopied) {
                                     Icon(
                                         imageVector = Icons.Filled.Check,
-                                        contentDescription = stringResource(R.string.cd_success),
+                                        contentDescription = stringResource(R.string.splash_cd_success),
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(18.dp),
                                     )
                                 } else {
                                     Icon(
                                         imageVector = Icons.Outlined.ContentCopy,
-                                        contentDescription = stringResource(R.string.splash_copy_error),
+                                        contentDescription = stringResource(R.string.splash_cd_copy_error_log),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -455,7 +455,7 @@ private fun TaskStatusBadge(status: TaskStatus) {
                 ) {
                     Icon(
                         Icons.Filled.Check,
-                        contentDescription = stringResource(R.string.cd_success),
+                        contentDescription = stringResource(R.string.splash_cd_success),
                         modifier = Modifier.size(13.dp),
                         tint = MaterialTheme.colorScheme.primary,
                     )
@@ -464,7 +464,7 @@ private fun TaskStatusBadge(status: TaskStatus) {
             TaskStatus.WARNING -> {
                 Icon(
                     Icons.Filled.Warning,
-                    contentDescription = stringResource(R.string.cd_warning),
+                    contentDescription = stringResource(R.string.splash_cd_warning),
                     modifier = Modifier.size(20.dp),
                     tint = MaterialTheme.colorScheme.tertiary,
                 )
@@ -472,7 +472,7 @@ private fun TaskStatusBadge(status: TaskStatus) {
             TaskStatus.FAILED -> {
                 Icon(
                     Icons.Filled.Error,
-                    contentDescription = stringResource(R.string.cd_error),
+                    contentDescription = stringResource(R.string.splash_cd_error),
                     modifier = Modifier.size(20.dp),
                     tint = MaterialTheme.colorScheme.error,
                 )

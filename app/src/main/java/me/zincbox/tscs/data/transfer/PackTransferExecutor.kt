@@ -164,7 +164,7 @@ class PackTransferExecutor @Inject constructor(
                             "available ${formatBytes(available)}")
                         return@withContext fail(
                             packId, platform, workerUuid, startTimeMs,
-                            context.getString(R.string.insufficient_disk_space,
+                            context.getString(R.string.transfer_error_disk_space,
                                 formatBytes(needed), formatBytes(available)),
                             retryable = true, partFile = partFile,
                         )
@@ -189,7 +189,7 @@ class PackTransferExecutor @Inject constructor(
                     partFile.delete()
                     return@withContext fail(
                         packId, platform, workerUuid, startTimeMs,
-                        context.getString(R.string.zip_signature_invalid),
+                        context.getString(R.string.transfer_error_zip_signature),
                         partFile = partFile,
                     )
                 }

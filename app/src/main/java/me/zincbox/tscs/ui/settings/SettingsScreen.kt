@@ -121,7 +121,7 @@ fun SettingsScreen(
             leadingIcon = Icons.Default.Translate,
         )
         SwitchListItem(
-            title = stringResource(R.string.settings_pop_sort),
+            title = stringResource(R.string.settings_popularity_sort),
             checked = state.popSort,
             onCheckedChange = viewModel::setPopSort,
             leadingIcon = Icons.AutoMirrored.Filled.TrendingUp,
@@ -136,7 +136,7 @@ fun SettingsScreen(
             leadingContent = settingsLeadingContent(Icons.Default.Refresh),
             supportingContent = { Text(stringResource(R.string.settings_refresh_data_desc)) },
             modifier = Modifier.clickable(onClick = onRequestFullReload),
-        ) { Text(stringResource(R.string.settings_refresh_data)) }
+        ) { Text(stringResource(R.string.common_btn_refresh_data)) }
 
         ListItem(
             leadingContent = settingsLeadingContent(Icons.Default.Storage),
@@ -245,13 +245,13 @@ fun SettingsScreen(
                         if (isCopied) {
                             Icon(
                                 imageVector = Icons.Default.Check,
-                                contentDescription = stringResource(R.string.toast_uuid_copied),
+                                contentDescription = stringResource(R.string.settings_toast_uuid_copied),
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                         } else {
                             Icon(
                                 imageVector = Icons.Default.ContentCopy,
-                                contentDescription = stringResource(R.string.cd_copy_uuid),
+                                contentDescription = stringResource(R.string.settings_cd_copy_uuid),
                             )
                         }
                     }
@@ -337,7 +337,7 @@ private fun IndexServerDialog(
                 .padding(bottom = 32.dp),
         ) {
             Text(
-                stringResource(R.string.settings_source_dialog_title),
+                stringResource(R.string.settings_dialog_source_title),
                 style = MaterialTheme.typography.titleMedium,
             )
             Spacer(Modifier.height(16.dp))
@@ -345,8 +345,8 @@ private fun IndexServerDialog(
             OutlinedTextField(
                 value = localIndexServers.replace(',', '\n'),
                 onValueChange = { localIndexServers = it.replace('\n', ',') },
-                label = { Text(stringResource(R.string.settings_index_servers_label)) },
-                supportingText = { Text(stringResource(R.string.settings_source_empty_default)) },
+                label = { Text(stringResource(R.string.settings_dialog_source_servers_label)) },
+                supportingText = { Text(stringResource(R.string.settings_dialog_source_empty_hint)) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = false,
                 maxLines = 5,
@@ -358,12 +358,12 @@ private fun IndexServerDialog(
                 horizontalArrangement = Arrangement.End,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.btn_cancel)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_btn_cancel)) }
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = {
                     onIndexServersChanged(localIndexServers)
                     onDismiss()
-                }) { Text(stringResource(R.string.btn_save)) }
+                }) { Text(stringResource(R.string.common_btn_save)) }
             }
         }
     }

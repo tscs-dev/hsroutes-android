@@ -69,11 +69,11 @@ fun LegacyAppBanner(modifier: Modifier = Modifier) {
                     }
                     context.startActivity(intent)
                 }) {
-                    Text(stringResource(R.string.btn_uninstall_legacy))
+                    Text(stringResource(R.string.legacy_btn_uninstall))
                 }
             }
             IconButton(onClick = { dismissed = true }) {
-                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cd_close))
+                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.common_cd_close))
             }
         }
     }

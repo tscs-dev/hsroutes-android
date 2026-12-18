@@ -140,7 +140,7 @@ private fun PermissionStorageContent(onGrant: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
-            text = stringResource(R.string.splash_storage_desc),
+            text = stringResource(R.string.splash_permission_storage_desc),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -153,7 +153,7 @@ private fun PermissionStorageContent(onGrant: () -> Unit) {
                 .height(52.dp),
         ) {
             Text(
-                text = stringResource(R.string.splash_grant_storage),
+                text = stringResource(R.string.splash_btn_grant_storage),
                 style = MaterialTheme.typography.titleSmall,
             )
         }
@@ -172,7 +172,7 @@ private fun PermissionNotificationContent(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
-            text = stringResource(R.string.splash_notification_desc),
+            text = stringResource(R.string.splash_permission_notification_desc),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -187,7 +187,7 @@ private fun PermissionNotificationContent(
                     .height(52.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.splash_open_notification_settings),
+                    text = stringResource(R.string.splash_btn_open_notification_settings),
                     style = MaterialTheme.typography.titleSmall,
                 )
             }
@@ -200,7 +200,7 @@ private fun PermissionNotificationContent(
                     .height(52.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.splash_grant_notification),
+                    text = stringResource(R.string.splash_btn_grant_notification),
                     style = MaterialTheme.typography.titleSmall,
                 )
             }
@@ -214,7 +214,7 @@ private fun PermissionNotificationContent(
                 .height(48.dp),
         ) {
             Text(
-                text = stringResource(R.string.splash_skip_notification),
+                text = stringResource(R.string.splash_btn_skip_notification),
                 style = MaterialTheme.typography.labelLarge,
             )
         }
@@ -248,7 +248,7 @@ private fun FailedContent(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = stringResource(R.string.splash_retry_failed),
+                text = stringResource(R.string.splash_btn_retry_failed),
                 style = MaterialTheme.typography.titleSmall,
             )
         }
@@ -262,7 +262,7 @@ private fun FailedContent(
                     .height(48.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.splash_enter_offline),
+                    text = stringResource(R.string.splash_btn_enter_offline),
                     style = MaterialTheme.typography.labelLarge,
                 )
             }

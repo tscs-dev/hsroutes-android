@@ -38,13 +38,13 @@ class LaunchGameUseCase @Inject constructor(
         }
 
         val intent = context.packageManager.getLaunchIntentForPackage(packageName)
-            ?: return Result.LaunchFailed(context.getString(R.string.launch_intent_failed, packageName))
+            ?: return Result.LaunchFailed(context.getString(R.string.game_error_launch_intent, packageName))
 
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
             context.startActivity(intent)
         } catch (e: Exception) {
-            return Result.LaunchFailed(context.getString(R.string.launch_failed, e.message))
+            return Result.LaunchFailed(context.getString(R.string.game_error_launch_failed, e.message))
         }
 
         if (prefs.closeAfterLaunch.first()) {

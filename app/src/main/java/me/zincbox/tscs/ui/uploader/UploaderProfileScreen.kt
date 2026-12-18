@@ -137,7 +137,7 @@ fun UploaderProfileScreen(
                         IconButton(onClick = onNavigateBack) {
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.cd_back),
+                                contentDescription = stringResource(R.string.common_cd_back),
                             )
                         }
                     }
@@ -287,7 +287,7 @@ fun UploaderProfileScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = stringResource(R.string.uploader_no_works),
+                            text = stringResource(R.string.uploader_empty_no_works),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -464,11 +464,11 @@ private fun WorksSectionHeader(
                 icon = {
                     Icon(
                         Icons.Default.Inventory2,
-                        stringResource(R.string.tab_works),
+                        stringResource(R.string.uploader_tab_works),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
-                text = { Text(stringResource(R.string.tab_works)) },
+                text = { Text(stringResource(R.string.uploader_tab_works)) },
             )
         }
 

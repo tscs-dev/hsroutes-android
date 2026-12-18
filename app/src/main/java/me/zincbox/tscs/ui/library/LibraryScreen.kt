@@ -148,7 +148,7 @@ fun LibraryScreen(
     deleteTargetConfirmation?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteTargetConfirmation = null },
-            title = { Text(stringResource(R.string.dialog_confirm_delete)) },
+            title = { Text(stringResource(R.string.library_dialog_delete_title)) },
             text = { Text(stringResource(target.messageRes, *target.formatArgs.toTypedArray())) },
             confirmButton = {
                 TextButton(
@@ -158,14 +158,14 @@ fun LibraryScreen(
                     },
                 ) {
                     Text(
-                        text = stringResource(R.string.btn_delete),
+                        text = stringResource(R.string.common_btn_delete),
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deleteTargetConfirmation = null }) {
-                    Text(stringResource(R.string.btn_cancel))
+                    Text(stringResource(R.string.common_btn_cancel))
                 }
             },
         )
@@ -235,7 +235,7 @@ fun LibraryScreen(
             if (state.activeTasks.isNotEmpty()) {
                 item(key = "sec_queue") {
                     LibrarySectionHeader(
-                        title = stringResource(R.string.section_download_queue),
+                        title = stringResource(R.string.library_section_download_queue),
                         itemCount = state.activeTasks.size,
                         expanded = queueExpanded,
                         onToggle = { queueExpanded = !queueExpanded },
@@ -263,7 +263,7 @@ fun LibraryScreen(
             if (displayedPacks.isNotEmpty()) {
                 item(key = "sec_installed") {
                     LibrarySectionHeader(
-                        title = stringResource(R.string.section_installed_packs),
+                        title = stringResource(R.string.library_section_installed),
                         itemCount = displayedPacks.size,
                         totalSizeBytes = installedTotalBytes,
                         expanded = installedExpanded,
@@ -282,7 +282,7 @@ fun LibraryScreen(
                             onClick = { onPackClick(pack.catalog.identifier) },
                             onUninstall = { packId, platform ->
                                 deleteTargetConfirmation = DeleteTargetConfirmation(
-                                    messageRes = R.string.confirm_uninstall_pack,
+                                    messageRes = R.string.library_dialog_uninstall_message,
                                     formatArgs = listOf(
                                         pack.displayName(state.preferEnglish),
                                         platform.badge,
@@ -292,7 +292,7 @@ fun LibraryScreen(
                             },
                             onDeleteSwitched = { sr ->
                                 deleteTargetConfirmation = DeleteTargetConfirmation(
-                                    messageRes = R.string.confirm_delete_switched,
+                                    messageRes = R.string.library_dialog_delete_switched_message,
                                     formatArgs = listOf(
                                         sr.parentPackId,
                                         sr.trainSummary,
@@ -310,7 +310,7 @@ fun LibraryScreen(
             if (otherLocalItems.isNotEmpty()) {
                 item(key = "sec_other") {
                     LibrarySectionHeader(
-                        title = stringResource(R.string.section_other_local_files),
+                        title = stringResource(R.string.library_section_other_files),
                         itemCount = otherLocalItems.size,
                         totalSizeBytes = otherTotalBytes,
                         expanded = otherFilesExpanded,
@@ -327,7 +327,7 @@ fun LibraryScreen(
                                 info = item.info,
                                 onDelete = {
                                     deleteTargetConfirmation = DeleteTargetConfirmation(
-                                        messageRes = R.string.confirm_delete_pack,
+                                        messageRes = R.string.library_dialog_delete_pack_message,
                                         formatArgs = listOf(
                                             item.info.packId,
                                             item.info.platform.badge,
@@ -342,7 +342,7 @@ fun LibraryScreen(
                                 route = item.route,
                                 onDelete = {
                                     deleteTargetConfirmation = DeleteTargetConfirmation(
-                                        messageRes = R.string.confirm_delete_switched,
+                                        messageRes = R.string.library_dialog_delete_switched_message,
                                         formatArgs = listOf(
                                             item.route.parentPackId,
                                             item.route.trainSummary,
@@ -357,7 +357,7 @@ fun LibraryScreen(
                                 file = item.file,
                                 onDelete = {
                                     deleteTargetConfirmation = DeleteTargetConfirmation(
-                                        messageRes = R.string.confirm_delete_file,
+                                        messageRes = R.string.library_dialog_delete_file_message,
                                         formatArgs = listOf(item.file.displayName),
                                         onConfirm = { viewModel.deleteFile(item.file.file) },
                                     )
@@ -380,7 +380,7 @@ fun LibraryScreen(
                     ) {
                         Text(
                             text = stringResource(
-                                if (hasActiveFilter) R.string.empty_no_match else R.string.library_empty_title,
+                                if (hasActiveFilter) R.string.common_empty_no_match else R.string.library_empty_title,
                             ),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

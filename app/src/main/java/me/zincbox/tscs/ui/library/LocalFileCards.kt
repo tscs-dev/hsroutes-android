@@ -103,7 +103,7 @@ fun DelistedPackCard(
                 Text(text = formatBytes(info.sizeBytes), style = metaStyle, color = colors.onSurfaceVariant)
             }
             InlineTypeTag(
-                text = stringResource(R.string.library_tag_delisted),
+                text = stringResource(R.string.library_badge_delisted),
                 containerColor = colors.errorContainer.copy(alpha = 0.55f),
                 contentColor = colors.error,
             )
@@ -145,7 +145,7 @@ fun OrphanedSwitchedCard(
                 Text(text = formatBytes(route.sizeBytes), style = metaStyle, color = colors.onSurfaceVariant)
             }
             Text(
-                text = stringResource(R.string.switched_route_label, route.trainSummary),
+                text = stringResource(R.string.library_label_switched_route, route.trainSummary),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
                 maxLines = 1,
@@ -187,7 +187,7 @@ fun UnmanagedFileCard(
         ) {
             Text(text = formatBytes(file.sizeBytes), style = metaStyle, color = colors.onSurfaceVariant)
             InlineTypeTag(
-                text = stringResource(R.string.library_tag_external),
+                text = stringResource(R.string.library_badge_external),
                 containerColor = colors.surfaceContainerHigh,
                 contentColor = colors.onSurfaceVariant,
             )
@@ -219,7 +219,7 @@ private fun LocalFileCardShell(
             IconButton(onClick = onDelete) {
                 Icon(
                     imageVector = Icons.Outlined.DeleteOutline,
-                    contentDescription = stringResource(R.string.cd_delete),
+                    contentDescription = stringResource(R.string.common_cd_delete),
                     tint = colors.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )

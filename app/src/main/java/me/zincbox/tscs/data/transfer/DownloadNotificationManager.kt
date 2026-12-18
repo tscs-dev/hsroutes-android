@@ -67,9 +67,9 @@ class DownloadNotificationManager @Inject constructor(
     /** Builds a "download complete" notification. For HL adds an import hint. */
     fun buildCompletedNotification(task: DownloadTaskEntity): Notification {
         val subtitle = if (task.platform == "hmmsimlegacy") {
-            context.getString(R.string.download_complete_hl)
+            context.getString(R.string.transfer_notification_complete_hmmsim_legacy)
         } else {
-            context.getString(R.string.download_complete)
+            context.getString(R.string.transfer_notification_complete)
         }
 
         return NotificationCompat.Builder(context, RESULT_CHANNEL_ID)
@@ -83,7 +83,7 @@ class DownloadNotificationManager @Inject constructor(
 
     /** Builds a "download failed" notification with the error message. */
     fun buildFailedNotification(task: DownloadTaskEntity): Notification {
-        val errorText = task.errorMessage ?: context.getString(R.string.download_failed_default)
+        val errorText = task.errorMessage ?: context.getString(R.string.transfer_notification_failed)
 
         return NotificationCompat.Builder(context, RESULT_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_error)
@@ -141,18 +141,18 @@ class DownloadNotificationManager @Inject constructor(
         fun createNotificationChannel(context: Context) {
             val progressChannel = NotificationChannel(
                 CHANNEL_ID,
-                context.getString(R.string.notification_channel_name),
+                context.getString(R.string.transfer_channel_progress_name),
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = context.getString(R.string.notification_channel_desc)
+                description = context.getString(R.string.transfer_channel_progress_desc)
                 setShowBadge(false)
             }
             val resultChannel = NotificationChannel(
                 RESULT_CHANNEL_ID,
-                context.getString(R.string.notification_result_channel_name),
+                context.getString(R.string.transfer_channel_result_name),
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
-                description = context.getString(R.string.notification_result_channel_desc)
+                description = context.getString(R.string.transfer_channel_result_desc)
             }
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.createNotificationChannels(listOf(progressChannel, resultChannel))

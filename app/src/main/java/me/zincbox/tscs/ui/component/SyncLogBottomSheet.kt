@@ -121,13 +121,13 @@ fun SyncLogBottomSheet(
                 OutlinedButton(onClick = {
                     clipboard.setText(AnnotatedString(plainText))
                 }) {
-                    Text(stringResource(R.string.btn_copy_all))
+                    Text(stringResource(R.string.sync_log_btn_copy_all))
                 }
                 OutlinedButton(onClick = {
                     logger.clear()
                     onDismiss()
                 }) {
-                    Text(stringResource(R.string.btn_clear))
+                    Text(stringResource(R.string.sync_log_btn_clear))
                 }
             }
             Spacer(Modifier.height(16.dp))

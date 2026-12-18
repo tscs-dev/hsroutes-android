@@ -123,7 +123,7 @@ private fun LibraryPlatformDropdownChip(
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val label = when (selected) {
-        null -> stringResource(R.string.filter_label_platform)
+        null -> stringResource(R.string.common_filter_label_platform)
         GamePlatform.HMMSIM -> "H2"
         GamePlatform.HMMSIM_LEGACY -> "HL"
     }
@@ -136,7 +136,7 @@ private fun LibraryPlatformDropdownChip(
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.filter_all)) },
+                text = { Text(stringResource(R.string.common_filter_all)) },
                 onClick = { onSelected(null); expanded = false },
             )
             DropdownMenuItem(
@@ -258,7 +258,7 @@ fun LibraryUpdateBanner(
             )
             Spacer(Modifier.width(10.dp))
             Text(
-                text = stringResource(R.string.update_banner, updatableCount),
+                text = stringResource(R.string.library_banner_updates, updatableCount),
                 style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
@@ -273,7 +273,7 @@ fun LibraryUpdateBanner(
                 ),
             ) {
                 Text(
-                    text = stringResource(R.string.btn_view_updates),
+                    text = stringResource(R.string.library_btn_view_updates),
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
@@ -299,7 +299,7 @@ fun LibraryToolsRow(
         ) {
             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.btn_import_zip))
+            Text(stringResource(R.string.library_btn_import_zip))
         }
         FilledTonalButton(
             onClick = onNavigateToTrainSwitch,
@@ -307,13 +307,13 @@ fun LibraryToolsRow(
         ) {
             Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.btn_train_switch))
+            Text(stringResource(R.string.library_btn_train_switch))
         }
         Spacer(Modifier.weight(1f))
         IconButton(onClick = onRefresh) {
             Icon(
                 imageVector = Icons.Default.Refresh,
-                contentDescription = stringResource(R.string.cd_refresh),
+                contentDescription = stringResource(R.string.library_cd_refresh),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -350,7 +350,7 @@ fun LibrarySectionHeader(
     ) {
         Icon(
             imageVector = Icons.Default.ExpandMore,
-            contentDescription = stringResource(if (expanded) R.string.cd_collapse else R.string.cd_expand),
+            contentDescription = stringResource(if (expanded) R.string.common_cd_collapse else R.string.common_cd_expand),
             tint = colors.primary,
             modifier = Modifier
                 .size(18.dp)

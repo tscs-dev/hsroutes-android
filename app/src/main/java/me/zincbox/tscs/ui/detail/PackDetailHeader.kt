@@ -158,7 +158,7 @@ internal fun PackDetailTopBar(
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.cd_back),
+                            contentDescription = stringResource(R.string.common_cd_back),
                             tint = OnAppBarTeal,
                         )
                     }
@@ -275,7 +275,7 @@ internal fun PackDetailHeader(
             }
             if (showUploaderHomepage) {
                 val uploaderLinkLabel = if (hasOrigin) {
-                    stringResource(R.string.detail_link_repost_homepage)
+                    stringResource(R.string.detail_link_uploader_homepage)
                 } else {
                     stringResource(R.string.detail_link_author_homepage)
                 }
@@ -627,7 +627,7 @@ private fun IdentifierContactAccordion(
             if (hasContact) {
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    text = stringResource(R.string.detail_contact_info),
+                    text = stringResource(R.string.detail_contact_title),
                     style = MaterialTheme.typography.labelMedium,
                     color = mutedColor,
                     maxLines = 1,

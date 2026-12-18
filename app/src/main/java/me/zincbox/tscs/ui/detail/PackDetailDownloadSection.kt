@@ -85,14 +85,14 @@ internal fun PackDetailDownloadSection(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        stringResource(R.string.detail_offline_no_download),
+                        stringResource(R.string.detail_hint_offline_no_download),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.weight(1f),
                     )
                     if (onRequestFullReload != null) {
                         TextButton(onClick = onRequestFullReload) {
-                            Text(stringResource(R.string.settings_refresh_data))
+                            Text(stringResource(R.string.common_btn_refresh_data))
                         }
                     }
                 }
@@ -141,11 +141,11 @@ internal fun DetailTabRow(
             icon = {
                 Icon(
                     Icons.Default.Inventory2,
-                    stringResource(R.string.tab_download),
+                    stringResource(R.string.detail_tab_download),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             },
-            text = { Text(stringResource(R.string.tab_download)) },
+            text = { Text(stringResource(R.string.detail_tab_download)) },
         )
         if (ugcAvailable) {
             LeadingIconTab(
@@ -154,11 +154,11 @@ internal fun DetailTabRow(
                 icon = {
                     Icon(
                         Icons.AutoMirrored.Default.Comment,
-                        stringResource(R.string.tab_comments),
+                        stringResource(R.string.detail_tab_comments),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
-                text = { Text(stringResource(R.string.tab_comments)) },
+                text = { Text(stringResource(R.string.detail_tab_comments)) },
             )
         }
     }

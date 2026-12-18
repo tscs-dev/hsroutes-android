@@ -100,18 +100,18 @@ fun PackDetailScreen(
     uninstallConfirm?.let { (packId, platform) ->
         AlertDialog(
             onDismissRequest = { viewModel.dismissUninstallConfirm() },
-            title = { Text(stringResource(R.string.dialog_uninstall_title)) },
+            title = { Text(stringResource(R.string.detail_dialog_uninstall_title)) },
             text = {
-                Text(stringResource(R.string.dialog_uninstall_message, packId, platform.badge))
+                Text(stringResource(R.string.detail_dialog_uninstall_message, packId, platform.badge))
             },
             confirmButton = {
                 TextButton(onClick = { viewModel.confirmUninstall(packId, platform) }) {
-                    Text(stringResource(R.string.btn_confirm_uninstall))
+                    Text(stringResource(R.string.detail_btn_confirm_uninstall))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.dismissUninstallConfirm() }) {
-                    Text(stringResource(R.string.btn_cancel))
+                    Text(stringResource(R.string.common_btn_cancel))
                 }
             },
         )
@@ -121,11 +121,11 @@ fun PackDetailScreen(
     versionChangeConfirm?.let { action ->
         AlertDialog(
             onDismissRequest = { viewModel.dismissVersionChangeConfirm() },
-            title = { Text(stringResource(R.string.dialog_version_change_title)) },
+            title = { Text(stringResource(R.string.detail_dialog_version_change_title)) },
             text = {
                 Text(
                     stringResource(
-                        R.string.dialog_version_change_message,
+                        R.string.detail_dialog_version_change_message,
                         action.installedVersion.toString(),
                         action.targetVersion,
                     ),
@@ -133,12 +133,12 @@ fun PackDetailScreen(
             },
             confirmButton = {
                 TextButton(onClick = { viewModel.confirmVersionChange() }) {
-                    Text(stringResource(R.string.btn_confirm_version_change))
+                    Text(stringResource(R.string.detail_btn_confirm_version_change))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.dismissVersionChangeConfirm() }) {
-                    Text(stringResource(R.string.btn_cancel))
+                    Text(stringResource(R.string.common_btn_cancel))
                 }
             },
         )
@@ -212,7 +212,7 @@ fun PackDetailScreen(
             if (currentState.isDetailLoading) {
                 CircularProgressIndicator()
             } else {
-                Text(stringResource(R.string.detail_not_found), style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.detail_empty_not_found), style = MaterialTheme.typography.bodyLarge)
             }
         }
         return

@@ -142,7 +142,7 @@ fun InstalledPackCard(
                                 Icon(
                                     imageVector = Icons.Outlined.DeleteOutline,
                                     contentDescription = stringResource(
-                                        if (platform == GamePlatform.HMMSIM_LEGACY) R.string.cd_delete else R.string.cd_uninstall,
+                                        if (platform == GamePlatform.HMMSIM_LEGACY) R.string.common_cd_delete else R.string.common_cd_uninstall,
                                     ),
                                     tint = colors.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp),
@@ -204,7 +204,7 @@ fun InstalledPackCard(
                                     Icon(
                                         imageVector = Icons.Outlined.DeleteOutline,
                                         contentDescription = stringResource(
-                                            if (platform == GamePlatform.HMMSIM_LEGACY) R.string.cd_delete else R.string.cd_uninstall,
+                                            if (platform == GamePlatform.HMMSIM_LEGACY) R.string.common_cd_delete else R.string.common_cd_uninstall,
                                         ),
                                         tint = colors.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp),
@@ -273,7 +273,7 @@ private fun SwitchedRoutesBlock(
                 IconButton(onClick = { onDeleteSwitched(sr) }) {
                     Icon(
                         imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = stringResource(R.string.cd_delete),
+                        contentDescription = stringResource(R.string.common_cd_delete),
                         tint = colors.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
@@ -324,7 +324,7 @@ private fun PlatformMetaRow(
 
                 else -> {
                     Text(
-                        text = stringResource(R.string.detail_not_installed),
+                        text = stringResource(R.string.common_status_not_installed),
                         style = versionStyle,
                         color = if (pState.switchedRoutes.isNotEmpty()) colors.error else colors.onSurfaceVariant,
                         maxLines = 1,
@@ -353,7 +353,7 @@ private fun PlatformMetaRow(
                         modifier = Modifier.size(13.dp),
                     )
                     Text(
-                        text = stringResource(R.string.hl_needs_import_short),
+                        text = stringResource(R.string.library_badge_needs_import),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.onSurfaceVariant,
                         maxLines = 1,

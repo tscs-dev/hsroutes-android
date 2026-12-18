@@ -60,7 +60,7 @@ fun CacheManagementScreen(
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.cd_back),
+                            contentDescription = stringResource(R.string.common_cd_back),
                         )
                     }
                 },
@@ -183,7 +183,7 @@ private fun CacheListItem(
                 IconButton(onClick = onClear) {
                     Icon(
                         Icons.Default.Delete,
-                        contentDescription = stringResource(R.string.cd_delete),
+                        contentDescription = stringResource(R.string.common_cd_delete),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

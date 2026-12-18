@@ -107,7 +107,7 @@ fun TrainSwitchScreen(
                     navigationIcon = {
                         if (!state.isRunning) {
                             IconButton(onClick = onNavigateBack) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.cd_back))
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_cd_back))
                             }
                         }
                     },
@@ -204,7 +204,7 @@ private fun Step1SelectRoutePack(
                     )
                     Spacer(Modifier.height(16.dp))
                     Text(
-                        stringResource(R.string.train_switch_no_eligible_packs),
+                        stringResource(R.string.train_switch_empty_no_packs),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                     )
@@ -236,7 +236,7 @@ private fun Step1SelectRoutePack(
                         trailing = if (!enabled) {
                             {
                                 Text(
-                                    stringResource(R.string.train_switch_format_unsupported),
+                                    stringResource(R.string.train_switch_badge_unsupported),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                                 )
@@ -248,10 +248,10 @@ private fun Step1SelectRoutePack(
         }
 
         BottomActionBar {
-            OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.btn_cancel)) }
+            OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.common_btn_cancel)) }
             Spacer(Modifier.width(12.dp))
             Button(onClick = onNext, enabled = selected != null) {
-                Text(stringResource(R.string.btn_next))
+                Text(stringResource(R.string.common_btn_next))
             }
         }
     }
@@ -311,7 +311,7 @@ private fun Step2SelectTrainSource(
                     } else {
                         {
                             Text(
-                                stringResource(R.string.train_switch_format_unsupported),
+                                stringResource(R.string.train_switch_badge_unsupported),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                             )
@@ -322,10 +322,10 @@ private fun Step2SelectTrainSource(
         }
 
         BottomActionBar {
-            OutlinedButton(onClick = onBack) { Text(stringResource(R.string.btn_back)) }
+            OutlinedButton(onClick = onBack) { Text(stringResource(R.string.common_btn_back)) }
             Spacer(Modifier.width(12.dp))
             Button(onClick = onNext, enabled = selected != null) {
-                Text(stringResource(R.string.btn_next))
+                Text(stringResource(R.string.common_btn_next))
             }
         }
     }
@@ -382,10 +382,10 @@ private fun Step3SelectTrainFolders(
         }
 
         BottomActionBar {
-            OutlinedButton(onClick = onBack) { Text(stringResource(R.string.btn_back)) }
+            OutlinedButton(onClick = onBack) { Text(stringResource(R.string.common_btn_back)) }
             Spacer(Modifier.width(12.dp))
             Button(onClick = onStart, enabled = selectedTrains.isNotEmpty()) {
-                Text(stringResource(R.string.train_switch_start))
+                Text(stringResource(R.string.train_switch_btn_start))
             }
         }
     }
@@ -480,7 +480,7 @@ private fun Step4Execute(
                         )
                         Spacer(Modifier.height(16.dp))
                         Text(
-                            stringResource(R.string.train_switch_done),
+                            stringResource(R.string.train_switch_status_done),
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                         )
@@ -500,7 +500,7 @@ private fun Step4Execute(
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                stringResource(R.string.train_switch_failed),
+                                stringResource(R.string.train_switch_status_failed),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.error,
@@ -538,12 +538,12 @@ private fun Step4Execute(
                     // No buttons during progress
                 }
                 result is SwitchResult.Success -> {
-                    Button(onClick = onClose) { Text(stringResource(R.string.btn_done)) }
+                    Button(onClick = onClose) { Text(stringResource(R.string.common_btn_done)) }
                 }
                 result is SwitchResult.Error -> {
-                    OutlinedButton(onClick = onClose) { Text(stringResource(R.string.btn_done)) }
+                    OutlinedButton(onClick = onClose) { Text(stringResource(R.string.common_btn_done)) }
                     Spacer(Modifier.width(12.dp))
-                    Button(onClick = onRetry) { Text(stringResource(R.string.btn_retry)) }
+                    Button(onClick = onRetry) { Text(stringResource(R.string.common_btn_retry)) }
                 }
             }
         }
@@ -653,7 +653,7 @@ private fun H2OnlyBanner() {
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                stringResource(R.string.train_switch_h2_only_banner),
+                stringResource(R.string.train_switch_banner_hmmsim2_only),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )

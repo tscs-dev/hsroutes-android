@@ -76,13 +76,13 @@ fun VersionPickerSheet(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.version_picker_title, platformName),
+                    text = stringResource(R.string.detail_version_picker_title, platformName),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.onSurface,
                 )
                 Text(
-                    text = stringResource(R.string.version_picker_subtitle, files.size),
+                    text = stringResource(R.string.detail_version_picker_subtitle, files.size),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
@@ -136,7 +136,7 @@ private fun VersionListItem(
     val enabled = !file.noFile && !isInstalled
 
     val deliveryModeText = when {
-        file.noFile -> stringResource(R.string.version_no_file)
+        file.noFile -> stringResource(R.string.detail_version_empty_no_file)
         else -> null
     }
 
@@ -172,14 +172,14 @@ private fun VersionListItem(
                 )
                 if (isLatest) {
                     CompactMetaTag(
-                        text = stringResource(R.string.version_badge_latest),
+                        text = stringResource(R.string.detail_version_badge_latest),
                         containerColor = colors.primaryContainer,
                         contentColor = colors.onPrimaryContainer,
                     )
                 }
                 if (isInstalled) {
                     CompactMetaTag(
-                        text = stringResource(R.string.version_badge_installed),
+                        text = stringResource(R.string.detail_version_badge_installed),
                         containerColor = colors.secondaryContainer,
                         contentColor = colors.onSecondaryContainer,
                     )
@@ -215,7 +215,7 @@ private fun VersionListItem(
                 file.noFile -> {
                     Icon(
                         imageVector = Icons.Outlined.Block,
-                        contentDescription = stringResource(R.string.version_no_file),
+                        contentDescription = stringResource(R.string.detail_version_empty_no_file),
                         tint = colors.outline,
                         modifier = Modifier.size(20.dp),
                     )
@@ -223,7 +223,7 @@ private fun VersionListItem(
                 isInstalled -> {
                     Icon(
                         imageVector = Icons.Default.Check,
-                        contentDescription = stringResource(R.string.cd_installed),
+                        contentDescription = stringResource(R.string.detail_version_cd_installed),
                         tint = colors.primary,
                         modifier = Modifier.size(20.dp),
                     )
@@ -231,7 +231,7 @@ private fun VersionListItem(
                 else -> {
                     Icon(
                         imageVector = Icons.Default.Download,
-                        contentDescription = stringResource(R.string.btn_download_short),
+                        contentDescription = stringResource(R.string.common_btn_download),
                         tint = colors.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )

@@ -137,7 +137,7 @@ fun ZoomImageDialog(
             ) {
                 Icon(
                     Icons.Default.Close,
-                    contentDescription = stringResource(R.string.cd_close),
+                    contentDescription = stringResource(R.string.common_cd_close),
                 )
             }
         }

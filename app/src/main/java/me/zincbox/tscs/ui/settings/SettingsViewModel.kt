@@ -60,10 +60,10 @@ class SettingsViewModel @Inject constructor(
         val detected = args[6] as me.zincbox.tscs.core.storage.DetectedGame
 
         val detectedLabel = when (detected) {
-            me.zincbox.tscs.core.storage.DetectedGame.HMMSIM2 -> context.getString(R.string.detected_game_hmmsim2)
-            me.zincbox.tscs.core.storage.DetectedGame.HMMSIM_LEGACY -> context.getString(R.string.detected_game_hmmsim_legacy)
-            me.zincbox.tscs.core.storage.DetectedGame.HMMSIM1 -> context.getString(R.string.detected_game_hmmsim1)
-            me.zincbox.tscs.core.storage.DetectedGame.NONE -> context.getString(R.string.detected_game_none)
+            me.zincbox.tscs.core.storage.DetectedGame.HMMSIM2 -> context.getString(R.string.game_detected_hmmsim2)
+            me.zincbox.tscs.core.storage.DetectedGame.HMMSIM_LEGACY -> context.getString(R.string.game_detected_hmmsim_legacy)
+            me.zincbox.tscs.core.storage.DetectedGame.HMMSIM1 -> context.getString(R.string.game_detected_hmmsim1)
+            me.zincbox.tscs.core.storage.DetectedGame.NONE -> context.getString(R.string.game_detected_none)
         }
 
         SettingsUiState(
