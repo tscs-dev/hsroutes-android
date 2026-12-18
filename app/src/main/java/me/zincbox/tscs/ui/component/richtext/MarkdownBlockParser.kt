@@ -399,15 +399,15 @@ internal fun renderInlineMarkdown(
     var i = 0
     while (i < text.length) {
         val ch = text[i]
-        when {
-            // 1. 反斜杠转义
-            ch == '\\' && i + 1 < text.length && text[i + 1] in ESCAPABLE_CHARS -> {
+        when (// 1. 反斜杠转义
+            ch) {
+            '\\' if i + 1 < text.length && text[i + 1] in ESCAPABLE_CHARS -> {
                 plainBuf.append(text[i + 1])
                 i += 2
             }
 
             // 2. 行内代码（最高优先级）
-            ch == '`' -> {
+            '`' -> {
                 var tickCount = 0
                 while (i + tickCount < text.length && text[i + tickCount] == '`') tickCount++
                 val closeIdx = findClosingBackticks(text, i + tickCount, tickCount)
@@ -426,14 +426,15 @@ internal fun renderInlineMarkdown(
             }
 
             // 3. 图片/链接起始 '[' 或 '!['
-            ch == '!' && i + 1 < text.length && text[i + 1] == '[' -> {
+            '!' if i + 1 < text.length && text[i + 1] == '[' -> {
                 flushPlain()
                 val marker = InlineNode.Text("![")
                 nodes.append(marker)
                 stack.push(DelimEntry.Bracket(marker, isImage = true))
                 i += 2
             }
-            ch == '[' -> {
+
+            '[' -> {
                 flushPlain()
                 val marker = InlineNode.Text("[")
                 nodes.append(marker)
@@ -442,13 +443,13 @@ internal fun renderInlineMarkdown(
             }
 
             // 4. 链接结束 ']'
-            ch == ']' -> {
+            ']' -> {
                 flushPlain()
                 i = lookForLinkOrImage(text, i, nodes, stack)
             }
 
             // 5. '*' 或 '_' 分隔符串
-            ch == '*' || ch == '_' -> {
+            '*', '_' -> {
                 flushPlain()
                 var runLen = 0
                 while (i + runLen < text.length && text[i + runLen] == ch) runLen++
@@ -742,33 +743,6 @@ private fun emitAnnotated(
 }
 
 // ── Link parsing helper ───────────────────────────────────────────
-
-private data class LinkParseResult(val text: String, val url: String, val endIndex: Int)
-
-private fun tryParseLink(text: String, bracketStart: Int): LinkParseResult? {
-    if (bracketStart >= text.length || text[bracketStart] != '[') return null
-    val closeBracket = findMatchingBracket(text, bracketStart)
-    if (closeBracket == -1) return null
-    val afterBracket = closeBracket + 1
-    if (afterBracket >= text.length || text[afterBracket] != '(') return null
-    val closeParen = text.indexOf(')', afterBracket + 1)
-    if (closeParen == -1) return null
-    val linkText = text.substring(bracketStart + 1, closeBracket)
-    val url = text.substring(afterBracket + 1, closeParen).trim()
-    return LinkParseResult(linkText, url, closeParen + 1)
-}
-
-private fun findMatchingBracket(text: String, openPos: Int): Int {
-    var depth = 0
-    for (j in openPos until text.length) {
-        when (text[j]) {
-            '[' -> depth++
-            ']' -> { depth--; if (depth == 0) return j }
-            '\\' -> if (j + 1 < text.length) continue
-        }
-    }
-    return -1
-}
 
 private fun findClosingBackticks(text: String, start: Int, targetCount: Int): Int {
     var i = start

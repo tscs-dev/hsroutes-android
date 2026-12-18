@@ -39,8 +39,7 @@ object CanonicalJson {
         if (prim.isString) {
             writeString(sb, prim.content)
         } else {
-            val raw = prim.content
-            when (raw) {
+            when (val raw = prim.content) {
                 "true", "false" -> sb.append(raw)
                 else -> sb.append(normalizeNumber(raw))
             }

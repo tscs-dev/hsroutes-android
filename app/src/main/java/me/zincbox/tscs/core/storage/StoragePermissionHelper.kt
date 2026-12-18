@@ -30,23 +30,4 @@ class StoragePermissionHelper @Inject constructor(
                 ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
                 PackageManager.PERMISSION_GRANTED
         }
-
-    /**
-     * Returns an [Intent] for the system all-files-access settings page (API 30+),
-     * or `null` on API 26-29 where runtime permission requests should be used instead.
-     */
-    fun createManageStorageIntent(): Intent? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
-                data = Uri.fromParts("package", context.packageName, null)
-            }
-        } else {
-            null
-        }
-
-    /** Legacy permission names for API 26-29 runtime requests. */
-    val legacyPermissions: Array<String> = arrayOf(
-        Manifest.permission.READ_EXTERNAL_STORAGE,
-        Manifest.permission.WRITE_EXTERNAL_STORAGE,
-    )
 }

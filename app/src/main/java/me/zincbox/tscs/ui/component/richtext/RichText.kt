@@ -104,28 +104,6 @@ private fun rememberRichTextStyles(onLinkClick: ((String) -> Unit)?): RichTextSt
     }
 }
 
-@Composable
-fun rememberRawResourceString(@RawRes resId: Int): State<String?> {
-    val context = LocalContext.current
-    val configuration = LocalConfiguration.current
-
-    suspend fun Context.readRawResourceString(@RawRes resId: Int): String = withContext(Dispatchers.IO) {
-        resources.openRawResource(resId).bufferedReader().use { it.readText() }
-    }
-
-    return produceState(
-        initialValue = null,
-        key1 = resId,
-        key2 = configuration
-    ) {
-        value = try {
-            context.readRawResourceString(resId)
-        } catch (_: Exception) {
-            null
-        }
-    }
-}
-
 // ── Shared URL Validation ─────────────────────────────────────────
 
 private val LINK_SCHEMES = setOf("http", "https", "mailto")

@@ -265,6 +265,7 @@ class WebViewConfigurator @Inject constructor(
         if (bulletinJsBridgeCallbacks != null) {
             webView.addJavascriptInterface(object {
                 @JavascriptInterface
+                @Suppress("unused")
                 fun onBulletinReady(localesJson: String, currentLocale: String) {
                     bulletinJsBridgeCallbacks.onBulletinReady(localesJson, currentLocale)
                 }
@@ -399,6 +400,7 @@ class WebViewConfigurator @Inject constructor(
         if (ugcJsBridgeCallbacks != null) {
             webView.addJavascriptInterface(object {
                 @JavascriptInterface
+                @Suppress("unused")
                 fun onThirdPartyAds(hasAds: Boolean) {
                     ugcJsBridgeCallbacks.onThirdPartyAds(hasAds)
                 }

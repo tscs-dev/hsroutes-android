@@ -24,7 +24,6 @@ import me.zincbox.tscs.core.storage.PlatformInstaller
 import me.zincbox.tscs.data.repository.CatalogRepository
 import me.zincbox.tscs.data.repository.DownloadRepository
 import me.zincbox.tscs.data.repository.TelemetryRepository
-import me.zincbox.tscs.data.transfer.DownloadScheduler
 import me.zincbox.tscs.domain.model.DelistedPackInfo
 import me.zincbox.tscs.domain.model.DownloadTaskState
 import me.zincbox.tscs.domain.model.PackPlatformKey
@@ -55,7 +54,6 @@ class LibraryViewModel @Inject constructor(
     private val inventoryManager: HmmsimInventoryManager,
     private val downloadRepo: DownloadRepository,
     private val catalogRepo: CatalogRepository,
-    private val downloadScheduler: DownloadScheduler,
     private val telemetryRepo: TelemetryRepository,
     gameDetector: GameEnvironmentDetector,
     prefs: AppPreferencesDataSource,

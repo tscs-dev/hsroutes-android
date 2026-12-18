@@ -84,8 +84,4 @@ class SettingsViewModel @Inject constructor(
     fun setUseUgcSource(v: Boolean) = viewModelScope.launch { prefs.setUseUgcSource(v) }
     fun setIndexServers(v: String) = viewModelScope.launch { prefs.setIndexServers(v) }
     fun setCloseAfterLaunch(v: Boolean) = viewModelScope.launch { prefs.setCloseAfterLaunch(v) }
-
-    fun getDiagnosticLog(): List<AppLogger.LogEntry> = logger.snapshot()
-
-    fun clearLog() = logger.clear()
 }

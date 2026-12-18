@@ -371,7 +371,7 @@ class PackTransferExecutor @Inject constructor(
                         val raw = resp.peekBody(1024).string()
                         extractErrorBody(raw, resp.header("Content-Type"))
                     } catch (_: Exception) { "" }
-                    val detail = if (bodySnippet.isNotBlank()) bodySnippet else resp.message
+                    val detail = bodySnippet.ifBlank { resp.message }
                     throw HttpStatusException(resp.code, detail)
                 }
             }
@@ -416,7 +416,7 @@ class PackTransferExecutor @Inject constructor(
                     val raw = resp.peekBody(1024).string()
                     extractErrorBody(raw, resp.header("Content-Type"))
                 } catch (_: Exception) { "" }
-                val detail = if (bodySnippet.isNotBlank()) bodySnippet else resp.message
+                val detail = bodySnippet.ifBlank { resp.message }
                 throw HttpStatusException(resp.code, detail)
             }
         }

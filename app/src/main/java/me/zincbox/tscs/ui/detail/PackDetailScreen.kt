@@ -274,12 +274,8 @@ fun PackDetailScreen(
 
         val showBottomSticky by remember {
             derivedStateOf {
-                if (viewportHeightPx == 0 || tabRowHeightPx == 0 || downloadContentTopY < 0) {
-                    true
-                } else {
-                    downloadContentTopY + topSpacerPx + tabRowHeightPx >
-                            scrollState.value + viewportHeightPx
-                }
+                (viewportHeightPx == 0 || tabRowHeightPx == 0 || downloadContentTopY < 0)
+                        || (downloadContentTopY + topSpacerPx + tabRowHeightPx > scrollState.value + viewportHeightPx)
             }
         }
 

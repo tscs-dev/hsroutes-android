@@ -67,6 +67,7 @@ class CatalogRepository @Inject constructor(
         _nonCriticalWarnings.value = warnings
     }
 
+    @Suppress("unused")
     fun clearNonCriticalWarnings() {
         _nonCriticalWarnings.value = emptyList()
     }

@@ -51,9 +51,6 @@ class DownloadRepository @Inject constructor(
     suspend fun updateEtag(packId: String, platform: String, etag: String) =
         dao.updateEtag(packId, platform, etag)
 
-    suspend fun updateStatus(packId: String, platform: String, status: DownloadStatus, errorMessage: String? = null) =
-        dao.updateStatus(packId, platform, status, errorMessage)
-
     // ── Targeted state transitions ──────────────────────────────────
 
     /**
@@ -102,8 +99,8 @@ class DownloadRepository @Inject constructor(
         if (staleTasks.isEmpty()) return
 
         val count = dao.reconcileStaleRunning()
-        for (task in staleTasks) {
-            scheduler.cancel(task.packId, task.platform)
+        for ((packId, platform) in staleTasks) {
+            scheduler.cancel(packId, platform)
         }
         logger.info(TAG, "Reconciled $count zombie tasks -> PAUSED, cancelled ${staleTasks.size} WM works")
     }
@@ -179,7 +176,7 @@ class DownloadRepository @Inject constructor(
             DownloadStatus.PENDING, DownloadStatus.QUEUED,
             DownloadStatus.RUNNING, DownloadStatus.PAUSED,
         )
-        for (task in tasks) {
+        for (@Suppress("DestructuringDeclaration") task in tasks) {
             if (task.status !in cancellableStatuses) continue
             val gp = GamePlatform.fromApiName(task.platform) ?: continue
             val key = PackPlatformKey(task.packId, gp)

@@ -53,7 +53,6 @@ fun LibraryScreen(
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
-    val context = LocalContext.current
     val listState = rememberLazyListState()
 
     var deleteTargetConfirmation by remember { mutableStateOf<DeleteTargetConfirmation?>(null) }
@@ -120,7 +119,7 @@ fun LibraryScreen(
         if (updatableOnly) {
             emptyList()
         } else {
-            val combined = buildList<OtherLocalItem> {
+            val combined = buildList {
                 state.delistedPacks.forEach { add(OtherLocalItem.Delisted(it)) }
                 state.orphanedSwitched.forEach { add(OtherLocalItem.Orphaned(it)) }
                 state.unmanagedFiles.forEach { add(OtherLocalItem.Unmanaged(it)) }

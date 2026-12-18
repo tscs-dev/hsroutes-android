@@ -65,8 +65,6 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import kotlin.math.roundToInt
 
-private const val TAG = "RichImage"
-
 // ── Immutable Block Model ─────────────────────────────────────────
 
 @Immutable

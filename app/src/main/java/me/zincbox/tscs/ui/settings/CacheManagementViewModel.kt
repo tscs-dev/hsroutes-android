@@ -17,7 +17,6 @@ import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.core.storage.ExternalWorkspace
 import me.zincbox.tscs.core.storage.ZipInspectionCache
 import me.zincbox.tscs.data.cache.CatalogSnapshotCache
-import me.zincbox.tscs.data.repository.ContentRepository
 import me.zincbox.tscs.data.repository.DownloadRepository
 import me.zincbox.tscs.di.HqDiskCache
 import me.zincbox.tscs.di.LqDiskCache
@@ -48,7 +47,6 @@ class CacheManagementViewModel @Inject constructor(
     private val sharedMemoryCache: MemoryCache,
     private val catalogSnapshotCache: CatalogSnapshotCache,
     private val zipInspectionCache: ZipInspectionCache,
-    private val contentRepository: ContentRepository,
     private val downloadRepository: DownloadRepository,
     private val workspace: ExternalWorkspace,
 ) : ViewModel() {

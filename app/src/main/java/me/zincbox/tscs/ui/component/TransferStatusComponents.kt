@@ -243,6 +243,7 @@ fun ExpandableErrorBand(
                 IconButton(
                     onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        @Suppress("UsePropertyAccessSyntax")
                         clipboard.setPrimaryClip(ClipData.newPlainText("error", errorMessage))
                         copied = true
                     },

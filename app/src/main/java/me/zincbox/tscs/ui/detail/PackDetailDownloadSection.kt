@@ -130,8 +130,6 @@ internal fun DetailTabRow(
                     height = 2.dp,
                     color = MaterialTheme.colorScheme.primary,
                 )
-            } else {
-                null
             }
         },
     ) {

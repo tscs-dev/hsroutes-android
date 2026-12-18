@@ -1,6 +1,5 @@
 package me.zincbox.tscs.core.identity
 
-import me.zincbox.tscs.core.identity.DeviceIdentityManager.Companion.DEFAULT_OBSCURITY_ORDER
 import me.zincbox.tscs.core.identity.DeviceIdentityManager.Companion.isValidUuid
 import me.zincbox.tscs.core.identity.DeviceIdentityManager.Companion.resolveWinner
 import org.junit.Assert.assertEquals

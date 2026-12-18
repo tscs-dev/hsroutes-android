@@ -2,11 +2,10 @@ package me.zincbox.tscs.domain.usecase
 
 import kotlinx.coroutines.flow.first
 import me.zincbox.tscs.core.common.GamePlatform
+import me.zincbox.tscs.core.database.InstallMode
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
 import me.zincbox.tscs.core.storage.StoragePermissionHelper
-import me.zincbox.tscs.core.common.Version
-import me.zincbox.tscs.core.database.InstallMode
 import me.zincbox.tscs.data.dto.CatalogPackageDto
 import me.zincbox.tscs.data.dto.PackFileDto
 import me.zincbox.tscs.data.repository.CatalogRepository
@@ -147,19 +146,6 @@ class ResolveDownloadActionUseCase @Inject constructor(
     private fun buildSourceChooseUrl(fileUrl: String): String {
         val separator = if ('?' in fileUrl) "&" else "?"
         return "${fileUrl}${separator}src=choose&fetch=$FETCH_VERSION"
-    }
-
-    /**
-     * Resolves a homepage URL for the pack. The `homepage` field is on
-     * [me.zincbox.tscs.data.dto.PackDetailResponse] but not on [CatalogPackageDto], so for catalog-level
-     * usage we fall back to empty string (caller should provide homepage
-     * from the detail response when available).
-     */
-    private fun resolveHomepage(file: PackFileDto): String {
-        // homepage is available on PackDetailResponse, not on catalog DTO.
-        // For pre-download routing the caller supplies it via the file or
-        // passes it separately. Fall back to file URL as last resort.
-        return file.fileUrl
     }
 
     companion object {

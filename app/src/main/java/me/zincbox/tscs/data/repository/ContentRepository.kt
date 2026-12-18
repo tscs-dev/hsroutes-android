@@ -56,24 +56,4 @@ class ContentRepository @Inject constructor(
         }
 
     fun clearCache() = cache.evictAll()
-
-    companion object {
-        /**
-         * Wraps raw HTML from `/v2/mobile/description` with a full HTML document
-         * including Material 3 theme-aware CSS. The document opts out of WebView
-         * darkening with `color-scheme: only light`. The [cssBlock] should contain
-         * background color, text color, link color, and responsive image rules
-         * derived from the current Compose theme.
-         */
-        fun wrapWithThemeCss(rawHtml: String, cssBlock: String): String =
-            """<!DOCTYPE html><html><head>
-            <meta charset="utf-8">
-            <meta name="color-scheme" content="only light">
-            <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=3">
-            <style>
-            :root { color-scheme: only light; }
-            $cssBlock
-            </style>
-            </head><body>$rawHtml</body></html>"""
-    }
 }

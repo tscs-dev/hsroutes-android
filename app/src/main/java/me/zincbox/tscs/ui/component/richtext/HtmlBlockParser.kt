@@ -5,7 +5,6 @@ import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.LinkInteractionListener
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -48,14 +47,15 @@ private fun convertChildrenToBlocks(
     }
 
     for (child in parent.children) {
-        when {
-            child is HtmlNode.Text -> inlineBuffer.add(child)
-            child is HtmlNode.Element && child.tag in BLOCK_TAGS -> {
+        when (child) {
+            is HtmlNode.Text -> inlineBuffer.add(child)
+            is HtmlNode.Element if child.tag in BLOCK_TAGS -> {
                 flushInline()
                 convertBlockElement(child, blocks, inlineCodeStyle, linkStyles, linkInteractionListener, listDepth)
             }
-            child is HtmlNode.Element && child.tag in INLINE_TAGS -> inlineBuffer.add(child)
-            child is HtmlNode.Element -> {
+
+            is HtmlNode.Element if child.tag in INLINE_TAGS -> inlineBuffer.add(child)
+            is HtmlNode.Element -> {
                 if (hasBlockChildren(child)) {
                     flushInline()
                     blocks.addAll(

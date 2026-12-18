@@ -104,7 +104,6 @@ class IndexSignatureVerifier @Inject constructor(
             val sDer = integerToDer(s)
 
             val seqLen = rDer.size + sDer.size
-            val out = ByteArrayInputStream(ByteArray(0)) // placeholder
             val buf = mutableListOf<Byte>()
             buf.add(0x30.toByte()) // SEQUENCE tag
             if (seqLen < 128) {

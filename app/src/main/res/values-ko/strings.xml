@@ -4,7 +4,7 @@
     <!-- <module>_<component/screen>_<element>_<state/detail> -->
 
     <string name="app_name">HSRoutes</string>
-    <string name="app_name_subtitle"></string>
+    <string name="app_name_subtitle" />
     <string name="app_name_full">HSRoutes</string>
 
     <!-- Navigation -->
