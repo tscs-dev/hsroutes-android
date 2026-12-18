@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -258,7 +259,7 @@ fun LibraryUpdateBanner(
             )
             Spacer(Modifier.width(10.dp))
             Text(
-                text = stringResource(R.string.library_banner_updates, updatableCount),
+                text = pluralStringResource(R.plurals.library_banner_updates, updatableCount, updatableCount),
                 style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
@@ -369,7 +370,7 @@ fun LibrarySectionHeader(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = stringResource(R.string.library_section_count, itemCount),
+                text = pluralStringResource(R.plurals.library_section_count, itemCount, itemCount),
                 style = statStyle,
                 color = colors.onSurfaceVariant,
             )
