@@ -62,6 +62,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.minus
 import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
@@ -147,6 +148,7 @@ fun SettingsScreen(
             title = stringResource(R.string.settings_ugc_source),
             checked = state.useUgcSource,
             onCheckedChange = viewModel::setUseUgcSource,
+            leadingIcon = null
         )
         ListItem(
             leadingContent = settingsLeadingContent(null),
@@ -193,8 +195,15 @@ fun SettingsScreen(
 
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
 
+        SwitchListItem(
+            title = stringResource(R.string.settings_close_after_launch),
+            subtitle = stringResource(R.string.settings_close_after_launch_desc),
+            checked = state.closeAfterLaunch,
+            onCheckedChange = viewModel::setCloseAfterLaunch,
+            leadingContent = null
+        )
+
         ListItem(
-            leadingContent = settingsLeadingContent(null),
             supportingContent = { Text(stringResource(R.string.settings_diag_log_desc)) },
             modifier = Modifier.clickable(onClick = onShowSyncLog),
         ) { Text(stringResource(R.string.settings_diag_log)) }
@@ -208,20 +217,9 @@ fun SettingsScreen(
             }
         }
         ListItem(
-            leadingContent = settingsLeadingContent(null),
             supportingContent = {
-                val isReady = state.uuid.isNotBlank()
-                val displayText = remember(state.uuid) {
-                    when {
-                        !isReady -> null
-                        state.uuid.length > 15 -> "${state.uuid.take(8)}…${state.uuid.takeLast(6)}"
-                        else -> state.uuid
-                    }
-                }
-
                 Text(
-                    text = displayText ?: stringResource(R.string.settings_uuid_generating),
-                    fontFamily = if (isReady) FontFamily.Monospace else null,
+                    text = state.uuid.ifBlank { stringResource(R.string.settings_uuid_generating) },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -285,12 +283,24 @@ private fun SwitchListItem(
     onCheckedChange: (Boolean) -> Unit,
     leadingIcon: ImageVector? = null,
 ) {
+    SwitchListItem(title, subtitle, checked, onCheckedChange, settingsLeadingContent(leadingIcon))
+}
+
+@Composable
+private fun SwitchListItem(
+    title: String,
+    subtitle: String? = null,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    leadingContent: @Composable (() -> Unit)? = null,
+) {
     ListItem(
-        leadingContent = settingsLeadingContent(leadingIcon),
+        leadingContent = leadingContent,
         supportingContent = if (subtitle != null) {
             { Text(subtitle) }
         } else null,
         trailingContent = { Switch(checked = checked, onCheckedChange = onCheckedChange) },
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.clickable { onCheckedChange(!checked) },
     ) { Text(title) }
 }
