@@ -369,18 +369,13 @@ private fun IndexServerDialog(
     }
 }
 
-@SuppressLint("ObsoleteSdkInt")
 @Composable
 private fun adaptiveIconPainterResource(@DrawableRes id: Int): Painter {
     val res = LocalResources.current
     val theme = LocalContext.current.theme
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        val adaptiveIcon = ResourcesCompat.getDrawable(res, id, theme) as? AdaptiveIconDrawable
-        if (adaptiveIcon != null) {
-            BitmapPainter(adaptiveIcon.toBitmap().asImageBitmap())
-        } else {
-            painterResource(id)
-        }
+    val adaptiveIcon = ResourcesCompat.getDrawable(res, id, theme) as? AdaptiveIconDrawable
+    return if (adaptiveIcon != null) {
+        BitmapPainter(adaptiveIcon.toBitmap().asImageBitmap())
     } else {
         painterResource(id)
     }

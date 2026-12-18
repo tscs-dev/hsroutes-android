@@ -39,7 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -50,7 +49,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -60,7 +58,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
-import android.util.Log
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalWindowInfo
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -191,21 +190,20 @@ private enum class ImageLoadState { LOADING, SUCCESS, ERROR }
 @Composable
 private fun RenderImage(block: RichBlock.Image, onImageClick: ((String) -> Unit)?) {
     var loadState by remember(block.src) { mutableStateOf(ImageLoadState.LOADING) }
-    var bitmapWidth by remember(block.src) { mutableStateOf(0) }
-    var bitmapHeight by remember(block.src) { mutableStateOf(0) }
+    var bitmapWidth by remember(block.src) { mutableIntStateOf(0) }
+    var bitmapHeight by remember(block.src) { mutableIntStateOf(0) }
 
     val hasDimensions = block.width != null && block.height != null && block.width > 0 && block.height > 0
     val hasBitmapSize = bitmapWidth > 0 && bitmapHeight > 0
 
     val density = LocalDensity.current
-    val configuration = LocalConfiguration.current
-    val screenHeightDp = configuration.screenHeightDp.dp
+    val screenHeightDp = with (density) { LocalWindowInfo.current.containerSize.height.toDp() }
     val maxHeightPx = with(density) { (screenHeightDp / 2).roundToPx().coerceAtLeast(1) }
     val maxHeightDp = with(density) { maxHeightPx.toDp() }
-    val screenWidthPx = with(density) { configuration.screenWidthDp.dp.roundToPx() }
+    val screenWidthPx = LocalWindowInfo.current.containerSize.width
 
     // Precise layout modifier for images with known dimensions (HTML attrs or bitmap intrinsic)
-    fun aspectFitModifier(imgW: Int, imgH: Int, label: String): Modifier = Modifier.layout { measurable, constraints ->
+    fun aspectFitModifier(imgW: Int, imgH: Int): Modifier = Modifier.layout { measurable, constraints ->
         val maxH = minOf(constraints.maxHeight, maxHeightPx)
         val maxW = if (constraints.hasBoundedWidth) minOf(constraints.maxWidth, imgW) else imgW
         val ratio = imgW.toFloat() / imgH.toFloat()
@@ -225,13 +223,13 @@ private fun RenderImage(block: RichBlock.Image, onImageClick: ((String) -> Unit)
     }
 
     val sizeModifier = if (hasDimensions) {
-        aspectFitModifier(block.width!!, block.height!!, "html")
+        aspectFitModifier(block.width, block.height)
     } else {
         when (loadState) {
             ImageLoadState.LOADING -> Modifier.fillMaxWidth().height(160.dp.coerceAtMost(maxHeightDp))
             ImageLoadState.ERROR -> Modifier.widthIn(min = 120.dp).fillMaxWidth().height(100.dp.coerceAtMost(maxHeightDp))
             ImageLoadState.SUCCESS -> if (hasBitmapSize) {
-                aspectFitModifier(bitmapWidth, bitmapHeight, "bitmap")
+                aspectFitModifier(bitmapWidth, bitmapHeight)
             } else {
                 Modifier.heightIn(max = maxHeightDp)
             }

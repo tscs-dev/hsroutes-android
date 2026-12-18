@@ -48,7 +48,6 @@
     <string name="filter_label_status">状态</string>
     <string name="empty_no_match">未找到匹配的作品</string>
     <string name="empty_no_data">暂无作品数据</string>
-    <string name="dev_notice_title">站点公告</string>
     <string name="cd_collapse">收起</string>
     <string name="cd_expand">展开</string>
 
@@ -64,21 +63,16 @@
     <string name="section_download_queue">下载队列</string>
     <string name="confirm_uninstall_pack">确定卸载 %1$s (%2$s) 吗？</string>
     <string name="confirm_delete_pack">确定删除 %1$s (%2$s) v%3$s 吗？</string>
-    <string name="confirm_delete_switched">确定删除列车替换后的内容包 %s 吗？</string>
+    <string name="confirm_delete_switched">确定删除列车替换内容包 %1$s (%2$s) (%3$s) 吗？</string>
     <string name="confirm_delete_file">确定删除 %s 吗？</string>
     <string name="library_empty_title">还没有安装内容</string>
     <string name="library_empty_subtitle">前往探索页下载作品</string>
-    <string name="download_status_pending">等待中</string>
     <string name="download_status_paused">已暂停</string>
-    <string name="download_status_verifying">校验中</string>
     <string name="download_status_failed">下载失败</string>
     <string name="cd_uninstall">卸载</string>
     <string name="cd_delete">删除</string>
-    <string name="hl_needs_import">需在 Hmmsim 软件内导入</string>
     <string name="hl_needs_import_short">需导入</string>
-    <string name="delisted_version_info">v%1$s (在远程一侧已不存在)</string>
     <string name="switched_route_label">列车替换: %s</string>
-    <string name="switched_route_parent">亲代作品: %s</string>
     <string name="library_sort_label">排序</string>
     <string name="library_sort_default">默认</string>
     <string name="library_sort_recent">最近修改</string>
@@ -95,18 +89,10 @@
     <string name="cd_open_detail">查看详情</string>
 
     <!-- Author Avatar -->
-    <string name="role_original_author">原作者</string>
-    <string name="role_repost_uploader">转载上传者</string>
     <string name="placeholder_select_pack">从左侧选择作品以查看详情</string>
 
     <!-- Pack Detail Pane -->
     <string name="detail_not_found">未找到作品</string>
-    <string name="detail_label_id">ID</string>
-    <string name="detail_label_contact">联系</string>
-    <string name="detail_label_origin_contact">原作者联系</string>
-    <string name="detail_label_repost_contact">转载联系</string>
-    <string name="detail_label_homepage">主页</string>
-    <string name="detail_label_uploader_homepage">作者主页</string>
     <string name="tab_download">下载</string>
     <string name="tab_comments">评论</string>
     <string name="detail_reposted_by">由 %1$s 转载</string>
@@ -122,21 +108,11 @@
 
     <!-- Platform Action Card -->
     <string name="chip_current_game">当前程序</string>
-    <string name="detail_latest_version">最新 v%1$s · %2$s</string>
-    <string name="detail_has_update">可更新至 v%s</string>
-    <string name="detail_downloaded_hl">已下载至 HSRoutesDownload v%s</string>
-    <string name="detail_installed">已安装 v%s</string>
     <string name="detail_not_installed">未安装</string>
-    <string name="detail_hl_needs_import">需在 Hmmsim 软件内选择导入</string>
-    <string name="detail_verifying">校验中…</string>
-    <string name="detail_pending">排队中…</string>
-    <string name="cd_cancel">取消</string>
     <string name="btn_update">更新</string>
     <string name="btn_uninstall">卸载</string>
     <string name="btn_delete_file">删除文件</string>
     <string name="btn_switch_train">替换列车</string>
-    <string name="btn_download">下载 %s</string>
-    <string name="btn_history_versions">历史版本 (%d)</string>
     <string name="btn_download_short">下载</string>
     <string name="btn_pause">暂停</string>
     <string name="btn_resume">继续</string>
@@ -188,8 +164,6 @@
     <string name="settings_prefer_english">优先显示英文名称</string>
     <string name="settings_prefer_english_desc">作品名、原作者名将优先使用英文</string>
     <string name="settings_pop_sort">按热度排序</string>
-    <string name="settings_section_game">Hmmsim 软件</string>
-    <string name="settings_detected_game">检测到的软件</string>
     <string name="settings_close_after_launch">用图标按钮启动 Hmmsim 时一并关闭 HSRoutes</string>
     <string name="settings_close_after_launch_desc">除非您的手机运行内存微小，否则一般不必要这样做</string>
     <string name="settings_section_network_storage">网络与存储</string>
@@ -203,7 +177,6 @@
     <string name="settings_diag_log">诊断日志</string>
     <string name="settings_diag_log_desc">查看启动与同步诊断日志</string>
     <string name="settings_version">%s v%s</string>
-    <string name="settings_license">本软件以 GNU General Public License v3 授权开放源代码</string>
     <string name="settings_source_dialog_title">源服务器配置</string>
     <string name="settings_index_servers_label">索引服务器 (每行一个)</string>
     <string name="settings_source_empty_default">留空使用默认值</string>
@@ -224,11 +197,6 @@
     <string name="btn_copy_all">复制全部</string>
     <string name="btn_clear">清除</string>
 
-    <!-- Storage Permission Gate -->
-    <string name="permission_title">需要存储权限</string>
-    <string name="permission_desc">Hmmsim Routes 需要访问外部存储来管理 Hmmsim 的内容文件。</string>
-    <string name="btn_grant_permission">授予存储权限</string>
-
     <!-- Legacy App Banner -->
     <string name="legacy_banner_text">此设备上之前安装了旧版 Hmmsim 线路库软件。您可以卸载旧版。</string>
     <string name="btn_uninstall_legacy">卸载旧版软件</string>
@@ -244,11 +212,7 @@
     <string name="zip_signature_invalid">ZIP 签名校验失败：文件不是有效的 ZIP 包</string>
     <string name="insufficient_disk_space">磁盘空间不足：需要 %1$s，可用 %2$s</string>
 
-    <!-- Error formatting -->
-    <string name="error_protocol_too_new">服务端协议版本 %1$s 高于客户端支持的 %2$s，请更新应用</string>
-
     <!-- Uploader Profile -->
-    <string name="uploader_works_count">%d 个作品</string>
     <string name="uploader_label_email">联系</string>
     <string name="uploader_label_homepage">主页</string>
     <string name="uploader_no_works">该作者暂无作品</string>

@@ -1,5 +1,6 @@
 package me.zincbox.tscs.core.network
 
+import android.annotation.SuppressLint
 import android.content.Context
 import me.zincbox.tscs.R
 import java.io.InputStream
@@ -49,6 +50,7 @@ object TlsTrustConfig {
      * Delegates to the system default [X509TrustManager]; on failure retries
      * with a custom store that includes bundled ISRG Root X1 & X2 certificates.
      */
+    @SuppressLint("CustomX509TrustManager")
     class CompositeX509TrustManager(context: Context) : X509TrustManager {
 
         private val systemTm: X509TrustManager = run {
@@ -93,6 +95,7 @@ object TlsTrustConfig {
      * are suppressed. This covers the `domain → 302 domain → 302 IP:port`
      * download chain used by some CDN dispatch systems.
      */
+    @SuppressLint("CustomX509TrustManager")
     class IpAwareExtendedTrustManager(
         private val delegate: CompositeX509TrustManager,
     ) : X509ExtendedTrustManager() {

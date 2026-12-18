@@ -386,8 +386,8 @@ const val ALLOW_DISMISS_DISCLAIMER_BANNER = false
 
 @Composable
 private fun ThirdPartyAdBanner(
-    onDismiss: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onDismiss: (() -> Unit)? = null,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,

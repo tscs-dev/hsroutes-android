@@ -1,5 +1,6 @@
 package me.zincbox.tscs.ui.component
 
+import android.annotation.SuppressLint
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.os.Build
 import androidx.annotation.DrawableRes
@@ -23,10 +24,12 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.res.ResourcesCompat
 import kotlin.math.roundToInt
+import androidx.core.graphics.withScale
 
 
 @Composable
@@ -37,8 +40,9 @@ fun AppLauncherIcon(
     shadowElevation: Dp = 6.dp
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val drawable = remember(iconRes) {
-        ResourcesCompat.getDrawable(context.resources, iconRes, context.theme)?.mutate()
+        ResourcesCompat.getDrawable(resources, iconRes, context.theme)?.mutate()
     }
 
     var appeared by remember { mutableStateOf(false) }
@@ -70,7 +74,7 @@ fun AppLauncherIcon(
                 val w = size.width
                 val h = size.height
 
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && d is AdaptiveIconDrawable) {
+                if (d is AdaptiveIconDrawable) {
                     val left = (-w * 0.25f).roundToInt()
                     val top = (-h * 0.25f).roundToInt()
                     val right = (w * 1.25f).roundToInt()
@@ -82,10 +86,9 @@ fun AppLauncherIcon(
                     }
                     d.foreground?.let { fg ->
                         fg.setBounds(left, top, right, bottom)
-                        nativeCanvas.save()
-                        nativeCanvas.scale(foregroundScale, foregroundScale, w / 2f, h / 2f)
-                        fg.draw(nativeCanvas)
-                        nativeCanvas.restore()
+                        nativeCanvas.withScale(foregroundScale, foregroundScale, w / 2f, h / 2f) {
+                            fg.draw(this)
+                        }
                     }
                 } else {
                     d.setBounds(0, 0, w.roundToInt(), h.roundToInt())

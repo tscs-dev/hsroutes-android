@@ -3,6 +3,7 @@ package me.zincbox.tscs.ui.library
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -55,7 +56,7 @@ fun LibraryScreen(
     val context = LocalContext.current
     val listState = rememberLazyListState()
 
-    var deleteTarget by remember { mutableStateOf<DeleteTarget?>(null) }
+    var deleteTargetConfirmation by remember { mutableStateOf<DeleteTargetConfirmation?>(null) }
     var sortOrder by rememberSaveable { mutableStateOf(LibrarySortOrder.DEFAULT) }
     var updatableOnly by rememberSaveable { mutableStateOf(false) }
 
@@ -144,16 +145,16 @@ fun LibraryScreen(
     }
 
     // ── Delete confirmation dialog ───────────────────────────────────────────
-    deleteTarget?.let { target ->
+    deleteTargetConfirmation?.let { target ->
         AlertDialog(
-            onDismissRequest = { deleteTarget = null },
+            onDismissRequest = { deleteTargetConfirmation = null },
             title = { Text(stringResource(R.string.dialog_confirm_delete)) },
-            text = { Text(target.message) },
+            text = { Text(stringResource(target.messageRes, *target.formatArgs.toTypedArray())) },
             confirmButton = {
                 TextButton(
                     onClick = {
                         target.onConfirm()
-                        deleteTarget = null
+                        deleteTargetConfirmation = null
                     },
                 ) {
                     Text(
@@ -163,7 +164,7 @@ fun LibraryScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
+                TextButton(onClick = { deleteTargetConfirmation = null }) {
                     Text(stringResource(R.string.btn_cancel))
                 }
             },
@@ -280,9 +281,9 @@ fun LibraryScreen(
                             effectivePlatform = state.effectivePlatform,
                             onClick = { onPackClick(pack.catalog.identifier) },
                             onUninstall = { packId, platform ->
-                                deleteTarget = DeleteTarget(
-                                    message = context.getString(
-                                        R.string.confirm_uninstall_pack,
+                                deleteTargetConfirmation = DeleteTargetConfirmation(
+                                    messageRes = R.string.confirm_uninstall_pack,
+                                    formatArgs = listOf(
                                         pack.displayName(state.preferEnglish),
                                         platform.badge,
                                     ),
@@ -290,8 +291,13 @@ fun LibraryScreen(
                                 )
                             },
                             onDeleteSwitched = { sr ->
-                                deleteTarget = DeleteTarget(
-                                    message = context.getString(R.string.confirm_delete_switched, sr.trainSummary),
+                                deleteTargetConfirmation = DeleteTargetConfirmation(
+                                    messageRes = R.string.confirm_delete_switched,
+                                    formatArgs = listOf(
+                                        sr.parentPackId,
+                                        sr.trainSummary,
+                                        sr.platform.badge
+                                    ),
                                     onConfirm = { viewModel.deleteFile(sr.file) },
                                 )
                             },
@@ -320,9 +326,9 @@ fun LibraryScreen(
                             is OtherLocalItem.Delisted -> DelistedPackCard(
                                 info = item.info,
                                 onDelete = {
-                                    deleteTarget = DeleteTarget(
-                                        message = context.getString(
-                                            R.string.confirm_delete_pack,
+                                    deleteTargetConfirmation = DeleteTargetConfirmation(
+                                        messageRes = R.string.confirm_delete_pack,
+                                        formatArgs = listOf(
                                             item.info.packId,
                                             item.info.platform.badge,
                                             item.info.version,
@@ -335,10 +341,12 @@ fun LibraryScreen(
                             is OtherLocalItem.Orphaned -> OrphanedSwitchedCard(
                                 route = item.route,
                                 onDelete = {
-                                    deleteTarget = DeleteTarget(
-                                        message = context.getString(
-                                            R.string.confirm_delete_switched,
+                                    deleteTargetConfirmation = DeleteTargetConfirmation(
+                                        messageRes = R.string.confirm_delete_switched,
+                                        formatArgs = listOf(
+                                            item.route.parentPackId,
                                             item.route.trainSummary,
+                                            item.route.platform.badge
                                         ),
                                         onConfirm = { viewModel.deleteFile(item.route.file) },
                                     )
@@ -348,11 +356,9 @@ fun LibraryScreen(
                             is OtherLocalItem.Unmanaged -> UnmanagedFileCard(
                                 file = item.file,
                                 onDelete = {
-                                    deleteTarget = DeleteTarget(
-                                        message = context.getString(
-                                            R.string.confirm_delete_file,
-                                            item.file.displayName,
-                                        ),
+                                    deleteTargetConfirmation = DeleteTargetConfirmation(
+                                        messageRes = R.string.confirm_delete_file,
+                                        formatArgs = listOf(item.file.displayName),
                                         onConfirm = { viewModel.deleteFile(item.file.file) },
                                     )
                                 },
@@ -398,7 +404,11 @@ fun LibraryScreen(
     }
 }
 
-private data class DeleteTarget(val message: String, val onConfirm: () -> Unit)
+private data class DeleteTargetConfirmation(
+    @StringRes val messageRes: Int,
+    val formatArgs: List<Any> = emptyList(),
+    val onConfirm: () -> Unit,
+)
 
 private val RichPack.localTotalSizeBytes: Long
     get() = platformStates.values.sumOf { ps ->

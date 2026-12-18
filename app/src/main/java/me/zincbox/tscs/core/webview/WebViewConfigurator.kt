@@ -1,5 +1,6 @@
 package me.zincbox.tscs.core.webview
 
+import android.annotation.SuppressLint
 import android.graphics.Color
 import android.net.http.SslError
 import android.os.Build
@@ -194,6 +195,7 @@ class WebViewConfigurator @Inject constructor(
 
     // ── Scenario 1: Rich-text description / source announcement ───
 
+    @SuppressLint("SetJavaScriptEnabled")
     private fun configureRichDescription(
         webView: WebView,
         onExternalUrl: ((String) -> Unit)?,
@@ -232,6 +234,7 @@ class WebViewConfigurator @Inject constructor(
 
     // ── Scenario 2: Bulletin homepage ──────────────────────────────
 
+    @SuppressLint("SetJavaScriptEnabled")
     private fun configureBulletin(
         webView: WebView,
         onExternalUrl: ((String) -> Unit)?,
@@ -281,6 +284,7 @@ class WebViewConfigurator @Inject constructor(
 
     // ── Scenario 3: Pre-download (source choose / guided / autoOpen) ──
 
+    @SuppressLint("SetJavaScriptEnabled")
     private fun configurePreDownload(
         webView: WebView,
         onDownloadIntercepted: OnDownloadIntercepted?,
@@ -328,6 +332,7 @@ class WebViewConfigurator @Inject constructor(
                 return false
             }
 
+            @SuppressLint("WebViewClientOnReceivedSslError")
             override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
                 val host = error.url?.toUri()?.host ?: ""
                 if (IpLiteralUtils.isIpLiteral(host)) {
@@ -350,6 +355,7 @@ class WebViewConfigurator @Inject constructor(
 
     // ── Scenario 4: UGC comment section ───────────────────────────
 
+    @SuppressLint("SetJavaScriptEnabled")
     private fun configureUgcComment(
         webView: WebView,
         onExternalUrl: ((String) -> Unit)?,
@@ -425,7 +431,7 @@ class WebViewConfigurator @Inject constructor(
  * is ignored while Force Dark is active.
  *
  * An empty document — the gap before the first byte, and every hop of a 302 —
- * otherwise clears to black when the device night mode is on. [setBackgroundColor]
+ * otherwise clears to black when the device night mode is on. [WebView.setBackgroundColor]
  * is the color Chromium uses until the page paints its own background.
  *
  * Safe to call before [WebSettings] are customised, and again from

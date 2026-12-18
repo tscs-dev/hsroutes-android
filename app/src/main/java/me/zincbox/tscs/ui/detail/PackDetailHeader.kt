@@ -84,6 +84,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
+import androidx.core.net.toUri
 
 @Composable
 internal fun PackDetailTopBar(
@@ -765,7 +766,7 @@ private fun formatDisplayUrl(rawUrl: String): String {
     val trimmed = rawUrl.trim()
     if (trimmed.isEmpty()) return ""
     val normalized = if (trimmed.contains("://")) trimmed else "https://$trimmed"
-    val uri = runCatching { Uri.parse(normalized) }.getOrNull()
+    val uri = runCatching { normalized.toUri() }.getOrNull()
     val rawHost = uri?.host?.takeIf { it.isNotBlank() }
         ?: return trimmed
             .removePrefix("https://")
