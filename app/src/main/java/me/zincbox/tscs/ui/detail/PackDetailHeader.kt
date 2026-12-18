@@ -1,8 +1,6 @@
 package me.zincbox.tscs.ui.detail
 
 import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -60,7 +58,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.nativeClipboardManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,9 +73,12 @@ import coil3.request.crossfade
 import kotlinx.coroutines.delay
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.GamePlatform
+import me.zincbox.tscs.ui.component.AVATAR_PALETTE
 import me.zincbox.tscs.ui.component.BadgeStatus
 import me.zincbox.tscs.ui.component.PlatformBadge
 import me.zincbox.tscs.ui.component.ShimmerAsyncImage
+import me.zincbox.tscs.ui.component.avatarColorIndex
+import me.zincbox.tscs.ui.component.deriveInitials
 import me.zincbox.tscs.ui.theme.AppBarTeal
 import me.zincbox.tscs.ui.theme.OnAppBarTeal
 import java.text.SimpleDateFormat
@@ -369,7 +372,7 @@ private fun AuthorEyebrow(
         val clickModifier = if (clickable) {
             Modifier
                 .clip(RoundedCornerShape(6.dp))
-                .clickable(onClick = onUploaderClick!!)
+                .clickable(onClick = onUploaderClick)
                 .padding(end = 2.dp, top = 2.dp, bottom = 2.dp)
         } else {
             Modifier.padding(vertical = 2.dp)
@@ -403,20 +406,15 @@ private fun AuthorEyebrow(
 
 @Composable
 private fun AuthorInitialBadge(name: String) {
-    val initial = remember(name) {
-        val trimmed = name.trim()
-        if (trimmed.isEmpty()) {
-            "?"
-        } else {
-            val cp = trimmed.codePointAt(0)
-            String(Character.toChars(cp)).uppercase(Locale.ROOT)
-        }
+    val initial = remember(name) { deriveInitials(name) }
+    val bgColor = remember(name) {
+        AVATAR_PALETTE[avatarColorIndex(name)]
     }
     Box(
         modifier = Modifier
             .size(26.dp)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.secondaryContainer),
+            .background(bgColor),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -425,7 +423,7 @@ private fun AuthorInitialBadge(name: String) {
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
             ),
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            color = Color.White,
             maxLines = 1,
         )
     }
@@ -686,7 +684,7 @@ private fun ContactDetailLine(
     value: String,
     roleTag: String?,
 ) {
-    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
     var copied by remember(value) { mutableStateOf(false) }
     LaunchedEffect(copied) {
         if (copied) {
@@ -702,10 +700,8 @@ private fun ContactDetailLine(
         modifier = Modifier
             .fillMaxWidth()
             .clickable {
-                val clipboard =
-                    context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 @Suppress("UsePropertyAccessSyntax")
-                clipboard?.setPrimaryClip(ClipData.newPlainText(value, value))
+                clipboard.nativeClipboardManager.setPrimaryClip(ClipData.newPlainText("detail", value))
                 copied = true
             }
             // 42.dp = 16.dp 外边距 + 18.dp Tag 图标 + 8.dp 间距，与上方 identifier 文字首字母对齐

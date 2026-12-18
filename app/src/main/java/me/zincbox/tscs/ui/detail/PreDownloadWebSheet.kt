@@ -51,7 +51,6 @@ import me.zincbox.tscs.domain.model.WebSheetMode
 @Composable
 fun PreDownloadWebSheet(
     url: String,
-    mode: WebSheetMode,
     params: EnqueueParams,
     showContinueButton: Boolean,
     configurator: WebViewConfigurator,
@@ -61,7 +60,7 @@ fun PreDownloadWebSheet(
     onExternalUrl: (String) -> Unit,
 ) {
     val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.PartiallyExpanded
+        initialValue = SheetValue.Hidden
     )
     var webView by remember { mutableStateOf<WebView?>(null) }
     var isLoading by remember { mutableStateOf(true) }

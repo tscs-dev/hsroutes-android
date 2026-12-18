@@ -5,7 +5,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import me.zincbox.tscs.R
-import java.io.ByteArrayInputStream
 import java.security.KeyFactory
 import java.security.Signature
 import java.security.interfaces.ECPublicKey

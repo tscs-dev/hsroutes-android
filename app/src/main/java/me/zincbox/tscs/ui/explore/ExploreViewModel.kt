@@ -78,7 +78,7 @@ class ExploreViewModel @Inject constructor(
         val warnings = args[10] as List<NonCriticalWarning>
 
         val filtered = packs
-            .filter { matchesSearch(it, query, english, catalog.uploaders) }
+            .filter { matchesSearch(it, query, catalog.uploaders) }
             .filter { matchesPlatform(it, pf) }
             .filter { matchesInstall(it, inf) }
             .filter { uf == null || it.catalog.uploader == uf }
@@ -122,7 +122,7 @@ class ExploreViewModel @Inject constructor(
     }
 
     private fun matchesSearch(
-        pack: RichPack, query: String, english: Boolean,
+        pack: RichPack, query: String,
         uploaders: Map<String, UploaderDto>,
     ): Boolean {
         if (query.isBlank()) return true

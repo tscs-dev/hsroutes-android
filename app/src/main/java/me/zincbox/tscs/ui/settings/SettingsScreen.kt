@@ -1,7 +1,6 @@
 package me.zincbox.tscs.ui.settings
 
-import android.graphics.drawable.AdaptiveIconDrawable
-import androidx.annotation.DrawableRes
+import android.content.ClipData
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -54,23 +53,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.nativeClipboardManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.res.ResourcesCompat
-import androidx.core.graphics.drawable.toBitmap
 import androidx.core.os.ConfigurationCompat
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import kotlinx.coroutines.delay
 import me.zincbox.tscs.R
 import me.zincbox.tscs.ui.component.AppLauncherIcon
@@ -88,7 +80,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
-    val clipboardManager = LocalClipboardManager.current
+    val clipboardManager = LocalClipboard.current
 
     // Source server edit dialog
     var showSourceDialog by remember { mutableStateOf(false) }
@@ -224,7 +216,8 @@ fun SettingsScreen(
                 IconButton(
                     enabled = state.uuid.isNotBlank(),
                     onClick = {
-                        clipboardManager.setText(AnnotatedString(state.uuid))
+                        @Suppress("UsePropertyAccessSyntax")
+                        clipboardManager.nativeClipboardManager.setPrimaryClip(ClipData.newPlainText("uuid", state.uuid))
                         copied = true
                     },
                 ) {

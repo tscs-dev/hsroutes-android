@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import me.zincbox.tscs.BuildConfig
 import me.zincbox.tscs.R
-import me.zincbox.tscs.core.common.AppLogger
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.identity.DeviceIdentityManager
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
@@ -36,7 +35,6 @@ class SettingsViewModel @Inject constructor(
     private val prefs: AppPreferencesDataSource,
     identityManager: DeviceIdentityManager,
     gameDetector: GameEnvironmentDetector,
-    private val logger: AppLogger,
 ) : ViewModel() {
 
     @Suppress("UNCHECKED_CAST")

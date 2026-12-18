@@ -210,7 +210,7 @@ private fun parseRawBlocks(raw: String): List<RawBlock> {
                 flushParagraph()
                 if (hadBlankLine || indent < 2) popListFramesToIndent(indent)
                 hadBlankLine = false
-                val fence = fenceMatch!!.groupValues[1]
+                val fence = fenceMatch.groupValues[1]
                 val info = fenceMatch.groupValues[2].trim()
                 inCodeBlock = true
                 codeFenceChar = fence[0]
@@ -398,9 +398,9 @@ internal fun renderInlineMarkdown(
 
     var i = 0
     while (i < text.length) {
-        val ch = text[i]
-        when (// 1. 反斜杠转义
-            ch) {
+        when (val ch = text[i]) {
+
+            // 1. 反斜杠转义
             '\\' if i + 1 < text.length && text[i + 1] in ESCAPABLE_CHARS -> {
                 plainBuf.append(text[i + 1])
                 i += 2

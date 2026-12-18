@@ -85,7 +85,7 @@ interface DownloadTaskDao {
         now: Long = System.currentTimeMillis(),
     ): Int
 
-    /** Unconditional pause used by [DownloadRepository.pauseTask] (user-initiated). */
+    /** Unconditional pause used by [me.zincbox.tscs.data.repository.DownloadRepository.pauseTask] (user-initiated). */
     @Query(
         "UPDATE download_tasks SET status = 'PAUSED', speedBytesPerSec = 0, updatedAtMillis = :now " +
                 "WHERE packId = :packId AND platform = :platform"

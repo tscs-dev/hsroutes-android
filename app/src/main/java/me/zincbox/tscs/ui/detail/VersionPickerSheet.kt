@@ -27,8 +27,9 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,7 +53,8 @@ fun VersionPickerSheet(
     onSelect: (PackFileDto) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Expanded, SheetValue.Hidden))
     val colors = MaterialTheme.colorScheme
     val latestVersion = files.maxOfOrNull { Version(it.version) }
     val platformName = when (platform) {
@@ -158,35 +160,6 @@ private fun VersionListItem(
                 modifier = Modifier.size(22.dp),
             )
         },
-        headlineContent = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = "v${file.version}",
-                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.45f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (isLatest) {
-                    CompactMetaTag(
-                        text = stringResource(R.string.detail_version_badge_latest),
-                        containerColor = colors.primaryContainer,
-                        contentColor = colors.onPrimaryContainer,
-                    )
-                }
-                if (isInstalled) {
-                    CompactMetaTag(
-                        text = stringResource(R.string.detail_version_badge_installed),
-                        containerColor = colors.secondaryContainer,
-                        contentColor = colors.onSecondaryContainer,
-                    )
-                }
-            }
-        },
         supportingContent = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -239,7 +212,35 @@ private fun VersionListItem(
                 }
             }
         },
-    )
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = "v${file.version}",
+                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.SemiBold,
+                color = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.45f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (isLatest) {
+                CompactMetaTag(
+                    text = stringResource(R.string.detail_version_badge_latest),
+                    containerColor = colors.primaryContainer,
+                    contentColor = colors.onPrimaryContainer,
+                )
+            }
+            if (isInstalled) {
+                CompactMetaTag(
+                    text = stringResource(R.string.detail_version_badge_installed),
+                    containerColor = colors.secondaryContainer,
+                    contentColor = colors.onSecondaryContainer,
+                )
+            }
+        }
+    }
 }
 
 @Composable

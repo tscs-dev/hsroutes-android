@@ -514,7 +514,6 @@ private fun NavGraphBuilder.commonRoutes(
             configurator = configurator,
             onExternalUrl = onExternalUrl,
             onNavigateBack = { navController.popBackStack() },
-            onPackClick = { id -> navController.navigate(Routes.packDetail(id)) },
             onUploaderClick = { email -> navController.navigate(Routes.uploader(email)) },
             onNavigateToTrainSwitch = { onNavigateToTrainSwitch(packId) },
             onRequestFullReload = onRequestFullReload,
@@ -527,7 +526,6 @@ private fun NavGraphBuilder.commonRoutes(
         val email = entry.arguments?.getString("email") ?: return@composable
         UploaderProfileScreen(
             email = email,
-            configurator = configurator,
             onExternalUrl = onExternalUrl,
             onNavigateBack = { navController.popBackStack() },
             onPackClick = { id -> navController.navigate(Routes.packDetail(id)) },

@@ -1,8 +1,6 @@
 package me.zincbox.tscs.ui.component
 
 import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -39,7 +37,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.nativeClipboardManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -193,7 +193,7 @@ fun ExpandableErrorBand(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
 
@@ -242,9 +242,8 @@ fun ExpandableErrorBand(
             if (!errorMessage.isNullOrBlank()) {
                 IconButton(
                     onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         @Suppress("UsePropertyAccessSyntax")
-                        clipboard.setPrimaryClip(ClipData.newPlainText("error", errorMessage))
+                        clipboard.nativeClipboardManager.setPrimaryClip(ClipData.newPlainText("error", errorMessage))
                         copied = true
                     },
                 ) {

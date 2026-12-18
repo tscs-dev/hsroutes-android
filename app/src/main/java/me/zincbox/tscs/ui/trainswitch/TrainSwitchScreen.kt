@@ -59,7 +59,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import me.zincbox.tscs.R
 import me.zincbox.tscs.domain.model.LocalPackInfo
 import me.zincbox.tscs.domain.model.SwitchResult
@@ -170,7 +170,6 @@ fun TrainSwitchScreen(
                     result = state.result,
                     onRetry = viewModel::retrySwitch,
                     onClose = onNavigateBack,
-                    onLaunchGame = onLaunchGame,
                 )
             }
         }
@@ -404,7 +403,6 @@ private fun Step4Execute(
     result: SwitchResult?,
     onRetry: () -> Unit,
     onClose: () -> Unit,
-    onLaunchGame: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         // Pinned: three summary cards

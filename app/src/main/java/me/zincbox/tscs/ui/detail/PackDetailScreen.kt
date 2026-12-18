@@ -47,7 +47,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import kotlinx.coroutines.launch
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.GamePlatform
@@ -68,7 +68,6 @@ fun PackDetailScreen(
     onExternalUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
     onNavigateBack: (() -> Unit)? = null,
-    onPackClick: ((String) -> Unit)? = null,
     onUploaderClick: ((String) -> Unit)? = null,
     onNavigateToTrainSwitch: (() -> Unit)? = null,
     onRequestFullReload: (() -> Unit)? = null,
@@ -148,7 +147,6 @@ fun PackDetailScreen(
     webSheetAction?.let { action ->
         PreDownloadWebSheet(
             url = action.url,
-            mode = action.mode,
             params = action.params,
             showContinueButton = action.showContinueButton,
             configurator = configurator,

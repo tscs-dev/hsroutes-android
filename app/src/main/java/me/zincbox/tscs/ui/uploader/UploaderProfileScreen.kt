@@ -1,8 +1,6 @@
 package me.zincbox.tscs.ui.uploader
 
 import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -58,17 +56,17 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.nativeClipboardManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import kotlinx.coroutines.delay
 import me.zincbox.tscs.R
-import me.zincbox.tscs.core.webview.WebViewConfigurator
 import me.zincbox.tscs.ui.component.AVATAR_PALETTE
 import me.zincbox.tscs.ui.component.PackCard
 import me.zincbox.tscs.ui.component.ZoomImageDialog
@@ -83,7 +81,6 @@ import kotlin.time.Duration.Companion.milliseconds
 @Composable
 fun UploaderProfileScreen(
     email: String,
-    configurator: WebViewConfigurator,
     onExternalUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
     onNavigateBack: (() -> Unit)? = null,
@@ -375,7 +372,7 @@ private fun ProfileCopyRow(
     value: String,
     roleLabel: String,
 ) {
-    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
     var copied by remember(value) { mutableStateOf(false) }
     LaunchedEffect(copied) {
         if (copied) {
@@ -391,10 +388,8 @@ private fun ProfileCopyRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable {
-                val clipboard =
-                    context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 @Suppress("UsePropertyAccessSyntax")
-                clipboard?.setPrimaryClip(ClipData.newPlainText(value, value))
+                clipboard.nativeClipboardManager.setPrimaryClip(ClipData.newPlainText(value, value))
                 copied = true
             }
             .padding(horizontal = 16.dp, vertical = 4.dp),

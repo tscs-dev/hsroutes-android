@@ -1,5 +1,6 @@
 package me.zincbox.tscs.ui.splash
 
+import android.content.ClipData
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -61,9 +62,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.nativeClipboardManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -149,7 +150,7 @@ private fun TaskStepperItem(
     isLast: Boolean,
     phase: ChecklistPhase = ChecklistPhase.NOT_STARTED,
 ) {
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     var copied by remember(task.errorDetail) { mutableStateOf(false) }
 
     LaunchedEffect(copied) {
@@ -370,7 +371,8 @@ private fun TaskStepperItem(
 
                         IconButton(
                             onClick = {
-                                clipboard.setText(AnnotatedString(task.errorDetail.orEmpty()))
+                                @Suppress("UsePropertyAccessSyntax")
+                                clipboard.nativeClipboardManager.setPrimaryClip(ClipData.newPlainText("error", task.errorDetail.orEmpty()))
                                 copied = true
                             },
                             modifier = Modifier.padding(top = 2.dp, end = 2.dp),

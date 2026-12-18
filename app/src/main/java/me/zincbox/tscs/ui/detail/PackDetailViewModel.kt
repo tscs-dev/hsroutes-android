@@ -46,6 +46,7 @@ import me.zincbox.tscs.domain.model.PreDownloadAction
 import me.zincbox.tscs.domain.model.toDomainState
 import me.zincbox.tscs.domain.usecase.ResolveDownloadActionUseCase
 import javax.inject.Inject
+import kotlin.coroutines.cancellation.CancellationException
 
 data class DetailPlatformState(
     val installedVersion: Version?,
@@ -181,18 +182,35 @@ class PackDetailViewModel @Inject constructor(
         refreshCanSwitchTrain(identifier)
 
         viewModelScope.launch {
-            supervisorScope {
-                val detailJob = async { fetchPackDetail(identifier) }
-                val descJob = async { fetchDescription(identifier) }
-                // Fire-and-forget view report only if UGC is enabled
-                async {
-                    val ugcEnabled = try { prefs.useUgcSource.first() } catch (_: Exception) { true }
-                    if (ugcEnabled) reportView(identifier)
-                }
-                detailJob.await()
-                descJob.await()
+            val ugcEnabled = try {
+                prefs.useUgcSource.first()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                true
             }
-            _isDetailLoading.value = false
+            if (ugcEnabled) {
+                try {
+                    reportView(identifier)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // 上报失败不影响主流程
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            try {
+                supervisorScope {
+                    val detailJob = async { fetchPackDetail(identifier) }
+                    val descJob = async { fetchDescription(identifier) }
+                    detailJob.await()
+                    descJob.await()
+                }
+            } finally {
+                _isDetailLoading.value = false
+            }
         }
     }
 

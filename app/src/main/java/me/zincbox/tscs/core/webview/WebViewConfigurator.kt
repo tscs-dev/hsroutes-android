@@ -469,7 +469,7 @@ class WebViewConfigurator @Inject constructor(
  * otherwise clears to black when the device night mode is on. [WebView.setBackgroundColor]
  * is the color Chromium uses until the page paints its own background.
  *
- * Safe to call before [WebSettings] are customised, and again from
+ * Safe to call before [android.webkit.WebSettings] are customised, and again from
  * `onPageStarted`. Pages that do not go through [WebViewConfigurator] must
  * call this themselves.
  */

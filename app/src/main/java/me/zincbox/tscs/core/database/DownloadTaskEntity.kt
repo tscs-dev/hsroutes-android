@@ -34,7 +34,7 @@ data class DownloadTaskEntity(
 
 enum class DownloadStatus {
     PENDING,
-    /** Worker has been enqueued in WorkManager but has not yet called [claimRunning]. */
+    /** Worker has been enqueued in WorkManager but has not yet called [me.zincbox.tscs.data.repository.DownloadRepository.claimRunning]. */
     QUEUED,
     RUNNING,
     PAUSED,

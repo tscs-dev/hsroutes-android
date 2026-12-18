@@ -1,5 +1,6 @@
 package me.zincbox.tscs.ui.component
 
+import android.content.ClipData
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -18,15 +19,16 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.nativeClipboardManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -45,9 +47,10 @@ fun SyncLogBottomSheet(
     logger: AppLogger,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
     val entries = remember { logger.snapshot() }
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val dateFormat = remember { SimpleDateFormat("HH:mm:ss.SSS", Locale.ROOT) }
 
     val errorColor = MaterialTheme.colorScheme.error
@@ -119,7 +122,8 @@ fun SyncLogBottomSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 OutlinedButton(onClick = {
-                    clipboard.setText(AnnotatedString(plainText))
+                    @Suppress("UsePropertyAccessSyntax")
+                    clipboard.nativeClipboardManager.setPrimaryClip(ClipData.newPlainText("log", plainText))
                 }) {
                     Text(stringResource(R.string.sync_log_btn_copy_all))
                 }
