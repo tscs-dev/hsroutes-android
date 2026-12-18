@@ -21,14 +21,16 @@ import javax.inject.Singleton
 sealed class ZipInspectResult {
     data class Inspected(
         /** True when conditions 1-4 from AUD-05 are all satisfied. */
-        val isValidHmmsimPack: Boolean,
+        val isValidHmmsimBvePack: Boolean,
         /**
          * True when the pack is a valid Hmmsim pack and train-switching
-         * has not been restricted by the author.
+         * has not been restricted by the author or format.
          */
         val canSwitchTrain: Boolean,
         /** Sorted, deduplicated one-level sub-directory names under `train/`. */
         val trainFolders: List<String>,
+        /** True when the ZIP contains a root-level `Scenarios.txt` (Hmmsim 2 native addon format). */
+        val isValidHmmsim2NativePack: Boolean = false,
     ) : ZipInspectResult()
 
     /** The ZIP contains entry names that are not valid UTF-8. */
@@ -97,6 +99,7 @@ class ZipInspectionCache @Inject constructor(
                     var hasRoute = false
                     var hasRouteIndex = false
                     var authorRestrictedSwitch = false
+                    var hasScenariosTxt = false
                     val trainFolders = mutableSetOf<String>()
 
                     val entries = try {
@@ -134,22 +137,27 @@ class ZipInspectionCache @Inject constructor(
                         if (fileName.lowercase() == "railway/route/routes.txt") {
                             authorRestrictedSwitch = true
                         }
+                        if (fileName.equals("Scenarios.txt", ignoreCase = true) && '/' !in fileName) {
+                            hasScenariosTxt = true
+                        }
                     }
 
                     val isValid = hasObject && hasTrain && hasRoute && hasRouteIndex
                     return ZipInspectResult.Inspected(
-                        isValidHmmsimPack = isValid,
-                        canSwitchTrain = isValid && !authorRestrictedSwitch,
+                        isValidHmmsimBvePack = isValid,
+                        canSwitchTrain = isValid && !authorRestrictedSwitch && !hasScenariosTxt,
                         trainFolders = trainFolders.sorted(),
+                        isValidHmmsim2NativePack = hasScenariosTxt,
                     )
                 }
             } catch (e: IllegalArgumentException) {
                 return ZipInspectResult.NonUtf8EntryNames
             } catch (_: Exception) {
                 return ZipInspectResult.Inspected(
-                    isValidHmmsimPack = false,
+                    isValidHmmsimBvePack = false,
                     canSwitchTrain = false,
                     trainFolders = emptyList(),
+                    isValidHmmsim2NativePack = false,
                 )
             }
         }
@@ -162,24 +170,28 @@ class ZipInspectionCache @Inject constructor(
 
     @Serializable
     private data class CachedEntry(
-        val isValidHmmsimPack: Boolean,
+        val isValidHmmsimBvePack: Boolean,
         val canSwitchTrain: Boolean,
         val trainFolders: List<String>,
         val isNonUtf8: Boolean = false,
+        val isValidHmmsim2NativePack: Boolean = false,
     ) {
         fun toResult(): ZipInspectResult =
             if (isNonUtf8) ZipInspectResult.NonUtf8EntryNames
-            else ZipInspectResult.Inspected(isValidHmmsimPack, canSwitchTrain, trainFolders)
+            else ZipInspectResult.Inspected(
+                isValidHmmsimBvePack, canSwitchTrain, trainFolders, isValidHmmsim2NativePack,
+            )
 
         companion object {
             fun from(result: ZipInspectResult): CachedEntry? = when (result) {
                 is ZipInspectResult.Inspected -> CachedEntry(
-                    isValidHmmsimPack = result.isValidHmmsimPack,
+                    isValidHmmsimBvePack = result.isValidHmmsimBvePack,
                     canSwitchTrain = result.canSwitchTrain,
                     trainFolders = result.trainFolders,
+                    isValidHmmsim2NativePack = result.isValidHmmsim2NativePack,
                 )
                 is ZipInspectResult.NonUtf8EntryNames -> CachedEntry(
-                    isValidHmmsimPack = false,
+                    isValidHmmsimBvePack = false,
                     canSwitchTrain = false,
                     trainFolders = emptyList(),
                     isNonUtf8 = true,

@@ -140,7 +140,7 @@ class ImportExternalZipUseCase @Inject constructor(
                     return@withContext ImportResult.InvalidZip("non_utf8")
                 }
                 is ZipInspectResult.Inspected -> {
-                    if (!inspectResult.isValidHmmsimPack) {
+                    if (!inspectResult.isValidHmmsimBvePack && !inspectResult.isValidHmmsim2NativePack) {
                         partFile.delete()
                         tempFile = null
                         return@withContext ImportResult.InvalidZip("not_hmmsim_pack")

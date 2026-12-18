@@ -483,7 +483,7 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
 
 ### 8.1 流式换车引擎 (`TrainSwitchEngine`) —— 仅限 `H2` 目录
 换车功能**仅适用于 `hmmsim` (`H2`) 目录**下的本地线路包与列车包，不作用于 `hmmsimlegacy` (`HL`) 目录。采用 `ZipFile -> ZipOutputStream` 直接流式合成以规避 FUSE 大量小文件解压 I/O：
-1. **前置校验**：校验原线路包与所选列车包均位于 `hmmsimDir` 且满足 `ZipInspectionCache` 的 `isValidHmmsimPack` 条件，且线路包 `canSwitchTrain == true`、远程元数据未标记 `disallowSwitchTrain`。若任一包为 `NonUtf8EntryNames`，中止并提示“该包包含非 UTF-8 文件名，不支持换车”。检查可用存储空间大于所涉包体积之和。
+1. **前置校验**：校验原线路包与所选列车包均位于 `hmmsimDir` 且满足 `ZipInspectionCache` 的 `isValidHmmsimBvePack` 条件，且线路包 `canSwitchTrain == true`、远程元数据未标记 `disallowSwitchTrain`。若任一包为 `NonUtf8EntryNames`，中止并提示“该包包含非 UTF-8 文件名，不支持换车”。检查可用存储空间大于所涉包体积之和。
 2. **流式合并**：
    - 在 `/storage/emulated/0/bveContentService/temp/switch_{uuid}.zip.part` 上打开缓冲 `ZipOutputStream`（`try ... finally` 确保异常清理）。
    - 流式拷贝原线路包 `railway/` 下除 `railway/route/` 以外的全部条目（跳过原 `train/` 与根目录 `routes.txt`）。
@@ -498,7 +498,7 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
 2. 通过 `contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), ...)` 读取显示名（剥离路径分隔符，确保 `.zip` 后缀）。
 3. 流式读取前 4 字节校验 `PK\x03\x04` 魔数，并暂存至 `/storage/emulated/0/bveContentService/temp/import_{uuid}.zip.part`。
 4. 弹窗让用户确认导入目标目录（默认指向 `effectivePlatform` 对应目录：`Hmmsim` 或 `HSRoutesDownload`，允许切换）：
-   - 导入至 `Hmmsim` (`H2`) 时，执行 `ZipInspectionCache.inspect()` 校验 `isValidHmmsimPack`（不合法或非 UTF-8 条目名则拒绝并说明原因）；
+   - 导入至 `Hmmsim` (`H2`) 时，执行 `ZipInspectionCache.inspect()` 校验 `isValidHmmsimBvePack`（不合法或非 UTF-8 条目名则拒绝并说明原因）；
    - 导入至 `HSRoutesDownload` (`HL`) 时，完成 ZIP 二进制签名校验即可移入，并提示在 Hmmsim Legacy 内二次选择导入；
    - 若目标同名文件已存在，弹窗确认覆盖后原子移入并刷新清单。
 

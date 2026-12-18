@@ -41,7 +41,7 @@ class ZipInspectionCacheTest {
             "routes.txt",
         )
         val result = ZipInspectionCache.inspectZip(zip) as ZipInspectResult.Inspected
-        assertTrue(result.isValidHmmsimPack)
+        assertTrue(result.isValidHmmsimBvePack)
         assertTrue(result.canSwitchTrain)
         assertEquals(listOf("SeriesE233"), result.trainFolders)
     }
@@ -56,7 +56,7 @@ class ZipInspectionCacheTest {
             "railway/route/routes.txt",
         )
         val result = ZipInspectionCache.inspectZip(zip) as ZipInspectResult.Inspected
-        assertTrue(result.isValidHmmsimPack)
+        assertTrue(result.isValidHmmsimBvePack)
         assertFalse(result.canSwitchTrain)
     }
 
@@ -70,7 +70,7 @@ class ZipInspectionCacheTest {
             "routes.txt",
         )
         val result = ZipInspectionCache.inspectZip(zip) as ZipInspectResult.Inspected
-        assertFalse(result.isValidHmmsimPack)
+        assertFalse(result.isValidHmmsimBvePack)
         assertFalse(result.canSwitchTrain)
     }
 
@@ -82,7 +82,7 @@ class ZipInspectionCacheTest {
             "routes.txt",
         )
         val result = ZipInspectionCache.inspectZip(zip) as ZipInspectResult.Inspected
-        assertFalse(result.isValidHmmsimPack)
+        assertFalse(result.isValidHmmsimBvePack)
         assertTrue(result.trainFolders.isEmpty())
     }
 
@@ -94,7 +94,7 @@ class ZipInspectionCacheTest {
             "routes.txt",
         )
         val result = ZipInspectionCache.inspectZip(zip) as ZipInspectResult.Inspected
-        assertFalse(result.isValidHmmsimPack)
+        assertFalse(result.isValidHmmsimBvePack)
     }
 
     @Test
@@ -105,7 +105,7 @@ class ZipInspectionCacheTest {
             "railway/route/SomeRoute.csv",
         )
         val result = ZipInspectionCache.inspectZip(zip) as ZipInspectResult.Inspected
-        assertFalse(result.isValidHmmsimPack)
+        assertFalse(result.isValidHmmsimBvePack)
     }
 
     // ── Train folder collection ────────────────────────────────────────
@@ -136,7 +136,7 @@ class ZipInspectionCacheTest {
             "Routes.txt",           // root-level, uppercase first char
         )
         val result = ZipInspectionCache.inspectZip(zip) as ZipInspectResult.Inspected
-        assertTrue(result.isValidHmmsimPack)
+        assertTrue(result.isValidHmmsimBvePack)
         assertTrue(result.canSwitchTrain)
     }
 
@@ -147,7 +147,7 @@ class ZipInspectionCacheTest {
         val file = tempFolder.newFile("empty.zip")
         ZipOutputStream(FileOutputStream(file)).use { /* no entries */ }
         val result = ZipInspectionCache.inspectZip(file) as ZipInspectResult.Inspected
-        assertFalse(result.isValidHmmsimPack)
+        assertFalse(result.isValidHmmsimBvePack)
     }
 
     // ── Backslash normalisation ────────────────────────────────────────
@@ -161,6 +161,76 @@ class ZipInspectionCacheTest {
             "routes.txt",
         )
         val result = ZipInspectionCache.inspectZip(zip) as ZipInspectResult.Inspected
-        assertTrue(result.isValidHmmsimPack)
+        assertTrue(result.isValidHmmsimBvePack)
+    }
+
+    // ── Hmmsim 2 native format (Scenarios.txt) ─────────────────────────
+
+    @Test
+    fun `hmmsim2 native pack with Scenarios-txt is detected`() {
+        val zip = buildZip(
+            "Scenarios.txt",
+            "Localization/English.txt",
+            "Train/MyTrain/train.txt",
+            "Scenario/Map.txt",
+        )
+        val result = ZipInspectionCache.inspectZip(zip) as ZipInspectResult.Inspected
+        assertTrue(result.isValidHmmsim2NativePack)
+        assertFalse(result.isValidHmmsimBvePack)
+        assertFalse(result.canSwitchTrain)
+    }
+
+    @Test
+    fun `hmmsim2 native pack - case insensitive Scenarios-txt detection`() {
+        val zip = buildZip(
+            "scenarios.txt",
+            "Train/SomeTrain/data.txt",
+        )
+        val result = ZipInspectionCache.inspectZip(zip) as ZipInspectResult.Inspected
+        assertTrue(result.isValidHmmsim2NativePack)
+    }
+
+    @Test
+    fun `hmmsim2 native pack - nested Scenarios-txt is not detected`() {
+        val zip = buildZip(
+            "subdir/Scenarios.txt",
+            "railway/object/obj.x",
+            "train/TypeA/model.x",
+            "railway/route/route.csv",
+            "routes.txt",
+        )
+        val result = ZipInspectionCache.inspectZip(zip) as ZipInspectResult.Inspected
+        assertFalse(result.isValidHmmsim2NativePack)
+        assertTrue(result.isValidHmmsimBvePack)
+        assertTrue(result.canSwitchTrain)
+    }
+
+    @Test
+    fun `hybrid pack with both BVE structure and Scenarios-txt - switch disallowed`() {
+        val zip = buildZip(
+            "Scenarios.txt",
+            "railway/object/obj.x",
+            "train/TypeA/model.x",
+            "railway/route/route.csv",
+            "routes.txt",
+        )
+        val result = ZipInspectionCache.inspectZip(zip) as ZipInspectResult.Inspected
+        assertTrue(result.isValidHmmsim2NativePack)
+        assertTrue(result.isValidHmmsimBvePack)
+        assertFalse(result.canSwitchTrain)
+    }
+
+    @Test
+    fun `standard BVE pack without Scenarios-txt - not hmmsim2 native`() {
+        val zip = buildZip(
+            "railway/object/something.x",
+            "train/SeriesE233/model.x",
+            "railway/route/SomeRoute.csv",
+            "routes.txt",
+        )
+        val result = ZipInspectionCache.inspectZip(zip) as ZipInspectResult.Inspected
+        assertFalse(result.isValidHmmsim2NativePack)
+        assertTrue(result.isValidHmmsimBvePack)
+        assertTrue(result.canSwitchTrain)
     }
 }

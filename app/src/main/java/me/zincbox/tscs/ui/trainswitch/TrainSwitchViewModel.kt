@@ -92,7 +92,7 @@ class TrainSwitchViewModel @Inject constructor(
             sizeBytes = bcs.sizeBytes,
             displayName = displayName,
             canSwitchTrain = inspected?.canSwitchTrain ?: false,
-            isValidHmmsimPack = inspected?.isValidHmmsimPack ?: false,
+            isValidPackForTrainSwitching = inspected?.isValidHmmsimBvePack ?: false,
             trainFolders = inspected?.trainFolders ?: emptyList(),
         )
     }

@@ -17,8 +17,8 @@ data class LocalPackInfo(
     val displayName: String,
     /** True when ZipInspectionCache reports canSwitchTrain == true. */
     val canSwitchTrain: Boolean,
-    /** True when ZipInspectionCache reports isValidHmmsimPack == true. */
-    val isValidHmmsimPack: Boolean,
+    /** True when ZipInspectionCache reports isValidHmmsimBvePack == true. */
+    val isValidPackForTrainSwitching: Boolean,
     /** Sorted train folder names from ZipInspectionCache. */
     val trainFolders: List<String>,
 )

@@ -75,6 +75,7 @@ import me.zincbox.tscs.ui.component.ZoomImageDialog
 import me.zincbox.tscs.ui.component.avatarColorIndex
 import me.zincbox.tscs.ui.component.deriveInitials
 import me.zincbox.tscs.ui.component.richtext.HtmlRichText
+import androidx.compose.foundation.text.selection.SelectionContainer
 import me.zincbox.tscs.ui.theme.AppBarTeal
 import me.zincbox.tscs.ui.theme.OnAppBarTeal
 import java.util.Locale
@@ -258,11 +259,13 @@ fun UploaderProfileScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                     ) {
-                        HtmlRichText(
-                            html = state.descriptionHtml!!,
-                            onLinkClick = onExternalUrl,
-                            onImageClick = { zoomMediaUrl = it },
-                        )
+                        SelectionContainer {
+                            HtmlRichText(
+                                html = state.descriptionHtml!!,
+                                onLinkClick = onExternalUrl,
+                                onImageClick = { zoomMediaUrl = it },
+                            )
+                        }
                     }
                 }
             }

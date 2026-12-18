@@ -33,7 +33,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -295,7 +294,7 @@ private fun Step2SelectTrainSource(
         val filtered = filterPacks(packs, searchQuery)
         LazyColumn(modifier = Modifier.weight(1f)) {
             items(filtered, key = { it.file.absolutePath }) { pack ->
-                val enabled = pack.isValidHmmsimPack && pack.trainFolders.isNotEmpty()
+                val enabled = pack.isValidPackForTrainSwitching && pack.trainFolders.isNotEmpty()
                 PackSelectionItem(
                     pack = pack,
                     isSelected = selected?.file?.absolutePath == pack.file.absolutePath,

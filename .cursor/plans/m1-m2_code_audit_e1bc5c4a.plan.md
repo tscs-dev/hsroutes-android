@@ -3,7 +3,7 @@ name: M1-M2 Code Audit
 overview: 对照 PRD (general-plan.md) 和旧代码审计报告 (audit-report.local.md)，对 Milestone 1 和 2 已完成代码进行系统性审计，列出所有偏差、缺失和设计顾虑。
 todos:
   - id: fix-zip-5cond
-    content: FINDING-01：决定 isValidHmmsimPack 是保留 4 条件分离设计还是改回 5 条件（严格 AUD-05）
+    content: FINDING-01：决定 isValidHmmsimBvePack 是保留 4 条件分离设计还是改回 5 条件（严格 AUD-05）
     status: pending
   - id: fix-runblocking
     content: FINDING-03：重构 ExternalWorkspace.getHmmsimDir() 消除 runBlocking
@@ -31,7 +31,7 @@ M1/M2 整体完成度良好。核心算法（FilenameCodec、EnvelopeCrypto、Ch
 
 ---
 
-## FINDING-01（严重）：ZipInspectionCache `isValidHmmsimPack` 仅含 4 项条件，PRD 要求 5 项
+## FINDING-01（严重）：ZipInspectionCache `isValidHmmsimBvePack` 仅含 4 项条件，PRD 要求 5 项
 
 **位置**：[ZipInspectionCache.kt](app/src/main/java/me/zincbox/tscs/core/storage/ZipInspectionCache.kt) 第 140 行
 

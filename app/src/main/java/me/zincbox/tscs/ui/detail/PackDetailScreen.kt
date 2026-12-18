@@ -57,6 +57,7 @@ import me.zincbox.tscs.core.webview.WebViewConfigurator
 import me.zincbox.tscs.ui.component.BadgeStatus
 import me.zincbox.tscs.ui.component.ZoomImageDialog
 import me.zincbox.tscs.ui.component.richtext.HtmlRichText
+import androidx.compose.foundation.text.selection.SelectionContainer
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -361,11 +362,13 @@ fun PackDetailScreen(
                             CircularProgressIndicator()
                         }
                     } else if (!currentState.descriptionHtml.isNullOrBlank()) {
-                        HtmlRichText(
-                            html = currentState.descriptionHtml,
-                            onLinkClick = onExternalUrl,
-                            onImageClick = { zoomMediaUrl = it },
-                        )
+                        SelectionContainer {
+                            HtmlRichText(
+                                html = currentState.descriptionHtml,
+                                onLinkClick = onExternalUrl,
+                                onImageClick = { zoomMediaUrl = it },
+                            )
+                        }
                     }
                     Spacer(Modifier.height(16.dp))
                 }
