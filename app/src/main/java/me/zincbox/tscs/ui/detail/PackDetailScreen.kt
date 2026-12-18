@@ -337,6 +337,7 @@ fun PackDetailScreen(
                     uploaderId = pack.uploader,
                     uploaderName = uploaderName,
                     uploaderHomepage = uploader?.homepage ?: "",
+                    originHomepage = currentState.detailResponse?.originHomepage ?: "",
                     packHomepage = currentState.homepage,
                     timestamp = pack.timestamp,
                     viewCount = ugcPop?.view?.toString(),

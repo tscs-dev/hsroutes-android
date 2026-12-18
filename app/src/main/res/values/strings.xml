@@ -113,6 +113,7 @@
     <string name="detail_link_pack_homepage">作品主页</string>
     <string name="detail_link_author_homepage">作者主页</string>
     <string name="detail_link_repost_homepage">上传者主页</string>
+    <string name="detail_link_origin_homepage">原作者主页</string>
     <string name="detail_contact_info">联络信息</string>
     <string name="detail_contact_role_origin">原作</string>
     <string name="detail_contact_role_repost">转载</string>

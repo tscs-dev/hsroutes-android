@@ -187,6 +187,7 @@ internal fun PackDetailHeader(
     uploaderId: String,
     uploaderName: String?,
     uploaderHomepage: String,
+    originHomepage: String,
     packHomepage: String,
     timestamp: Long,
     viewCount: String?,
@@ -204,7 +205,11 @@ internal fun PackDetailHeader(
         originLo.ifBlank { originEn }
     }
     val showPackHomepage = packHomepage.isNotBlank()
-    val showUploaderHomepage = uploaderHomepage.isNotBlank() && uploaderHomepage != packHomepage
+    val showOriginHomepage = originHomepage.isNotBlank() &&
+            originHomepage != packHomepage
+    val showUploaderHomepage = uploaderHomepage.isNotBlank() &&
+            uploaderHomepage != packHomepage &&
+            uploaderHomepage != originHomepage
     val hasContact = originEmail.isNotBlank() || uploaderId.isNotBlank()
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -251,13 +256,20 @@ internal fun PackDetailHeader(
         }
 
         // ── Utility block: External links + In-game ID accordion ──
-        if (showPackHomepage || showUploaderHomepage || identifier.isNotBlank() || hasContact) {
+        if (showPackHomepage || showOriginHomepage || showUploaderHomepage || identifier.isNotBlank() || hasContact) {
             Spacer(Modifier.height(8.dp))
             if (showPackHomepage) {
                 ExternalLinkRow(
                     url = packHomepage,
                     roleLabel = stringResource(R.string.detail_link_pack_homepage),
                     onClick = { onExternalUrl(packHomepage) },
+                )
+            }
+            if (showOriginHomepage) {
+                ExternalLinkRow(
+                    url = originHomepage,
+                    roleLabel = stringResource(R.string.detail_link_origin_homepage),
+                    onClick = { onExternalUrl(originHomepage) },
                 )
             }
             if (showUploaderHomepage) {
