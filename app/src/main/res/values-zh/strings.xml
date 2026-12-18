@@ -1,0 +1,311 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Naming convention: -->
+    <!-- <module>_<component/screen>_<element>_<state/detail> -->
+
+    <string name="app_name">HSRoutes</string>
+    <string name="app_name_subtitle">路線庫</string>
+    <string name="app_name_full">HSRoutes 路線庫</string>
+
+    <!-- Navigation -->
+    <string name="shell_nav_explore">取得</string>
+    <string name="shell_nav_library">管理</string>
+    <string name="shell_nav_bulletin">公告</string>
+    <string name="shell_nav_settings">設定</string>
+
+    <!-- Game Launch FAB -->
+    <string name="shell_fab_launch_hmmsim2">啟動 Hmmsim 2</string>
+    <string name="shell_fab_launch_hmmsim_legacy">啟動 Hmmsim Legacy</string>
+    <string name="shell_fab_launch_hmmsim1">啟動 Hmmsim 1</string>
+    <string name="shell_fab_launch_generic">啟動 Hmmsim</string>
+    <string name="shell_toast_no_game_installed">未偵測到已安裝的 Hmmsim 軟體</string>
+    <string name="game_error_launch_intent">無法取得 %s 的啟動 Intent</string>
+    <string name="game_error_launch_failed">啟動失敗：%s</string>
+
+    <!-- Splash Checklist -->
+    <string name="splash_btn_grant_storage">授予儲存權限</string>
+    <string name="splash_btn_retry_failed">重試失敗項目</string>
+    <string name="splash_btn_enter_offline">離線進入</string>
+    <string name="splash_cd_copy_error_log">複製錯誤日誌</string>
+    <string name="splash_cd_success">成功</string>
+    <string name="splash_cd_warning">警告</string>
+    <string name="splash_cd_error">失敗</string>
+
+    <!-- Checklist Tasks -->
+    <string name="splash_task_identity">取得裝置資訊</string>
+    <string name="splash_task_local_scan">掃描本機內容</string>
+    <string name="splash_task_source">載入索引</string>
+    <string name="splash_task_catalog">載入作品目錄</string>
+    <string name="splash_task_ugc_popularity">載入使用者互動資料</string>
+
+    <!-- Explore Screen -->
+    <string name="shell_search_placeholder">搜尋作品…</string>
+    <string name="explore_banner_offline">離線模式。目前顯示的是上次同步的快取資料。</string>
+    <string name="explore_banner_ugc_failed">熱門作品資料載入失敗，無法依熱度排序。其他功能可正常使用。</string>
+    <string name="common_filter_all">全部</string>
+    <string name="explore_sort_popularity">依熱度</string>
+    <string name="explore_sort_time">依時間</string>
+    <string name="explore_filter_updatable">可更新</string>
+    <string name="explore_filter_not_installed">未安裝</string>
+    <string name="explore_filter_installed">已安裝</string>
+    <string name="common_filter_label_platform">平台</string>
+    <string name="explore_filter_label_status">狀態</string>
+    <string name="common_empty_no_match">找不到符合條件的作品</string>
+    <string name="explore_empty_no_data">暫無作品資料</string>
+    <string name="common_cd_collapse">收合</string>
+    <string name="common_cd_expand">展開</string>
+
+    <!-- Library Screen -->
+    <string name="library_dialog_delete_title">確認刪除</string>
+    <string name="common_btn_delete">刪除</string>
+    <string name="common_btn_cancel">取消</string>
+    <string name="common_btn_dismiss">移除</string>
+    <string name="library_btn_import_zip">匯入 ZIP</string>
+    <string name="library_btn_train_switch">列車替換</string>
+    <string name="library_cd_refresh">重新整理</string>
+    <plurals name="library_banner_updates">
+        <item quantity="other">發現 %d 個更新</item>
+    </plurals>
+    <string name="library_section_download_queue">下載佇列</string>
+    <string name="library_dialog_uninstall_message">確定要解除安裝 %1$s (%2$s) 嗎？</string>
+    <string name="library_dialog_delete_pack_message">確定要刪除 %1$s (%2$s) v%3$s 嗎？</string>
+    <string name="library_dialog_delete_switched_message">確定要刪除列車替換內容套件 %1$s (%2$s) (%3$s) 嗎？</string>
+    <string name="library_dialog_delete_file_message">確定要刪除 %s 嗎？</string>
+    <string name="library_empty_title">尚未安裝任何內容</string>
+    <string name="library_empty_subtitle">前往取得頁下載作品</string>
+    <string name="transfer_status_paused">已暫停</string>
+    <string name="transfer_status_failed">下載失敗</string>
+    <string name="common_cd_uninstall">解除安裝</string>
+    <string name="common_cd_delete">刪除</string>
+    <string name="library_badge_needs_import">需匯入</string>
+    <string name="library_label_switched_route">列車替換：%s</string>
+    <string name="library_sort_label">排序</string>
+    <string name="library_sort_default">預設</string>
+    <string name="library_sort_recent">最近修改</string>
+    <string name="library_sort_size">佔用空間</string>
+    <string name="library_sort_name">名稱</string>
+    <string name="library_sort_chip_value">排序：%s</string>
+    <string name="library_chip_updatable_count">可更新 (%d)</string>
+    <string name="library_btn_view_updates">檢視</string>
+    <string name="library_section_installed">已安裝作品</string>
+    <string name="library_section_other_files">其他本機檔案</string>
+    <plurals name="library_section_count">
+        <item quantity="other">%d 項</item>
+    </plurals>
+    <string name="library_badge_delisted">遠端已不存在</string>
+    <string name="library_badge_external">外部匯入</string>
+    <string name="library_cd_open_detail">檢視詳情</string>
+
+    <!-- Author Avatar -->
+    <string name="shell_empty_select_pack">請從左側選擇作品以檢視詳情</string>
+
+    <!-- Pack Detail Pane -->
+    <string name="detail_empty_not_found">找不到作品</string>
+    <string name="detail_tab_download">下載</string>
+    <string name="detail_tab_comments">評論</string>
+    <string name="detail_reposted_by">由 %1$s 轉載</string>
+    <string name="detail_link_pack_homepage">作品首頁</string>
+    <string name="detail_link_author_homepage">作者首頁</string>
+    <string name="detail_link_uploader_homepage">上傳者主頁</string>
+    <string name="detail_link_origin_homepage">原作者首頁</string>
+    <string name="detail_contact_title">聯絡資訊</string>
+    <string name="detail_contact_role_origin">原作</string>
+    <string name="detail_contact_role_repost">轉載</string>
+    <string name="comments_title">使用者評論</string>
+    <string name="comments_banner_ad_warning">風險提示：目前頁面內可能含有第三方平台嵌入的廣告。受限於外部網頁機制，本應用程式無法讀取或干預其內容。廣告中可能存在違規高風險資訊，切勿輕信。</string>
+
+    <!-- Platform Action Card -->
+    <string name="detail_chip_current_game">目前程式</string>
+    <string name="common_status_not_installed">未安裝</string>
+    <string name="detail_btn_update">更新</string>
+    <string name="detail_btn_uninstall">解除安裝</string>
+    <string name="detail_btn_delete_file">刪除檔案</string>
+    <string name="detail_btn_switch_train">替換列車</string>
+    <string name="common_btn_download">下載</string>
+    <string name="common_btn_pause">暫停</string>
+    <string name="common_btn_resume">繼續</string>
+    <string name="detail_btn_history_versions">歷史 (%d)</string>
+    <string name="common_cd_copy_error">複製錯誤訊息</string>
+    <string name="common_cd_copied">已複製</string>
+    <string name="detail_col_status">狀態</string>
+    <string name="detail_col_installed">已安裝</string>
+    <string name="detail_col_current_version">目前版本</string>
+    <string name="detail_col_latest">最新版本</string>
+    <string name="detail_col_size">大小</string>
+    <string name="detail_status_latest">已是最新</string>
+    <string name="detail_status_downloaded">已下載</string>
+    <string name="detail_hint_hmmsim_legacy_import">Hmmsim Legacy 內容無法自動安裝；檔案已下載至 HSRoutesDownload，需在 Hmmsim Legacy 軟體內手動選擇匯入；匯入後可刪除檔案</string>
+    <string name="detail_hint_platform_mismatch">此版本適用於 %1$s，您目前安裝的是 %2$s，需安裝對應軟體後才能使用</string>
+    <string name="detail_hint_battery_restricted">系統省電策略可能導致切換畫面／關閉螢幕時下載中斷，可在系統設定中將 HSRoutes 的省電策略調整為不受限制</string>
+    <string name="detail_hint_offline_no_download">目前為離線模式，無法下載</string>
+    <string name="transfer_task_downloading">正在下載 v%s</string>
+    <string name="transfer_task_updating">正在更新至 v%s</string>
+    <string name="transfer_task_changing_version">正在更換至 v%s</string>
+    <string name="transfer_task_paused">已暫停 v%s</string>
+    <string name="transfer_task_pending">正在排隊 v%s</string>
+    <string name="transfer_task_verifying">正在驗證 v%s</string>
+    <string name="transfer_task_pending_hint">等待下載佇列…</string>
+    <string name="transfer_task_verifying_hint">正在驗證檔案完整性…</string>
+
+    <!-- Version Picker Sheet -->
+    <string name="detail_version_picker_title">選擇版本 (%s)</string>
+    <string name="detail_version_cd_installed">已安裝</string>
+    <plurals name="detail_version_picker_subtitle">
+        <item quantity="other">共 %d 個可用版本</item>
+    </plurals>
+    <string name="detail_version_badge_latest">最新</string>
+    <string name="detail_version_badge_installed">已安裝</string>
+    <string name="detail_version_empty_no_file">暫無可下載檔案</string>
+
+    <!-- Zoom Media Dialog -->
+    <string name="common_cd_close">關閉</string>
+    <string name="comments_dialog_oauth_title">由網頁彈出的視窗</string>
+    <string name="common_cd_back">返回</string>
+    <string name="shell_cd_clear_search">清除搜尋</string>
+
+    <!-- Pre-download Web Sheet -->
+    <string name="detail_btn_continue_download">繼續下載</string>
+
+    <!-- Bulletin Screen -->
+    <string name="bulletin_empty">暫無公告</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_section_display">顯示</string>
+    <string name="settings_prefer_english">優先顯示英文名稱</string>
+    <string name="settings_prefer_english_desc">作品名稱、原作者名稱將優先使用英文</string>
+    <string name="settings_popularity_sort">依熱度排序</string>
+    <string name="settings_close_after_launch">以圖示按鈕啟動 Hmmsim 時一併關閉 HSRoutes</string>
+    <string name="settings_close_after_launch_desc">除非您的手機記憶體較小，否則通常不需要這麼做</string>
+    <string name="settings_section_network_storage">網路與儲存空間</string>
+    <string name="settings_ugc_source">啟用熱度統計與評論</string>
+    <string name="settings_source_config">來源伺服器設定</string>
+    <string name="settings_section_about">關於</string>
+    <string name="settings_device_uuid">裝置 UUID</string>
+    <string name="settings_uuid_generating">正在產生…</string>
+    <string name="settings_toast_uuid_copied">已複製 UUID</string>
+    <string name="settings_cd_copy_uuid">複製 UUID</string>
+    <string name="settings_diag_log">診斷日誌</string>
+    <string name="settings_diag_log_desc">檢視啟動與同步診斷日誌</string>
+    <string name="settings_version">%1$s v%2$s</string>
+    <string name="settings_dialog_source_title">來源伺服器設定</string>
+    <string name="settings_dialog_source_servers_label">索引伺服器（每行一個）</string>
+    <string name="settings_dialog_source_empty_hint">留空以使用預設值</string>
+    <string name="common_btn_save">儲存</string>
+
+    <!-- Settings ViewModel -->
+    <string name="game_detected_hmmsim2">Hmmsim 2</string>
+    <string name="game_detected_hmmsim_legacy">Hmmsim Legacy</string>
+    <string name="game_detected_hmmsim1">Hmmsim 1</string>
+    <string name="game_detected_none">未安裝</string>
+
+    <!-- App Update Sheet -->
+    <string name="update_title">發現新版本 v%s</string>
+    <string name="update_btn_download">前往下載</string>
+
+    <!-- Sync Log Bottom Sheet -->
+    <string name="sync_log_title">診斷日誌</string>
+    <string name="sync_log_btn_copy_all">複製全部</string>
+    <string name="sync_log_btn_clear">清除</string>
+
+    <!-- Legacy App Banner -->
+    <string name="legacy_banner_text">此裝置上先前安裝了舊版 Hmmsim 路線庫軟體，您可以將其解除安裝。</string>
+    <string name="legacy_btn_uninstall">解除安裝舊版軟體</string>
+
+    <!-- Download / Transfer -->
+    <string name="transfer_channel_progress_name">作品下載進度</string>
+    <string name="transfer_channel_progress_desc">下載進度通知</string>
+    <string name="transfer_channel_result_name">作品下載結果</string>
+    <string name="transfer_channel_result_desc">下載完成或失敗通知</string>
+    <string name="transfer_notification_complete">下載完成</string>
+    <string name="transfer_notification_complete_hmmsim_legacy">已下載至 HSRoutesDownload，請在 Hmmsim Legacy 軟體內選擇匯入</string>
+    <string name="transfer_notification_failed">下載失敗</string>
+    <string name="transfer_error_zip_signature">ZIP 簽章驗證失敗：檔案不是有效的 ZIP 壓縮檔</string>
+    <string name="transfer_error_disk_space">儲存空間不足：需要 %1$s，可用 %2$s</string>
+
+    <!-- Uploader Profile -->
+    <string name="uploader_label_email">聯絡</string>
+    <string name="uploader_label_homepage">首頁</string>
+    <string name="uploader_empty_no_works">該作者尚無作品</string>
+    <string name="uploader_tab_works">作品</string>
+
+    <!-- Uninstall Confirmation Dialog -->
+    <string name="detail_dialog_uninstall_title">確認解除安裝</string>
+    <string name="detail_dialog_uninstall_message">確定要解除安裝 %1$s (%2$s) 嗎？本機檔案將會被刪除。</string>
+    <string name="detail_dialog_version_change_title">確認更換版本</string>
+    <string name="detail_dialog_version_change_message">將從 v%1$s 更換至 v%2$s。已安裝的版本將在下載完成後替換。</string>
+    <string name="detail_btn_confirm_version_change">確認更換</string>
+    <string name="detail_btn_confirm_uninstall">確認解除安裝</string>
+
+    <!-- Checklist: Permission -->
+    <string name="splash_task_permission">取得權限</string>
+    <string name="splash_task_permission_awaiting">請在下方確認授予權限</string>
+    <string name="splash_permission_storage_desc">HSRoutes 需要儲存權限以存取 Hmmsim 的路線檔案。</string>
+    <string name="splash_permission_notification_desc">HSRoutes 需要通知權限，以便在下載完成時提醒您。</string>
+    <string name="splash_btn_grant_notification">授予通知權限</string>
+    <string name="splash_btn_open_notification_settings">前往設定開啟通知</string>
+    <string name="splash_btn_skip_notification">跳過（不建議）</string>
+
+    <!-- Settings: Refresh & Cache Management -->
+    <string name="common_btn_refresh_data">重新整理資料</string>
+    <string name="settings_refresh_data_desc">重新載入索引與作品目錄</string>
+    <string name="settings_cache_management">快取管理</string>
+    <string name="settings_cache_management_desc">檢視與清除應用程式快取</string>
+    <string name="settings_view_oss_licenses">檢視開放原始碼軟體授權條款</string>
+
+    <!-- Cache Management Screen -->
+    <string name="cache_title">快取管理</string>
+    <string name="cache_total_usage">快取總佔用</string>
+    <string name="cache_lq_images">縮圖快取</string>
+    <string name="cache_hq_images">高解析度圖片快取</string>
+    <string name="cache_catalog_snapshot">作品目錄快取</string>
+    <string name="cache_zip_inspection">ZIP 資訊快取</string>
+    <string name="cache_download_temp">未完成的下載任務</string>
+    <string name="cache_switch_temp">未完成的列車替換任務</string>
+
+    <!-- OSS Licenses Screen -->
+    <string name="oss_licenses_title">開放原始碼軟體授權條款</string>
+
+    <!-- Train Switch Screen -->
+    <string name="train_switch_title">列車替換</string>
+    <string name="train_switch_step_indicator">步驟 %1$d / %2$d</string>
+    <string name="train_switch_step1_hint">選擇包含欲使用路線的內容檔案</string>
+    <string name="train_switch_step2_hint">選擇包含欲使用列車的內容檔案</string>
+    <string name="train_switch_step3_hint">選擇欲使用的列車</string>
+    <string name="train_switch_empty_no_packs">沒有已安裝的 Hmmsim 2 內容檔案</string>
+    <string name="train_switch_banner_hmmsim2_only">僅支援 Hmmsim 2 內容檔案</string>
+    <string name="train_switch_badge_unsupported">不支援</string>
+    <plurals name="train_switch_train_count">
+        <item quantity="other">%d 列車</item>
+    </plurals>
+    <string name="train_switch_btn_start">開始合成</string>
+    <string name="train_switch_phase_prepare">正在準備…</string>
+    <string name="train_switch_phase_copy_railway">正在複製路線資料…</string>
+    <string name="train_switch_phase_copy_train">正在複製列車資料…</string>
+    <string name="train_switch_phase_rewrite">正在改寫路線檔案…</string>
+    <string name="train_switch_phase_finalize">正在進行收尾處理…</string>
+    <string name="train_switch_status_done">操作完成</string>
+    <string name="train_switch_status_failed">操作失敗</string>
+    <string name="train_switch_label_route_source">路線來源</string>
+    <string name="train_switch_label_train_source">列車來源</string>
+    <string name="train_switch_label_selected_trains">已選取的列車</string>
+    <string name="train_switch_search_placeholder">搜尋檔案…</string>
+    <string name="train_switch_dialog_busy_title">操作進行中</string>
+    <string name="train_switch_dialog_busy_message">操作正在進行中，請等待完成後再繼續。</string>
+    <string name="common_btn_next">下一步</string>
+    <string name="common_btn_back">上一步</string>
+    <string name="common_btn_done">完成</string>
+    <string name="common_btn_retry">重試</string>
+
+    <!-- Import ZIP Dialog -->
+    <string name="import_zip_title">匯入 ZIP 檔案</string>
+    <string name="import_zip_hint_target_dir">檔案將匯入至 Hmmsim 2 的資源目錄中。</string>
+    <string name="import_zip_status_copying">正在複製檔案…</string>
+    <string name="import_zip_status_validating">正在驗證…</string>
+    <string name="import_zip_dialog_overwrite_message">檔案 %s 已存在，是否覆寫？</string>
+    <string name="import_zip_status_success">匯入成功！</string>
+    <string name="import_zip_error_not_zip">檔案不是有效的 ZIP 壓縮檔</string>
+    <string name="import_zip_error_not_hmmsim">這不是有效的 Hmmsim 內容套件（缺少必要的檔案結構）</string>
+    <string name="import_zip_error_non_utf8">ZIP 壓縮檔包含非 UTF-8 編碼的檔案名稱</string>
+    <string name="import_zip_btn_import">匯入</string>
+    <string name="import_zip_btn_overwrite">覆寫</string>
+</resources>

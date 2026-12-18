@@ -1,0 +1,311 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Naming convention: -->
+    <!-- <module>_<component/screen>_<element>_<state/detail> -->
+
+    <string name="app_name">HSRoutes</string>
+    <string name="app_name_subtitle"></string>
+    <string name="app_name_full">HSRoutes</string>
+
+    <!-- Navigation -->
+    <string name="shell_nav_explore">探す</string>
+    <string name="shell_nav_library">管理</string>
+    <string name="shell_nav_bulletin">お知らせ</string>
+    <string name="shell_nav_settings">設定</string>
+
+    <!-- Game Launch FAB -->
+    <string name="shell_fab_launch_hmmsim2">Hmmsim 2 を起動</string>
+    <string name="shell_fab_launch_hmmsim_legacy">Hmmsim Legacy を起動</string>
+    <string name="shell_fab_launch_hmmsim1">Hmmsim 1 を起動</string>
+    <string name="shell_fab_launch_generic">Hmmsim を起動</string>
+    <string name="shell_toast_no_game_installed">インストール済みの Hmmsim アプリが検出されませんでした</string>
+    <string name="game_error_launch_intent">%s の起動 Intent を取得できませんでした</string>
+    <string name="game_error_launch_failed">起動に失敗しました：%s</string>
+
+    <!-- Splash Checklist -->
+    <string name="splash_btn_grant_storage">ストレージ権限を許可</string>
+    <string name="splash_btn_retry_failed">失敗した項目を再試行</string>
+    <string name="splash_btn_enter_offline">オフラインで続行</string>
+    <string name="splash_cd_copy_error_log">エラーログをコピー</string>
+    <string name="splash_cd_success">成功</string>
+    <string name="splash_cd_warning">警告</string>
+    <string name="splash_cd_error">失敗</string>
+
+    <!-- Checklist Tasks -->
+    <string name="splash_task_identity">デバイス情報の取得</string>
+    <string name="splash_task_local_scan">ローカルコンテンツのスキャン</string>
+    <string name="splash_task_source">インデックスの読み込み</string>
+    <string name="splash_task_catalog">アドオン一覧の読み込み</string>
+    <string name="splash_task_ugc_popularity">ユーザー利用データの読み込み</string>
+
+    <!-- Explore Screen -->
+    <string name="shell_search_placeholder">アドオンを検索…</string>
+    <string name="explore_banner_offline">オフラインモードです。前回同期したキャッシュデータを表示しています。</string>
+    <string name="explore_banner_ugc_failed">人気データの読み込みに失敗したため、人気順の並べ替えは利用できません。その他の機能は通常どおり利用できます。</string>
+    <string name="common_filter_all">すべて</string>
+    <string name="explore_sort_popularity">人気順</string>
+    <string name="explore_sort_time">新着順</string>
+    <string name="explore_filter_updatable">更新可能</string>
+    <string name="explore_filter_not_installed">未インストール</string>
+    <string name="explore_filter_installed">インストール済み</string>
+    <string name="common_filter_label_platform">プラットフォーム</string>
+    <string name="explore_filter_label_status">状態</string>
+    <string name="common_empty_no_match">条件に一致するアドオンが見つかりません</string>
+    <string name="explore_empty_no_data">アドオンデータがありません</string>
+    <string name="common_cd_collapse">折りたたむ</string>
+    <string name="common_cd_expand">展開</string>
+
+    <!-- Library Screen -->
+    <string name="library_dialog_delete_title">削除の確認</string>
+    <string name="common_btn_delete">削除</string>
+    <string name="common_btn_cancel">キャンセル</string>
+    <string name="common_btn_dismiss">消去</string>
+    <string name="library_btn_import_zip">ZIP をインポート</string>
+    <string name="library_btn_train_switch">列車差し替え</string>
+    <string name="library_cd_refresh">再読み込み</string>
+    <plurals name="library_banner_updates">
+        <item quantity="other">%d 件の更新があります</item>
+    </plurals>
+    <string name="library_section_download_queue">ダウンロードキュー</string>
+    <string name="library_dialog_uninstall_message">%1$s (%2$s) をアンインストールしますか？</string>
+    <string name="library_dialog_delete_pack_message">%1$s (%2$s) v%3$s を削除しますか？</string>
+    <string name="library_dialog_delete_switched_message">列車差し替えパッケージ %1$s (%2$s) (%3$s) を削除しますか？</string>
+    <string name="library_dialog_delete_file_message">%s を削除しますか？</string>
+    <string name="library_empty_title">インストール済みのコンテンツはありません</string>
+    <string name="library_empty_subtitle">「探す」タブからアドオンをダウンロードできます</string>
+    <string name="transfer_status_paused">一時停止中</string>
+    <string name="transfer_status_failed">ダウンロード失敗</string>
+    <string name="common_cd_uninstall">アンインストール</string>
+    <string name="common_cd_delete">削除</string>
+    <string name="library_badge_needs_import">要インポート</string>
+    <string name="library_label_switched_route">列車差し替え：%s</string>
+    <string name="library_sort_label">並べ替え</string>
+    <string name="library_sort_default">デフォルト</string>
+    <string name="library_sort_recent">更新日時</string>
+    <string name="library_sort_size">使用容量</string>
+    <string name="library_sort_name">名前</string>
+    <string name="library_sort_chip_value">並べ替え：%s</string>
+    <string name="library_chip_updatable_count">更新可能 (%d)</string>
+    <string name="library_btn_view_updates">確認</string>
+    <string name="library_section_installed">インストール済みアドオン</string>
+    <string name="library_section_other_files">その他のローカルファイル</string>
+    <plurals name="library_section_count">
+        <item quantity="other">%d 件</item>
+    </plurals>
+    <string name="library_badge_delisted">リモートに存在しません</string>
+    <string name="library_badge_external">外部インポート</string>
+    <string name="library_cd_open_detail">詳細を表示</string>
+
+    <!-- Author Avatar -->
+    <string name="shell_empty_select_pack">左側からアドオンを選択すると詳細が表示されます</string>
+
+    <!-- Pack Detail Pane -->
+    <string name="detail_empty_not_found">アドオンが見つかりません</string>
+    <string name="detail_tab_download">ダウンロード</string>
+    <string name="detail_tab_comments">コメント</string>
+    <string name="detail_reposted_by">%1$s による転載</string>
+    <string name="detail_link_pack_homepage">アドオンのホームページ</string>
+    <string name="detail_link_author_homepage">作者のホームページ</string>
+    <string name="detail_link_uploader_homepage">アップロード者のページ</string>
+    <string name="detail_link_origin_homepage">原作者のホームページ</string>
+    <string name="detail_contact_title">連絡先</string>
+    <string name="detail_contact_role_origin">原作</string>
+    <string name="detail_contact_role_repost">転載</string>
+    <string name="comments_title">ユーザーコメント</string>
+    <string name="comments_banner_ad_warning">ご注意：このページには、サードパーティのプラットフォームによって埋め込まれた広告が表示される場合があります。外部ウェブページの仕組み上、本アプリから広告の内容を読み取ったり制御したりすることはできません。広告には違反・高リスクな情報が含まれる可能性があるため、決して信用しないでください。</string>
+
+    <!-- Platform Action Card -->
+    <string name="detail_chip_current_game">現在のアプリ</string>
+    <string name="common_status_not_installed">未インストール</string>
+    <string name="detail_btn_update">更新</string>
+    <string name="detail_btn_uninstall">アンインストール</string>
+    <string name="detail_btn_delete_file">ファイルを削除</string>
+    <string name="detail_btn_switch_train">列車差し替え</string>
+    <string name="common_btn_download">ダウンロード</string>
+    <string name="common_btn_pause">一時停止</string>
+    <string name="common_btn_resume">再開</string>
+    <string name="detail_btn_history_versions">履歴 (%d)</string>
+    <string name="common_cd_copy_error">エラーメッセージをコピー</string>
+    <string name="common_cd_copied">コピーしました</string>
+    <string name="detail_col_status">状態</string>
+    <string name="detail_col_installed">インストール済み</string>
+    <string name="detail_col_current_version">現在のバージョン</string>
+    <string name="detail_col_latest">最新バージョン</string>
+    <string name="detail_col_size">サイズ</string>
+    <string name="detail_status_latest">最新です</string>
+    <string name="detail_status_downloaded">ダウンロード済み</string>
+    <string name="detail_hint_hmmsim_legacy_import">Hmmsim Legacy のコンテンツは自動インストールできません。ファイルは HSRoutesDownload にダウンロード済みですので、Hmmsim Legacy アプリ内から手動で選択してインポートしてください。インポート完了後にファイルを削除できます。</string>
+    <string name="detail_hint_platform_mismatch">このバージョンは %1$s 対応です。現在インストールされているのは %2$s のため、利用するには対応するアプリをインストールする必要があります。</string>
+    <string name="detail_hint_battery_restricted">端末の省電力設定により、アプリの切り替えや画面消灯時にダウンロードが中断されることがあります。システム設定から HSRoutes のバッテリー設定を「制限なし」に変更してください。</string>
+    <string name="detail_hint_offline_no_download">オフラインモード中はダウンロードできません</string>
+    <string name="transfer_task_downloading">v%s をダウンロード中</string>
+    <string name="transfer_task_updating">v%s に更新中</string>
+    <string name="transfer_task_changing_version">v%s に変更中</string>
+    <string name="transfer_task_paused">v%s（一時停止中）</string>
+    <string name="transfer_task_pending">v%s（待機中）</string>
+    <string name="transfer_task_verifying">v%s を検証中</string>
+    <string name="transfer_task_pending_hint">ダウンロードキューで待機中…</string>
+    <string name="transfer_task_verifying_hint">ファイルの整合性を検証中…</string>
+
+    <!-- Version Picker Sheet -->
+    <string name="detail_version_picker_title">バージョンを選択 (%s)</string>
+    <string name="detail_version_cd_installed">インストール済み</string>
+    <plurals name="detail_version_picker_subtitle">
+        <item quantity="other">利用可能なバージョン：%d 件</item>
+    </plurals>
+    <string name="detail_version_badge_latest">最新</string>
+    <string name="detail_version_badge_installed">インストール済み</string>
+    <string name="detail_version_empty_no_file">ダウンロード可能なファイルはありません</string>
+
+    <!-- Zoom Media Dialog -->
+    <string name="common_cd_close">閉じる</string>
+    <string name="comments_dialog_oauth_title">ウェブページから開かれたウィンドウ</string>
+    <string name="common_cd_back">戻る</string>
+    <string name="shell_cd_clear_search">検索をクリア</string>
+
+    <!-- Pre-download Web Sheet -->
+    <string name="detail_btn_continue_download">ダウンロードを続行</string>
+
+    <!-- Bulletin Screen -->
+    <string name="bulletin_empty">現在お知らせはありません</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_section_display">表示</string>
+    <string name="settings_prefer_english">英語名称を優先表示</string>
+    <string name="settings_prefer_english_desc">アドオン名・原作者名を優先的に英語で表示します</string>
+    <string name="settings_popularity_sort">人気順に並べ替え</string>
+    <string name="settings_close_after_launch">起動ボタンから Hmmsim を開いたときに HSRoutes を終了する</string>
+    <string name="settings_close_after_launch_desc">端末のメモリ容量が極端に少ない場合を除き、通常は不要です</string>
+    <string name="settings_section_network_storage">ネットワークとストレージ</string>
+    <string name="settings_ugc_source">人気統計とコメントを有効にする</string>
+    <string name="settings_source_config">ソースサーバー設定</string>
+    <string name="settings_section_about">このアプリについて</string>
+    <string name="settings_device_uuid">デバイス UUID</string>
+    <string name="settings_uuid_generating">生成中…</string>
+    <string name="settings_toast_uuid_copied">UUID をコピーしました</string>
+    <string name="settings_cd_copy_uuid">UUID をコピー</string>
+    <string name="settings_diag_log">診断ログ</string>
+    <string name="settings_diag_log_desc">起動および同期の診断ログを表示</string>
+    <string name="settings_version">%1$s v%2$s</string>
+    <string name="settings_dialog_source_title">ソースサーバー設定</string>
+    <string name="settings_dialog_source_servers_label">インデックスサーバー（1 行に 1 つ）</string>
+    <string name="settings_dialog_source_empty_hint">空欄のままにするとデフォルト値を使用します</string>
+    <string name="common_btn_save">保存</string>
+
+    <!-- Settings ViewModel -->
+    <string name="game_detected_hmmsim2">Hmmsim 2</string>
+    <string name="game_detected_hmmsim_legacy">Hmmsim Legacy</string>
+    <string name="game_detected_hmmsim1">Hmmsim 1</string>
+    <string name="game_detected_none">未インストール</string>
+
+    <!-- App Update Sheet -->
+    <string name="update_title">新しいバージョン v%s が見つかりました</string>
+    <string name="update_btn_download">ダウンロードへ</string>
+
+    <!-- Sync Log Bottom Sheet -->
+    <string name="sync_log_title">診断ログ</string>
+    <string name="sync_log_btn_copy_all">すべてコピー</string>
+    <string name="sync_log_btn_clear">クリア</string>
+
+    <!-- Legacy App Banner -->
+    <string name="legacy_banner_text">このデバイスには旧版の Hmmsim 路線ライブラリアプリがインストールされています。旧版はアンインストールできます。</string>
+    <string name="legacy_btn_uninstall">旧版アプリをアンインストール</string>
+
+    <!-- Download / Transfer -->
+    <string name="transfer_channel_progress_name">アドオンのダウンロード進捗</string>
+    <string name="transfer_channel_progress_desc">ダウンロードの進捗状況に関する通知</string>
+    <string name="transfer_channel_result_name">アドオンのダウンロード結果</string>
+    <string name="transfer_channel_result_desc">ダウンロードの完了または失敗に関する通知</string>
+    <string name="transfer_notification_complete">ダウンロード完了</string>
+    <string name="transfer_notification_complete_hmmsim_legacy">HSRoutesDownload にダウンロードしました。Hmmsim Legacy アプリ内から選択してインポートしてください。</string>
+    <string name="transfer_notification_failed">ダウンロード失敗</string>
+    <string name="transfer_error_zip_signature">ZIP シグネチャ検証エラー：有効な ZIP アーカイブではありません</string>
+    <string name="transfer_error_disk_space">空き容量が不足しています（必要：%1$s、利用可能：%2$s）</string>
+
+    <!-- Uploader Profile -->
+    <string name="uploader_label_email">連絡先</string>
+    <string name="uploader_label_homepage">ホームページ</string>
+    <string name="uploader_empty_no_works">このクリエイターはまだアドオンを公開していません</string>
+    <string name="uploader_tab_works">アドオン</string>
+
+    <!-- Uninstall Confirmation Dialog -->
+    <string name="detail_dialog_uninstall_title">アンインストールの確認</string>
+    <string name="detail_dialog_uninstall_message">%1$s (%2$s) をアンインストールしますか？ローカルファイルは削除されます。</string>
+    <string name="detail_dialog_version_change_title">バージョン変更の確認</string>
+    <string name="detail_dialog_version_change_message">v%1$s から v%2$s に変更します。インストール済みのバージョンはダウンロード完了後に置き換えられます。</string>
+    <string name="detail_btn_confirm_version_change">変更を確定</string>
+    <string name="detail_btn_confirm_uninstall">アンインストール</string>
+
+    <!-- Checklist: Permission -->
+    <string name="splash_task_permission">権限の取得</string>
+    <string name="splash_task_permission_awaiting">下で権限の許可を確認してください</string>
+    <string name="splash_permission_storage_desc">HSRoutes が Hmmsim の路線ファイルにアクセスするには、ストレージ権限が必要です。</string>
+    <string name="splash_permission_notification_desc">ダウンロード完了時にお知らせするため、HSRoutes に通知権限を許可してください。</string>
+    <string name="splash_btn_grant_notification">通知権限を許可</string>
+    <string name="splash_btn_open_notification_settings">設定を開いて通知を有効にする</string>
+    <string name="splash_btn_skip_notification">スキップ（非推奨）</string>
+
+    <!-- Settings: Refresh & Cache Management -->
+    <string name="common_btn_refresh_data">データを再読み込み</string>
+    <string name="settings_refresh_data_desc">インデックスとアドオン一覧を再読み込みします</string>
+    <string name="settings_cache_management">キャッシュ管理</string>
+    <string name="settings_cache_management_desc">アプリのキャッシュを表示・削除します</string>
+    <string name="settings_view_oss_licenses">オープンソースソフトウェアライセンスを見る</string>
+
+    <!-- Cache Management Screen -->
+    <string name="cache_title">キャッシュ管理</string>
+    <string name="cache_total_usage">合計キャッシュサイズ</string>
+    <string name="cache_lq_images">サムネイルキャッシュ</string>
+    <string name="cache_hq_images">高解像度画像キャッシュ</string>
+    <string name="cache_catalog_snapshot">アドオン一覧キャッシュ</string>
+    <string name="cache_zip_inspection">ZIP 情報キャッシュ</string>
+    <string name="cache_download_temp">未完了のダウンロードタスク</string>
+    <string name="cache_switch_temp">未完了の列車差し替えタスク</string>
+
+    <!-- OSS Licenses Screen -->
+    <string name="oss_licenses_title">オープンソースソフトウェアライセンス</string>
+
+    <!-- Train Switch Screen -->
+    <string name="train_switch_title">列車差し替え</string>
+    <string name="train_switch_step_indicator">ステップ %1$d / %2$d</string>
+    <string name="train_switch_step1_hint">使用する路線が含まれるコンテンツファイルを選択してください</string>
+    <string name="train_switch_step2_hint">使用する列車が含まれるコンテンツファイルを選択してください</string>
+    <string name="train_switch_step3_hint">使用する列車を選択してください</string>
+    <string name="train_switch_empty_no_packs">インストール済みの Hmmsim 2 コンテンツファイルはありません</string>
+    <string name="train_switch_banner_hmmsim2_only">Hmmsim 2 のコンテンツファイルのみ対応しています</string>
+    <string name="train_switch_badge_unsupported">非対応</string>
+    <plurals name="train_switch_train_count">
+        <item quantity="other">列車 %d 種</item>
+    </plurals>
+    <string name="train_switch_btn_start">合成を開始</string>
+    <string name="train_switch_phase_prepare">準備中…</string>
+    <string name="train_switch_phase_copy_railway">路線データをコピー中…</string>
+    <string name="train_switch_phase_copy_train">列車データをコピー中…</string>
+    <string name="train_switch_phase_rewrite">路線ファイルを書き換え中…</string>
+    <string name="train_switch_phase_finalize">仕上げ処理中…</string>
+    <string name="train_switch_status_done">完了しました</string>
+    <string name="train_switch_status_failed">失敗しました</string>
+    <string name="train_switch_label_route_source">路線ソース</string>
+    <string name="train_switch_label_train_source">列車ソース</string>
+    <string name="train_switch_label_selected_trains">選択した列車</string>
+    <string name="train_switch_search_placeholder">ファイルを検索…</string>
+    <string name="train_switch_dialog_busy_title">処理を実行中</string>
+    <string name="train_switch_dialog_busy_message">現在処理を実行中です。完了するまでお待ちください。</string>
+    <string name="common_btn_next">次へ</string>
+    <string name="common_btn_back">戻る</string>
+    <string name="common_btn_done">完了</string>
+    <string name="common_btn_retry">再試行</string>
+
+    <!-- Import ZIP Dialog -->
+    <string name="import_zip_title">ZIP ファイルをインポート</string>
+    <string name="import_zip_hint_target_dir">ファイルは Hmmsim 2 のリソースディレクトリにインポートされます。</string>
+    <string name="import_zip_status_copying">ファイルをコピー中…</string>
+    <string name="import_zip_status_validating">検証中…</string>
+    <string name="import_zip_dialog_overwrite_message">ファイル %s はすでに存在します。上書きしますか？</string>
+    <string name="import_zip_status_success">インポートが完了しました。</string>
+    <string name="import_zip_error_not_zip">有効な ZIP アーカイブではありません</string>
+    <string name="import_zip_error_not_hmmsim">有効な Hmmsim コンテンツパッケージではありません（必要なファイル構造が不足しています）</string>
+    <string name="import_zip_error_non_utf8">ZIP 内に UTF-8 以外の文字コードのファイル名が含まれています</string>
+    <string name="import_zip_btn_import">インポート</string>
+    <string name="import_zip_btn_overwrite">上書き</string>
+</resources>

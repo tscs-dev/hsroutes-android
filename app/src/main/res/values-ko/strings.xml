@@ -1,0 +1,311 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Naming convention: -->
+    <!-- <module>_<component/screen>_<element>_<state/detail> -->
+
+    <string name="app_name">HSRoutes</string>
+    <string name="app_name_subtitle"></string>
+    <string name="app_name_full">HSRoutes</string>
+
+    <!-- Navigation -->
+    <string name="shell_nav_explore">탐색</string>
+    <string name="shell_nav_library">관리</string>
+    <string name="shell_nav_bulletin">공지</string>
+    <string name="shell_nav_settings">설정</string>
+
+    <!-- Game Launch FAB -->
+    <string name="shell_fab_launch_hmmsim2">Hmmsim 2 실행</string>
+    <string name="shell_fab_launch_hmmsim_legacy">Hmmsim Legacy 실행</string>
+    <string name="shell_fab_launch_hmmsim1">Hmmsim 1 실행</string>
+    <string name="shell_fab_launch_generic">Hmmsim 실행</string>
+    <string name="shell_toast_no_game_installed">설치된 Hmmsim 앱을 찾을 수 없습니다</string>
+    <string name="game_error_launch_intent">%s의 실행 Intent를 가져올 수 없습니다</string>
+    <string name="game_error_launch_failed">실행 실패: %s</string>
+
+    <!-- Splash Checklist -->
+    <string name="splash_btn_grant_storage">저장공간 권한 허용</string>
+    <string name="splash_btn_retry_failed">실패 항목 다시 시도</string>
+    <string name="splash_btn_enter_offline">오프라인으로 계속</string>
+    <string name="splash_cd_copy_error_log">오류 로그 복사</string>
+    <string name="splash_cd_success">성공</string>
+    <string name="splash_cd_warning">경고</string>
+    <string name="splash_cd_error">실패</string>
+
+    <!-- Checklist Tasks -->
+    <string name="splash_task_identity">기기 정보 가져오기</string>
+    <string name="splash_task_local_scan">로컬 콘텐츠 스캔</string>
+    <string name="splash_task_source">인덱스 불러오기</string>
+    <string name="splash_task_catalog">애드온 목록 불러오기</string>
+    <string name="splash_task_ugc_popularity">사용자 활동 데이터 불러오기</string>
+
+    <!-- Explore Screen -->
+    <string name="shell_search_placeholder">애드온 검색…</string>
+    <string name="explore_banner_offline">오프라인 모드입니다. 마지막으로 동기화된 캐시 데이터를 표시하고 있습니다.</string>
+    <string name="explore_banner_ugc_failed">인기 데이터를 불러오지 못해 인기순으로 정렬할 수 없습니다. 다른 기능은 정상적으로 사용할 수 있습니다.</string>
+    <string name="common_filter_all">전체</string>
+    <string name="explore_sort_popularity">인기순</string>
+    <string name="explore_sort_time">최신순</string>
+    <string name="explore_filter_updatable">업데이트 가능</string>
+    <string name="explore_filter_not_installed">미설치</string>
+    <string name="explore_filter_installed">설치됨</string>
+    <string name="common_filter_label_platform">플랫폼</string>
+    <string name="explore_filter_label_status">상태</string>
+    <string name="common_empty_no_match">조건에 맞는 애드온을 찾을 수 없습니다</string>
+    <string name="explore_empty_no_data">애드온 데이터가 없습니다</string>
+    <string name="common_cd_collapse">접기</string>
+    <string name="common_cd_expand">펼치기</string>
+
+    <!-- Library Screen -->
+    <string name="library_dialog_delete_title">삭제 확인</string>
+    <string name="common_btn_delete">삭제</string>
+    <string name="common_btn_cancel">취소</string>
+    <string name="common_btn_dismiss">제거</string>
+    <string name="library_btn_import_zip">ZIP 가져오기</string>
+    <string name="library_btn_train_switch">열차 교체</string>
+    <string name="library_cd_refresh">새로고침</string>
+    <plurals name="library_banner_updates">
+        <item quantity="other">업데이트 %d개가 있습니다</item>
+    </plurals>
+    <string name="library_section_download_queue">다운로드 대기열</string>
+    <string name="library_dialog_uninstall_message">%1$s (%2$s) 설치를 제거하시겠습니까?</string>
+    <string name="library_dialog_delete_pack_message">%1$s (%2$s) v%3$s 버전을 삭제하시겠습니까?</string>
+    <string name="library_dialog_delete_switched_message">%1$s (%2$s) (%3$s) 열차 교체 패키지를 삭제하시겠습니까?</string>
+    <string name="library_dialog_delete_file_message">%s 파일을 삭제하시겠습니까?</string>
+    <string name="library_empty_title">아직 설치된 콘텐츠가 없습니다</string>
+    <string name="library_empty_subtitle">탐색 탭에서 애드온을 다운로드해 보세요</string>
+    <string name="transfer_status_paused">일시정지됨</string>
+    <string name="transfer_status_failed">다운로드 실패</string>
+    <string name="common_cd_uninstall">설치 제거</string>
+    <string name="common_cd_delete">삭제</string>
+    <string name="library_badge_needs_import">가져오기 필요</string>
+    <string name="library_label_switched_route">열차 교체: %s</string>
+    <string name="library_sort_label">정렬</string>
+    <string name="library_sort_default">기본</string>
+    <string name="library_sort_recent">최근 수정순</string>
+    <string name="library_sort_size">사용 공간</string>
+    <string name="library_sort_name">이름</string>
+    <string name="library_sort_chip_value">정렬: %s</string>
+    <string name="library_chip_updatable_count">업데이트 가능 (%d)</string>
+    <string name="library_btn_view_updates">보기</string>
+    <string name="library_section_installed">설치된 애드온</string>
+    <string name="library_section_other_files">기타 로컬 파일</string>
+    <plurals name="library_section_count">
+        <item quantity="other">%d개</item>
+    </plurals>
+    <string name="library_badge_delisted">원격에 존재하지 않음</string>
+    <string name="library_badge_external">외부 가져오기</string>
+    <string name="library_cd_open_detail">상세 정보 보기</string>
+
+    <!-- Author Avatar -->
+    <string name="shell_empty_select_pack">왼쪽에서 애드온을 선택하여 상세 정보를 확인하세요</string>
+
+    <!-- Pack Detail Pane -->
+    <string name="detail_empty_not_found">애드온을 찾을 수 없습니다</string>
+    <string name="detail_tab_download">다운로드</string>
+    <string name="detail_tab_comments">댓글</string>
+    <string name="detail_reposted_by">%1$s님이 재배포</string>
+    <string name="detail_link_pack_homepage">애드온 홈페이지</string>
+    <string name="detail_link_author_homepage">작성자 홈페이지</string>
+    <string name="detail_link_uploader_homepage">업로더 홈페이지</string>
+    <string name="detail_link_origin_homepage">원작자 홈페이지</string>
+    <string name="detail_contact_title">연락처</string>
+    <string name="detail_contact_role_origin">원작</string>
+    <string name="detail_contact_role_repost">재배포</string>
+    <string name="comments_title">사용자 댓글</string>
+    <string name="comments_banner_ad_warning">주의: 이 페이지에는 제3자 플랫폼에서 삽입한 광고가 포함될 수 있습니다. 외부 웹페이지의 구조상 본 앱은 광고 내용을 읽거나 제어할 수 없습니다. 광고에는 규정 위반 또는 고위험 정보가 포함될 수 있으니 절대 신뢰하지 마세요.</string>
+
+    <!-- Platform Action Card -->
+    <string name="detail_chip_current_game">현재 앱</string>
+    <string name="common_status_not_installed">미설치</string>
+    <string name="detail_btn_update">업데이트</string>
+    <string name="detail_btn_uninstall">설치 제거</string>
+    <string name="detail_btn_delete_file">파일 삭제</string>
+    <string name="detail_btn_switch_train">열차 교체</string>
+    <string name="common_btn_download">다운로드</string>
+    <string name="common_btn_pause">일시정지</string>
+    <string name="common_btn_resume">재개</string>
+    <string name="detail_btn_history_versions">이력 (%d)</string>
+    <string name="common_cd_copy_error">오류 메시지 복사</string>
+    <string name="common_cd_copied">복사됨</string>
+    <string name="detail_col_status">상태</string>
+    <string name="detail_col_installed">설치됨</string>
+    <string name="detail_col_current_version">현재 버전</string>
+    <string name="detail_col_latest">최신 버전</string>
+    <string name="detail_col_size">크기</string>
+    <string name="detail_status_latest">최신 상태</string>
+    <string name="detail_status_downloaded">다운로드됨</string>
+    <string name="detail_hint_hmmsim_legacy_import">Hmmsim Legacy 콘텐츠는 자동으로 설치할 수 없습니다. 파일이 HSRoutesDownload 폴더에 다운로드되었으므로 Hmmsim Legacy 앱 내에서 직접 선택하여 가져와야 합니다. 가져오기를 완료한 후 파일을 삭제할 수 있습니다.</string>
+    <string name="detail_hint_platform_mismatch">이 버전은 %1$s용이며, 현재 설치된 앱은 %2$s입니다. 사용하려면 해당 앱을 설치해야 합니다.</string>
+    <string name="detail_hint_battery_restricted">시스템 배터리 절전 정책으로 인해 화면 전환 또는 화면 꺼짐 시 다운로드가 중단될 수 있습니다. 기기 설정에서 HSRoutes의 배터리 사용을 ‘제한 없음’으로 변경할 수 있습니다.</string>
+    <string name="detail_hint_offline_no_download">오프라인 모드에서는 다운로드할 수 없습니다</string>
+    <string name="transfer_task_downloading">v%s 다운로드 중</string>
+    <string name="transfer_task_updating">v%s(으)로 업데이트 중</string>
+    <string name="transfer_task_changing_version">v%s(으)로 변경 중</string>
+    <string name="transfer_task_paused">v%s 일시정지됨</string>
+    <string name="transfer_task_pending">v%s 대기 중</string>
+    <string name="transfer_task_verifying">v%s 검증 중</string>
+    <string name="transfer_task_pending_hint">다운로드 대기열에서 기다리는 중…</string>
+    <string name="transfer_task_verifying_hint">파일 무결성 검증 중…</string>
+
+    <!-- Version Picker Sheet -->
+    <string name="detail_version_picker_title">버전 선택 (%s)</string>
+    <string name="detail_version_cd_installed">설치됨</string>
+    <plurals name="detail_version_picker_subtitle">
+        <item quantity="other">사용 가능한 버전 %d개</item>
+    </plurals>
+    <string name="detail_version_badge_latest">최신</string>
+    <string name="detail_version_badge_installed">설치됨</string>
+    <string name="detail_version_empty_no_file">다운로드할 수 있는 파일이 없습니다</string>
+
+    <!-- Zoom Media Dialog -->
+    <string name="common_cd_close">닫기</string>
+    <string name="comments_dialog_oauth_title">웹페이지에서 연 창</string>
+    <string name="common_cd_back">뒤로</string>
+    <string name="shell_cd_clear_search">검색어 지우기</string>
+
+    <!-- Pre-download Web Sheet -->
+    <string name="detail_btn_continue_download">다운로드 계속</string>
+
+    <!-- Bulletin Screen -->
+    <string name="bulletin_empty">공지사항이 없습니다</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_section_display">표시</string>
+    <string name="settings_prefer_english">영문 이름 우선 표시</string>
+    <string name="settings_prefer_english_desc">애드온 이름 및 원작자 이름을 영문으로 우선 표시합니다</string>
+    <string name="settings_popularity_sort">인기순 정렬</string>
+    <string name="settings_close_after_launch">실행 버튼으로 Hmmsim을 열 때 HSRoutes 함께 종료</string>
+    <string name="settings_close_after_launch_desc">기기의 메모리가 매우 부족한 경우가 아니라면 일반적으로 필요하지 않습니다</string>
+    <string name="settings_section_network_storage">네트워크 및 저장공간</string>
+    <string name="settings_ugc_source">인기 통계 및 댓글 사용</string>
+    <string name="settings_source_config">소스 서버 설정</string>
+    <string name="settings_section_about">정보</string>
+    <string name="settings_device_uuid">기기 UUID</string>
+    <string name="settings_uuid_generating">생성 중…</string>
+    <string name="settings_toast_uuid_copied">UUID가 복사되었습니다</string>
+    <string name="settings_cd_copy_uuid">UUID 복사</string>
+    <string name="settings_diag_log">진단 로그</string>
+    <string name="settings_diag_log_desc">시작 및 동기화 진단 로그 보기</string>
+    <string name="settings_version">%1$s v%2$s</string>
+    <string name="settings_dialog_source_title">소스 서버 설정</string>
+    <string name="settings_dialog_source_servers_label">인덱스 서버(한 줄에 하나씩)</string>
+    <string name="settings_dialog_source_empty_hint">비워 두면 기본값을 사용합니다</string>
+    <string name="common_btn_save">저장</string>
+
+    <!-- Settings ViewModel -->
+    <string name="game_detected_hmmsim2">Hmmsim 2</string>
+    <string name="game_detected_hmmsim_legacy">Hmmsim Legacy</string>
+    <string name="game_detected_hmmsim1">Hmmsim 1</string>
+    <string name="game_detected_none">미설치</string>
+
+    <!-- App Update Sheet -->
+    <string name="update_title">새 버전 v%s 발견</string>
+    <string name="update_btn_download">다운로드로 이동</string>
+
+    <!-- Sync Log Bottom Sheet -->
+    <string name="sync_log_title">진단 로그</string>
+    <string name="sync_log_btn_copy_all">모두 복사</string>
+    <string name="sync_log_btn_clear">지우기</string>
+
+    <!-- Legacy App Banner -->
+    <string name="legacy_banner_text">이 기기에 구버전 Hmmsim 노선 라이브러리 앱이 설치되어 있습니다. 구버전 앱을 삭제할 수 있습니다.</string>
+    <string name="legacy_btn_uninstall">구버전 앱 제거</string>
+
+    <!-- Download / Transfer -->
+    <string name="transfer_channel_progress_name">애드온 다운로드 진행률</string>
+    <string name="transfer_channel_progress_desc">다운로드 진행 상태 알림</string>
+    <string name="transfer_channel_result_name">애드온 다운로드 결과</string>
+    <string name="transfer_channel_result_desc">다운로드 완료 또는 실패 알림</string>
+    <string name="transfer_notification_complete">다운로드 완료</string>
+    <string name="transfer_notification_complete_hmmsim_legacy">HSRoutesDownload에 다운로드되었습니다. Hmmsim Legacy 앱 내에서 선택하여 가져오세요.</string>
+    <string name="transfer_notification_failed">다운로드 실패</string>
+    <string name="transfer_error_zip_signature">ZIP 서명 검증 실패: 유효한 ZIP 파일이 아닙니다</string>
+    <string name="transfer_error_disk_space">저장공간 부족: 필요 %1$s, 사용 가능 %2$s</string>
+
+    <!-- Uploader Profile -->
+    <string name="uploader_label_email">연락처</string>
+    <string name="uploader_label_homepage">홈페이지</string>
+    <string name="uploader_empty_no_works">이 크리에이터는 아직 애드온을 등록하지 않았습니다</string>
+    <string name="uploader_tab_works">애드온</string>
+
+    <!-- Uninstall Confirmation Dialog -->
+    <string name="detail_dialog_uninstall_title">설치 제거 확인</string>
+    <string name="detail_dialog_uninstall_message">%1$s (%2$s) 설치를 제거하시겠습니까? 로컬 파일이 삭제됩니다.</string>
+    <string name="detail_dialog_version_change_title">버전 변경 확인</string>
+    <string name="detail_dialog_version_change_message">v%1$s에서 v%2$s(으)로 변경합니다. 다운로드가 완료되면 기존 설치 버전이 교체됩니다.</string>
+    <string name="detail_btn_confirm_version_change">변경 확인</string>
+    <string name="detail_btn_confirm_uninstall">설치 제거</string>
+
+    <!-- Checklist: Permission -->
+    <string name="splash_task_permission">권한 요청</string>
+    <string name="splash_task_permission_awaiting">아래에서 권한을 허용해 주세요</string>
+    <string name="splash_permission_storage_desc">Hmmsim 노선 파일에 접근하려면 HSRoutes에 저장공간 권한이 필요합니다.</string>
+    <string name="splash_permission_notification_desc">다운로드 완료 시 알림을 받으려면 HSRoutes에 알림 권한이 필요합니다.</string>
+    <string name="splash_btn_grant_notification">알림 권한 허용</string>
+    <string name="splash_btn_open_notification_settings">설정에서 알림 켜기</string>
+    <string name="splash_btn_skip_notification">건너뛰기(권장하지 않음)</string>
+
+    <!-- Settings: Refresh & Cache Management -->
+    <string name="common_btn_refresh_data">데이터 새로고침</string>
+    <string name="settings_refresh_data_desc">인덱스 및 애드온 목록 다시 불러오기</string>
+    <string name="settings_cache_management">캐시 관리</string>
+    <string name="settings_cache_management_desc">앱 캐시 확인 및 삭제</string>
+    <string name="settings_view_oss_licenses">오픈소스 소프트웨어 라이선스 보기</string>
+
+    <!-- Cache Management Screen -->
+    <string name="cache_title">캐시 관리</string>
+    <string name="cache_total_usage">전체 캐시 용량</string>
+    <string name="cache_lq_images">썸네일 캐시</string>
+    <string name="cache_hq_images">고해상도 이미지 캐시</string>
+    <string name="cache_catalog_snapshot">애드온 목록 캐시</string>
+    <string name="cache_zip_inspection">ZIP 정보 캐시</string>
+    <string name="cache_download_temp">완료되지 않은 다운로드 작업</string>
+    <string name="cache_switch_temp">완료되지 않은 열차 교체 작업</string>
+
+    <!-- OSS Licenses Screen -->
+    <string name="oss_licenses_title">오픈소스 소프트웨어 라이선스</string>
+
+    <!-- Train Switch Screen -->
+    <string name="train_switch_title">열차 교체</string>
+    <string name="train_switch_step_indicator">%1$d / %2$d단계</string>
+    <string name="train_switch_step1_hint">사용할 노선이 포함된 콘텐츠 파일을 선택하세요</string>
+    <string name="train_switch_step2_hint">사용할 열차가 포함된 콘텐츠 파일을 선택하세요</string>
+    <string name="train_switch_step3_hint">사용할 열차를 선택하세요</string>
+    <string name="train_switch_empty_no_packs">설치된 Hmmsim 2 콘텐츠 파일이 없습니다</string>
+    <string name="train_switch_banner_hmmsim2_only">Hmmsim 2 콘텐츠 파일만 지원합니다</string>
+    <string name="train_switch_badge_unsupported">미지원</string>
+    <plurals name="train_switch_train_count">
+        <item quantity="other">열차 %d종</item>
+    </plurals>
+    <string name="train_switch_btn_start">합성 시작</string>
+    <string name="train_switch_phase_prepare">준비 중…</string>
+    <string name="train_switch_phase_copy_railway">노선 데이터 복사 중…</string>
+    <string name="train_switch_phase_copy_train">열차 데이터 복사 중…</string>
+    <string name="train_switch_phase_rewrite">노선 파일 재작성 중…</string>
+    <string name="train_switch_phase_finalize">마무리 작업 중…</string>
+    <string name="train_switch_status_done">작업 완료</string>
+    <string name="train_switch_status_failed">작업 실패</string>
+    <string name="train_switch_label_route_source">노선 원본</string>
+    <string name="train_switch_label_train_source">열차 원본</string>
+    <string name="train_switch_label_selected_trains">선택한 열차</string>
+    <string name="train_switch_search_placeholder">파일 검색…</string>
+    <string name="train_switch_dialog_busy_title">작업 진행 중</string>
+    <string name="train_switch_dialog_busy_message">작업이 진행 중입니다. 완료될 때까지 기다린 후 다시 시도해 주세요.</string>
+    <string name="common_btn_next">다음</string>
+    <string name="common_btn_back">이전</string>
+    <string name="common_btn_done">완료</string>
+    <string name="common_btn_retry">다시 시도</string>
+
+    <!-- Import ZIP Dialog -->
+    <string name="import_zip_title">ZIP 파일 가져오기</string>
+    <string name="import_zip_hint_target_dir">Hmmsim 2 리소스 디렉터리로 파일을 가져옵니다.</string>
+    <string name="import_zip_status_copying">파일 복사 중…</string>
+    <string name="import_zip_status_validating">검증 중…</string>
+    <string name="import_zip_dialog_overwrite_message">%s 파일이 이미 존재합니다. 덮어쓰시겠습니까?</string>
+    <string name="import_zip_status_success">가져오기가 완료되었습니다.</string>
+    <string name="import_zip_error_not_zip">유효한 ZIP 파일이 아닙니다</string>
+    <string name="import_zip_error_not_hmmsim">유효한 Hmmsim 콘텐츠 패키지가 아닙니다(필수 파일 구조가 누락됨)</string>
+    <string name="import_zip_error_non_utf8">ZIP 파일에 UTF-8이 아닌 인코딩의 파일 이름이 포함되어 있습니다</string>
+    <string name="import_zip_btn_import">가져오기</string>
+    <string name="import_zip_btn_overwrite">덮어쓰기</string>
+</resources>

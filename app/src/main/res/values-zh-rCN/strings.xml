@@ -8,7 +8,7 @@
     <string name="app_name_full">HSRoutes 线路库</string>
 
     <!-- Navigation -->
-    <string name="shell_nav_explore">探索</string>
+    <string name="shell_nav_explore">获取</string>
     <string name="shell_nav_library">管理</string>
     <string name="shell_nav_bulletin">公告</string>
     <string name="shell_nav_settings">设置</string>
@@ -72,7 +72,7 @@
     <string name="library_dialog_delete_switched_message">确定删除列车替换内容包 %1$s (%2$s) (%3$s) 吗？</string>
     <string name="library_dialog_delete_file_message">确定删除 %s 吗？</string>
     <string name="library_empty_title">还没有安装内容</string>
-    <string name="library_empty_subtitle">前往探索页下载作品</string>
+    <string name="library_empty_subtitle">前往获取页下载作品</string>
     <string name="transfer_status_paused">已暂停</string>
     <string name="transfer_status_failed">下载失败</string>
     <string name="common_cd_uninstall">卸载</string>
@@ -92,7 +92,7 @@
     <plurals name="library_section_count">
         <item quantity="other">%d 项</item>
     </plurals>
-    <string name="library_badge_delisted">在远程一侧已不存在</string>
+    <string name="library_badge_delisted">远端已不存在</string>
     <string name="library_badge_external">外部导入</string>
     <string name="library_cd_open_detail">查看详情</string>
 
@@ -239,7 +239,7 @@
     <!-- Checklist: Permission -->
     <string name="splash_task_permission">获取权限</string>
     <string name="splash_task_permission_awaiting">请在下方确认授予权限</string>
-    <string name="splash_permission_storage_desc">HSRoutes 需要存储权限以访问 Hmmsim 的线路文件。</string>
+    <string name="splash_permission_storage_desc">HSRoutes 需要存储权限以访问 Hmmsim 的内容文件。</string>
     <string name="splash_permission_notification_desc">HSRoutes 需要通知权限以在下载完成时提醒您。</string>
     <string name="splash_btn_grant_notification">授予通知权限</string>
     <string name="splash_btn_open_notification_settings">前往设置开启通知</string>
