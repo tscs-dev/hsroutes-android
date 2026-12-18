@@ -109,7 +109,7 @@ import kotlin.math.roundToInt
 private const val TAB_DOWNLOAD = 0
 
 @Composable
-fun PackDetailPane(
+fun PackDetailScreen(
     identifier: String,
     configurator: WebViewConfigurator,
     onExternalUrl: (String) -> Unit,

@@ -91,7 +91,7 @@ import me.zincbox.tscs.ui.PendingAction
 import me.zincbox.tscs.ui.bulletin.BulletinScreen
 import me.zincbox.tscs.ui.component.SyncLogBottomSheet
 import me.zincbox.tscs.ui.component.TscsTopAppBar
-import me.zincbox.tscs.ui.detail.PackDetailPane
+import me.zincbox.tscs.ui.detail.PackDetailScreen
 import me.zincbox.tscs.ui.explore.ExploreScreen
 import me.zincbox.tscs.ui.importzip.ImportZipDialog
 import me.zincbox.tscs.ui.library.LibraryScreen
@@ -100,7 +100,7 @@ import me.zincbox.tscs.ui.settings.OpenSourceLicensesScreen
 import me.zincbox.tscs.ui.settings.SettingsScreen
 import me.zincbox.tscs.ui.theme.OnAppBarTeal
 import me.zincbox.tscs.ui.trainswitch.TrainSwitchScreen
-import me.zincbox.tscs.ui.uploader.UploaderProfilePane
+import me.zincbox.tscs.ui.uploader.UploaderProfileScreen
 import org.json.JSONArray
 
 enum class TopDestination(@StringRes val labelRes: Int, val icon: ImageVector) {
@@ -504,7 +504,7 @@ private fun NavGraphBuilder.commonRoutes(
         arguments = listOf(navArgument("packId") { type = NavType.StringType }),
     ) { entry ->
         val packId = entry.arguments?.getString("packId") ?: return@composable
-        PackDetailPane(
+        PackDetailScreen(
             identifier = packId,
             configurator = configurator,
             onExternalUrl = onExternalUrl,
@@ -520,7 +520,7 @@ private fun NavGraphBuilder.commonRoutes(
         arguments = listOf(navArgument("email") { type = NavType.StringType }),
     ) { entry ->
         val email = entry.arguments?.getString("email") ?: return@composable
-        UploaderProfilePane(
+        UploaderProfileScreen(
             email = email,
             configurator = configurator,
             onExternalUrl = onExternalUrl,

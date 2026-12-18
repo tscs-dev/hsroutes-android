@@ -115,7 +115,7 @@ interceptor.cachedPreferEnglish = prefs.preferEnglish.first()
 
 PRD 5.3 明确要求 RICH_DESCRIPTION 场景开启 JS Bridge（`resizeView`、`popupZoomWeb`）。当前 [WebViewConfigurator.configureRichDescription()](app/src/main/java/me/zincbox/tscs/core/webview/WebViewConfigurator.kt) 未注册任何 `addJavascriptInterface`。
 
-此功能在 M5 实现 `PackDetailPane` 时需要用到。建议在 M4 阶段预留接口参数（如 `jsBridgeCallbacks: BcsJsBridge?`），M5 实现时注入。
+此功能在 M5 实现 `PackDetailScreen` 时需要用到。建议在 M4 阶段预留接口参数（如 `jsBridgeCallbacks: BcsJsBridge?`），M5 实现时注入。
 
 ### IMPROVE-02：`ContentRepository` 缺少主题 CSS 注入入口
 

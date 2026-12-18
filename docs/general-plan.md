@@ -561,7 +561,7 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
      4. **本地外部普通 ZIP 包**：`UnmanagedExternal` 文件归入底部「本地外部包」区块，展示原始文件名、所在目录徽章（`H2`/`HL`）、体积与日期，支持查看结构校验状态、删除（及 `H2` 下合规包的换车）。
    - 卸载/删除任何本地文件均需二次确认，删除成功后上报 `package_remove` 遥测并刷新双目录清单。
 
-3. **包详情面板 (`PackDetailPane`) —— 并列双平台操作卡 + 任意版本选择**：
+3. **包详情面板 (`PackDetailScreen`) —— 并列双平台操作卡 + 任意版本选择**：
    - 进入详情页时并发异步拉取：
      - `GET /v2/mobile/packages/:identifier`（获取该包各平台的全部已验证历史版本列表）；
      - `GET /v2/mobile/description?pack={identifier}`（服务端模板渲染的多语言 HTML 简介）；
@@ -620,7 +620,7 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
    - 实现 `ResolveDownloadActionUseCase`（`sourceChoose` 默认 `true`、一键更新覆盖 vs 选历史版本先卸载阻断）与 `PreDownloadWebSheet`。
 5. **Milestone 5：Material 3 双平台自适应 UI 全界面开发**
    - 实现 `TscsAppShell`（等分双栏 Row + 右栏独立 NavHost + 仅「探索」Tab 显示 FAB 启动游戏）、`LegacyAppBanner`、`PlatformBadge` (`H2`/`HL`)、`ExploreScreen`（全量展示 + 平台/状态筛选）、`LibraryScreen`（双目录聚合 + 可更新提醒横幅 + 可更新优先排序 + 换车包子项挂载 + 已下架/孤立换车/外部包分区）、`BulletinScreen`、`SettingsScreen`（含目标游戏模式设置）；
-   - 实现 `PackDetailPane`（按需拉取全量版本与服务端 HTML 简介、并列双平台操作卡、当前游戏置顶高亮、`VersionPickerSheet` 任意历史版本选择、Utterances OAuth 评论子窗口）与 `AppUpdateDialog`。
+   - 实现 `PackDetailScreen`（按需拉取全量版本与服务端 HTML 简介、并列双平台操作卡、当前游戏置顶高亮、`VersionPickerSheet` 任意历史版本选择、Utterances OAuth 评论子窗口）与 `AppUpdateDialog`。
 6. **Milestone 6：流式换车工坊 (`H2`)、标准 `ContentResolver` 导入与全链路收官**
    - 对照旧版 `TrainSwitchManager` 实现仅面向 `H2` 目录的 `ZipFile -> ZipOutputStream` 流式 `TrainSwitchEngine` 与 `TrainWorkshopSheet`；
    - 实现支持目标平台选择的 `ImportExternalZipUseCase` 与 `ImportZipDialog`；
