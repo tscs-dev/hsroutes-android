@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -41,6 +42,20 @@ class MainActivity : ComponentActivity() {
             HSRoutesTheme {
                 val isInitialized by mainVm.isInitialized.collectAsState()
                 val reloadCount by mainVm.reloadCount.collectAsState()
+                val catalogState by mainVm.catalogRepository.state.collectAsState()
+                val homepageUrl = catalogState.endpoints.homepage
+
+                // Splash 阶段空闲预热 WebView 内核
+                LaunchedEffect(reloadCount) {
+                    mainVm.bulletinHolder.warmUpOnIdle()
+                }
+
+                // 一旦拿到 homepageUrl（无论同步成功还是离线快照），立即开始后台加载
+                LaunchedEffect(homepageUrl, reloadCount) {
+                    if (!homepageUrl.isNullOrBlank()) {
+                        mainVm.bulletinHolder.preload(homepageUrl)
+                    }
+                }
 
                 if (!isInitialized) {
                     SplashChecklistScreen(

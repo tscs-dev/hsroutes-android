@@ -20,6 +20,7 @@ import me.zincbox.tscs.data.repository.CatalogRepository
 import me.zincbox.tscs.di.LqImageLoaderQualifier
 import me.zincbox.tscs.domain.usecase.LaunchGameUseCase
 import me.zincbox.tscs.domain.usecase.ObserveRichCatalogUseCase
+import me.zincbox.tscs.ui.bulletin.BulletinWebViewHolder
 import javax.inject.Inject
 
 /**
@@ -40,6 +41,7 @@ class MainViewModel @Inject constructor(
     val launchGameUseCase: LaunchGameUseCase,
     val catalogRepository: CatalogRepository,
     val configurator: WebViewConfigurator,
+    val bulletinHolder: BulletinWebViewHolder,
     val logger: AppLogger,
     val prefs: AppPreferencesDataSource,
     @LqImageLoaderQualifier val lqImageLoader: ImageLoader,
@@ -59,7 +61,10 @@ class MainViewModel @Inject constructor(
     val reloadCount: StateFlow<Int> = appSessionState.reloadCount
 
     fun markInitialized() = appSessionState.markInitialized()
-    fun requestReload() = appSessionState.requestReload()
+    fun requestReload() {
+        bulletinHolder.reset()
+        appSessionState.requestReload()
+    }
 
     // ── Pending Action from Intent ────────────────────────────────
 
@@ -68,4 +73,8 @@ class MainViewModel @Inject constructor(
 
     fun setPendingAction(action: PendingAction?) { _pendingAction.value = action }
     fun consumeAction() { _pendingAction.value = null }
+
+    override fun onCleared() {
+        bulletinHolder.destroy()
+    }
 }

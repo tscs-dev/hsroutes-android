@@ -1,7 +1,5 @@
 package me.zincbox.tscs.ui.bulletin
 
-import android.content.Intent
-import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
@@ -10,7 +8,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -21,23 +18,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.net.toUri
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import me.zincbox.tscs.R
-import me.zincbox.tscs.core.webview.BulletinJsBridgeCallbacks
-import me.zincbox.tscs.core.webview.WebViewConfigurator
-import me.zincbox.tscs.core.webview.WebViewScenario
 import me.zincbox.tscs.data.repository.CatalogRepository
 
 /**
- * Bulletin / homepage screen. Loads the source's homepage URL in a Scenario 2
- * WebView (JS + DOM Storage + first-party cookies + locale JS Bridge).
- * Supports BackHandler for in-page navigation history and pull-to-refresh.
+ * Bulletin / homepage screen. Reuses the preloaded Scenario 2 WebView
+ * managed by [BulletinWebViewHolder].
  */
 @Composable
 fun BulletinScreen(
     catalogRepository: CatalogRepository,
-    configurator: WebViewConfigurator,
+    bulletinHolder: BulletinWebViewHolder,
     modifier: Modifier = Modifier,
     onLocalesReady: (localesJson: String, currentLocale: String) -> Unit = { _, _ -> },
     pendingLocaleChange: String? = null,
@@ -57,14 +49,23 @@ fun BulletinScreen(
         return
     }
 
-    var webViewRef by remember { mutableStateOf<WebView?>(null) }
-    var canGoBack by remember { mutableStateOf(false) }
-    val extraHeaders = remember { configurator.buildExtraHeaders() }
+    val isLoading by bulletinHolder.isLoading.collectAsState()
+    val canGoBack by bulletinHolder.canGoBack.collectAsState()
+    val localesPayload by bulletinHolder.locales.collectAsState()
+    var attachedWebView by remember { mutableStateOf<WebView?>(null) }
 
-    // Consume pending locale change from AppBar dropdown
-    LaunchedEffect(pendingLocaleChange) {
+    LaunchedEffect(localesPayload) {
+        localesPayload?.let { onLocalesReady(it.localesJson, it.currentLocale) }
+    }
+
+    LaunchedEffect(homepageUrl) {
+        bulletinHolder.preload(homepageUrl)
+    }
+
+    LaunchedEffect(pendingLocaleChange, attachedWebView) {
         val code = pendingLocaleChange ?: return@LaunchedEffect
-        webViewRef?.evaluateJavascript(
+        val webView = attachedWebView ?: return@LaunchedEffect
+        webView.evaluateJavascript(
             "window.bcsBulletin&&window.bcsBulletin.onLocaleChanged('${code.replace("'", "\\'")}')",
             null,
         )
@@ -72,59 +73,17 @@ fun BulletinScreen(
     }
 
     BackHandler(enabled = canGoBack) {
-        webViewRef?.goBack()
+        attachedWebView?.goBack()
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        var isLoading by remember { mutableStateOf(true) }
-
         AndroidView(
             factory = { ctx ->
-                val webView = WebView(ctx).apply {
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                    )
-                    configurator.configure(
-                        webView = this,
-                        scenario = WebViewScenario.BULLETIN,
-                        onExternalUrl = { url ->
-                            try {
-                                ctx.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
-                            } catch (_: Exception) { }
-                        },
-                        bulletinJsBridgeCallbacks = object : BulletinJsBridgeCallbacks {
-                            override fun onBulletinReady(localesJson: String, currentLocale: String) {
-                                onLocalesReady(localesJson, currentLocale)
-                            }
-                        },
-                    )
-                    val configuredClient = webViewClient
-                    webViewClient = object : android.webkit.WebViewClient() {
-                        override fun shouldOverrideUrlLoading(
-                            view: WebView,
-                            request: android.webkit.WebResourceRequest,
-                        ): Boolean = configuredClient.shouldOverrideUrlLoading(view, request)
-
-                        override fun onPageFinished(view: WebView, url: String?) {
-                            configuredClient.onPageFinished(view, url)
-                            canGoBack = view.canGoBack()
-                            isLoading = false
-                        }
-
-                        override fun doUpdateVisitedHistory(
-                            view: WebView,
-                            url: String?,
-                            isReload: Boolean,
-                        ) {
-                            configuredClient.doUpdateVisitedHistory(view, url, isReload)
-                            canGoBack = view.canGoBack()
-                        }
-                    }
-                    webViewRef = this
+                val webView = bulletinHolder.acquire(ctx, homepageUrl).also {
+                    attachedWebView = it
                 }
-
                 SwipeRefreshLayout(ctx).apply {
+                    isEnabled = webView.scrollY == 0
                     webView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
                         isEnabled = scrollY == 0
                     }
@@ -133,24 +92,19 @@ fun BulletinScreen(
                         isRefreshing = false
                     }
                     addView(webView)
-                }.also {
-                    webView.loadUrl(homepageUrl, extraHeaders)
                 }
+            },
+            onRelease = { swipeRefresh ->
+                attachedWebView?.let { webView ->
+                    bulletinHolder.release(webView, swipeRefresh)
+                }
+                attachedWebView = null
             },
             modifier = Modifier.fillMaxSize(),
         )
 
         if (isLoading) {
             CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-        }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            webViewRef?.apply {
-                stopLoading()
-                destroy()
-            }
         }
     }
 }

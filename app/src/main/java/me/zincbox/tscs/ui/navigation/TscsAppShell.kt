@@ -715,7 +715,7 @@ private fun HomeContent(
         )
         TopDestination.BULLETIN -> BulletinScreen(
             catalogRepository = state.catalogRepository,
-            configurator = state.configurator,
+            bulletinHolder = state.mainViewModel.bulletinHolder,
             modifier = modifier,
             onLocalesReady = state.bulletinLocaleState::onLocalesReady,
             pendingLocaleChange = state.bulletinLocaleState.pendingChange,
