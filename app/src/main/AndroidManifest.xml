@@ -41,8 +41,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Deep Link: hsroutes://packages/{packId} -->
-            <!-- Legacy: hsroutes://androidcall/install.html?id={packId} -->
+            <!-- Deep Link: hsroutes:///packages/{packId} -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

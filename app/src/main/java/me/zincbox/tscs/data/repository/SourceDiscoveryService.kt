@@ -351,7 +351,7 @@ class SourceDiscoveryService @Inject constructor(
 
     companion object {
         private const val TAG = "SrcIndex"
-        const val CLIENT_PROTOCOL_VERSION = "2.1"
+        const val CLIENT_PROTOCOL_VERSION = "2.2"
         private const val MAX_INDEX_DEPTH = 5
 
         const val DEFAULT_INDEX_SERVERS =

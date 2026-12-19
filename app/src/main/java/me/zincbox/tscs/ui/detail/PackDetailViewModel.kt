@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -12,7 +11,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.supervisorScope
 import me.zincbox.tscs.core.common.AppLogger
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.Version
@@ -34,7 +32,7 @@ import me.zincbox.tscs.data.dto.PackFileDto
 import me.zincbox.tscs.data.dto.UgcPopEntry
 import me.zincbox.tscs.data.dto.UploaderDto
 import me.zincbox.tscs.data.repository.CatalogRepository
-import me.zincbox.tscs.data.repository.ContentRepository
+import me.zincbox.tscs.data.repository.DetailRepository
 import me.zincbox.tscs.data.repository.DownloadRepository
 import me.zincbox.tscs.data.repository.TelemetryRepository
 import me.zincbox.tscs.data.repository.UgcRepository
@@ -79,7 +77,7 @@ data class PackDetailUiState(
 @HiltViewModel
 class PackDetailViewModel @Inject constructor(
     private val catalogRepo: CatalogRepository,
-    private val contentRepo: ContentRepository,
+    private val detailRepo: DetailRepository,
     private val ugcRepo: UgcRepository,
     private val downloadRepo: DownloadRepository,
     private val inventoryManager: HmmsimInventoryManager,
@@ -97,7 +95,6 @@ class PackDetailViewModel @Inject constructor(
 
     private val _identifier = MutableStateFlow("")
     private val _detailResponse = MutableStateFlow<PackDetailResponse?>(null)
-    private val _descriptionHtml = MutableStateFlow<String?>(null)
     private val _isDetailLoading = MutableStateFlow(true)
     private val _detailError = MutableStateFlow<String?>(null)
 
@@ -117,11 +114,11 @@ class PackDetailViewModel @Inject constructor(
     private val _versionChangeConfirm = MutableStateFlow<PreDownloadAction.ConfirmVersionChange?>(null)
     val versionChangeConfirm: StateFlow<PreDownloadAction.ConfirmVersionChange?> = _versionChangeConfirm
 
+    @Suppress("UNCHECKED_CAST")
     val state: StateFlow<PackDetailUiState> = combine(
         _identifier,
         catalogRepo.state,
         _detailResponse,
-        _descriptionHtml,
         _isDetailLoading,
         _detailError,
         downloadRepo.observeAll(),
@@ -131,19 +128,17 @@ class PackDetailViewModel @Inject constructor(
         prefs.useUgcSource,
         _preciseCanSwitchTrain,
     ) { args ->
-        @Suppress("UNCHECKED_CAST")
         val id = args[0] as String
         val catalog = args[1] as me.zincbox.tscs.data.repository.CatalogState
         val detail = args[2] as PackDetailResponse?
-        val html = args[3] as String?
-        val loading = args[4] as Boolean
-        val error = args[5] as String?
-        val tasks = args[6] as List<DownloadTaskEntity>
-        val inventory = args[7] as me.zincbox.tscs.domain.model.LocalInventory
-        val effective = args[8] as GamePlatform?
-        val english = args[9] as Boolean
-        val ugcEnabled = args[10] as Boolean
-        val preciseSwitch = args[11] as Map<GamePlatform, Boolean>
+        val loading = args[3] as Boolean
+        val error = args[4] as String?
+        val tasks = args[5] as List<DownloadTaskEntity>
+        val inventory = args[6] as me.zincbox.tscs.domain.model.LocalInventory
+        val effective = args[7] as GamePlatform?
+        val english = args[8] as Boolean
+        val ugcEnabled = args[9] as Boolean
+        val preciseSwitch = args[10] as Map<GamePlatform, Boolean>
 
         val pack = catalog.packages[id]
         val uploader = pack?.let { catalog.uploaders[it.uploader] }
@@ -163,7 +158,7 @@ class PackDetailViewModel @Inject constructor(
             detailResponse = detail,
             isDetailLoading = loading,
             detailError = error,
-            descriptionHtml = html,
+            descriptionHtml = detail?.description,
             ugcPop = ugcPop,
             ugcWebUrl = ugcWebUrl,
             platformStates = platformStates,
@@ -204,12 +199,7 @@ class PackDetailViewModel @Inject constructor(
 
         viewModelScope.launch {
             try {
-                supervisorScope {
-                    val detailJob = async { fetchPackDetail(identifier) }
-                    val descJob = async { fetchDescription(identifier) }
-                    detailJob.await()
-                    descJob.await()
-                }
+                fetchPackDetail(identifier)
             } finally {
                 _isDetailLoading.value = false
             }
@@ -217,14 +207,9 @@ class PackDetailViewModel @Inject constructor(
     }
 
     private suspend fun fetchPackDetail(identifier: String) {
-        catalogRepo.fetchPackDetail(identifier)
+        detailRepo.fetchPackDetail(identifier)
             .onSuccess { _detailResponse.value = it }
             .onFailure { _detailError.value = it.toUserFriendlyString() }
-    }
-
-    private suspend fun fetchDescription(identifier: String) {
-        val result = contentRepo.fetchPackDescription(identifier)
-        result.onSuccess { _descriptionHtml.value = it }
     }
 
     private suspend fun reportView(identifier: String) {
@@ -258,7 +243,7 @@ class PackDetailViewModel @Inject constructor(
                         _versionChangeConfirm.value = action
                     }
                 }
-            } catch (e: me.zincbox.tscs.domain.usecase.StorageNotGrantedException) {
+            } catch (_: me.zincbox.tscs.domain.usecase.StorageNotGrantedException) {
                 logger.error(TAG, "Storage permission not granted for download")
             }
         }

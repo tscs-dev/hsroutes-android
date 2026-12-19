@@ -9,6 +9,7 @@
 /.idea/assetWizardSettings.xml
 /.idea/deploymentTargetSelector.xml
 /.cursor/
+/.agents/
 .DS_Store
 /build
 /captures

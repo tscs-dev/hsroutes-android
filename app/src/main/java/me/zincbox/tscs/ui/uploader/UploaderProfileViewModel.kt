@@ -14,7 +14,7 @@ import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
 import me.zincbox.tscs.data.dto.UploaderDto
 import me.zincbox.tscs.data.repository.CatalogRepository
-import me.zincbox.tscs.data.repository.ContentRepository
+import me.zincbox.tscs.data.repository.DetailRepository
 import me.zincbox.tscs.domain.model.RichPack
 import me.zincbox.tscs.domain.usecase.ObserveRichCatalogUseCase
 import javax.inject.Inject
@@ -34,7 +34,7 @@ data class UploaderProfileUiState(
 class UploaderProfileViewModel @Inject constructor(
     observeRichCatalog: ObserveRichCatalogUseCase,
     catalogRepo: CatalogRepository,
-    private val contentRepo: ContentRepository,
+    private val detailRepo: DetailRepository,
     prefs: AppPreferencesDataSource,
     gameDetector: GameEnvironmentDetector,
 ) : ViewModel() {
@@ -84,8 +84,8 @@ class UploaderProfileViewModel @Inject constructor(
         _isLoading.value = true
 
         viewModelScope.launch {
-            contentRepo.fetchUploaderDescription(email)
-                .onSuccess { _descriptionHtml.value = it }
+            detailRepo.fetchUploaderDetail(email)
+                .onSuccess { _descriptionHtml.value = it.description }
             _isLoading.value = false
         }
     }
