@@ -25,7 +25,7 @@ data class LocalPackInfo(
 
 /** Result of the train-switch operation. */
 sealed class SwitchResult {
-    data class Success(val outputFile: File) : SwitchResult()
+    data class Success(@Suppress("unused") val outputFile: File) : SwitchResult()
     data class Error(val message: String) : SwitchResult()
 }
 

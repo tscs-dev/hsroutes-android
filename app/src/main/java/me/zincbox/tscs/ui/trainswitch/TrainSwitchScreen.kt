@@ -2,6 +2,8 @@ package me.zincbox.tscs.ui.trainswitch
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -75,7 +77,6 @@ fun TrainSwitchScreen(
     preSelectedRoutePackId: String?,
     onNavigateBack: () -> Unit,
     onBusyChanged: (Boolean) -> Unit,
-    onLaunchGame: () -> Unit,
     viewModel: TrainSwitchViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
@@ -88,7 +89,39 @@ fun TrainSwitchScreen(
         onBusyChanged(state.isRunning)
     }
 
-    BackHandler(enabled = state.isRunning) { /* blocked */ }
+    var showCancelDialog by rememberSaveable { mutableStateOf(false) }
+
+    // Auto-dismiss the cancel dialog when the task finishes on its own
+    LaunchedEffect(state.isRunning) {
+        if (!state.isRunning) showCancelDialog = false
+    }
+
+    BackHandler(enabled = state.isRunning) { showCancelDialog = true }
+
+    if (showCancelDialog) {
+        AlertDialog(
+            onDismissRequest = { showCancelDialog = false },
+            title = { Text(stringResource(R.string.train_switch_dialog_cancel_title)) },
+            text = { Text(stringResource(R.string.train_switch_dialog_cancel_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showCancelDialog = false
+                    if (state.isRunning) {
+                        viewModel.cancelOperation()
+                        onNavigateBack()
+                    }
+                    // If the task already finished, just dismiss; user will see the result.
+                }) {
+                    Text(stringResource(R.string.train_switch_btn_cancel_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCancelDialog = false }) {
+                    Text(stringResource(R.string.common_btn_cancel))
+                }
+            },
+        )
+    }
 
     Scaffold(
         topBar = {

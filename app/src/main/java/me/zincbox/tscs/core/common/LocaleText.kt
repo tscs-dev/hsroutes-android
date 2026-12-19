@@ -1,14 +1,5 @@
 package me.zincbox.tscs.core.common
 
-import kotlinx.serialization.Serializable
-
-/** Bilingual text pair used throughout the BCS catalog. */
-@Serializable
-data class LocaleText(
-    val lo: String = "",
-    val en: String = ""
-) {
-    fun choose(preferEnglish: Boolean): String =
-        if (preferEnglish && en.isNotBlank()) en else lo
-
-}
+/** Selects the appropriate bilingual string based on user preference. */
+fun chooseBilingual(lo: String, en: String, preferEnglish: Boolean): String =
+    if (preferEnglish && en.isNotBlank()) en else lo

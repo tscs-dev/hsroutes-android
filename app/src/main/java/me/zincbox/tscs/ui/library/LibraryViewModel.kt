@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import me.zincbox.tscs.core.common.GamePlatform
+import me.zincbox.tscs.core.common.chooseBilingual
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
@@ -176,7 +177,7 @@ class LibraryViewModel @Inject constructor(
         // Apply search filter
         val q = query.lowercase().trim()
         val searchedMatched = if (q.isBlank()) pfMatched else pfMatched.filter { rp ->
-            val name = if (english && rp.catalog.nameEn.isNotBlank()) rp.catalog.nameEn else rp.catalog.nameLo
+            val name = chooseBilingual(rp.catalog.nameLo, rp.catalog.nameEn, english)
             name.lowercase().contains(q) || rp.catalog.identifier.lowercase().contains(q) ||
                 rp.catalog.nameSa.lowercase().contains(q)
         }

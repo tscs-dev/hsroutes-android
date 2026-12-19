@@ -51,6 +51,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import kotlinx.coroutines.launch
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.GamePlatform
+import me.zincbox.tscs.core.common.chooseBilingual
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.core.database.InstallMode
 import me.zincbox.tscs.core.webview.WebViewConfigurator
@@ -76,6 +77,7 @@ fun PackDetailScreen(
     LaunchedEffect(identifier) { viewModel.loadPack(identifier) }
     val state by viewModel.state.collectAsState()
     val webSheetAction by viewModel.webSheetAction.collectAsState()
+    val browseOnlyUrl by viewModel.browseOnlyUrl.collectAsState()
     val uninstallConfirm by viewModel.uninstallConfirm.collectAsState()
     val versionChangeConfirm by viewModel.versionChangeConfirm.collectAsState()
 
@@ -159,6 +161,16 @@ fun PackDetailScreen(
         )
     }
 
+    // Browse-only WebView sheet (noFile packs)
+    browseOnlyUrl?.let { url ->
+        PreDownloadWebSheet(
+            url = url,
+            configurator = configurator,
+            onDismiss = { viewModel.dismissBrowseOnly() },
+            onExternalUrl = onExternalUrl,
+        )
+    }
+
     // Version picker sheet
     versionPickerPlatform?.let { platform ->
         val pState = currentState.platformStates[platform]
@@ -178,7 +190,7 @@ fun PackDetailScreen(
 
     val pack = currentState.catalogPack
     val name = if (pack != null) {
-        if (currentState.preferEnglish && pack.nameEn.isNotBlank()) pack.nameEn else pack.nameLo
+        chooseBilingual(pack.nameLo, pack.nameEn, currentState.preferEnglish)
     } else ""
 
     // Declare scroll-related state BEFORE the showComments early-return so
@@ -227,7 +239,7 @@ fun PackDetailScreen(
     val ugcAvailable = ugcWebUrl != null
 
     val uploaderName = uploader?.let {
-        if (currentState.preferEnglish && it.nameEn.isNotBlank()) it.nameEn else it.nameLo
+        chooseBilingual(it.nameLo, it.nameEn, currentState.preferEnglish)
     }
     val platformBadges = remember(currentState.platformStates) {
         currentState.platformStates.map { (platform, ps) ->

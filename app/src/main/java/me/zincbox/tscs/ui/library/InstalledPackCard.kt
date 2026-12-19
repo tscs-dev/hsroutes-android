@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.GamePlatform
+import me.zincbox.tscs.core.common.chooseBilingual
 import me.zincbox.tscs.core.storage.ParsedLocalFile
 import me.zincbox.tscs.domain.model.PlatformLocalState
 import me.zincbox.tscs.domain.model.RichPack
@@ -62,11 +63,7 @@ fun InstalledPackCard(
     val colors = MaterialTheme.colorScheme
     val dividerColor = colors.outlineVariant.copy(alpha = 0.6f)
 
-    val name = if (preferEnglish && pack.catalog.nameEn.isNotBlank()) {
-        pack.catalog.nameEn
-    } else {
-        pack.catalog.nameLo
-    }
+    val name = chooseBilingual(pack.catalog.nameLo, pack.catalog.nameEn, preferEnglish)
 
     val platformsToShow = pack.platformStates.filter { (_, ps) ->
         ps.localFiles.isNotEmpty() || ps.switchedRoutes.isNotEmpty()

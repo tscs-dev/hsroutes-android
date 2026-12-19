@@ -291,6 +291,9 @@
     <string name="train_switch_search_placeholder">파일 검색…</string>
     <string name="train_switch_dialog_busy_title">작업 진행 중</string>
     <string name="train_switch_dialog_busy_message">작업이 진행 중입니다. 완료될 때까지 기다린 후 다시 시도해 주세요.</string>
+    <string name="train_switch_dialog_cancel_title">작업을 취소하시겠습니까?</string>
+    <string name="train_switch_dialog_cancel_message">작업이 아직 진행 중입니다. 취소하고 돌아가시겠습니까?</string>
+    <string name="train_switch_btn_cancel_confirm">작업 취소</string>
     <string name="common_btn_next">다음</string>
     <string name="common_btn_back">이전</string>
     <string name="common_btn_done">완료</string>

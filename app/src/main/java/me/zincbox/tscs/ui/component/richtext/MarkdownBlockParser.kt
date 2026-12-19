@@ -305,8 +305,8 @@ private sealed class InlineNode {
 
     class Text(var content: String) : InlineNode()
     class Code(val content: String) : InlineNode()
-    class Emph(val strong: Boolean, val head: InlineNode?, val tail: InlineNode?) : InlineNode()
-    class Link(val url: String, val head: InlineNode?, val tail: InlineNode?) : InlineNode()
+    class Emph(val strong: Boolean, val head: InlineNode?) : InlineNode()
+    class Link(val url: String, val head: InlineNode?) : InlineNode()
 }
 
 private class InlineList {
@@ -539,8 +539,7 @@ private fun lookForLinkOrImage(
     if (safeUrl != null) {
         // 行内图片保留原降级语义：若 alt 为空显示 "image"
         val finalHead = if (cur.isImage && childHead == null) InlineNode.Text("image") else childHead
-        val finalTail = if (cur.isImage && childHead == null) finalHead else childTail
-        nodes.replaceWith(cur.node, InlineNode.Link(safeUrl, finalHead, finalTail))
+        nodes.replaceWith(cur.node, InlineNode.Link(safeUrl, finalHead))
     } else {
         // URL 不安全：保留纯文本内容，丢弃链接
         if (childHead != null) {
@@ -666,20 +665,17 @@ private fun processEmphasis(nodes: InlineList, stack: DelimStack, stackBottom: D
         val firstInside = found.node.next
         val lastInside = closer.node.prev
         val emphHead: InlineNode?
-        val emphTail: InlineNode?
         if (firstInside != null && firstInside !== closer.node && lastInside != null) {
             firstInside.prev = null
             lastInside.next = null
             found.node.next = closer.node
             closer.node.prev = found.node
             emphHead = firstInside
-            emphTail = lastInside
         } else {
             emphHead = null
-            emphTail = null
         }
 
-        val emphNode = InlineNode.Emph(strong = use == 2, head = emphHead, tail = emphTail)
+        val emphNode = InlineNode.Emph(strong = use == 2, head = emphHead)
         // 插入到 found.node 之后、closer.node 之前
         emphNode.prev = found.node
         emphNode.next = closer.node

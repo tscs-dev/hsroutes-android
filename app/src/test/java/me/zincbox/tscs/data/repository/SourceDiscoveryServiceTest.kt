@@ -4,7 +4,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import me.zincbox.tscs.core.common.LocaleText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -34,7 +33,7 @@ class SourceDiscoveryServiceTest {
         """)
 
         assertEquals("https://second.example.com", parsed.activeSource?.apiUrl)
-        assertEquals("Second", parsed.activeSource?.name?.lo)
+        assertEquals("Second", parsed.activeSource?.nameLo)
         assertEquals("httpBasicAuth", parsed.activeSource?.apiType)
         assertEquals("https://ugc.example.com", parsed.endpoints.ugcServer)
         assertEquals("https://telemetry.example.com", parsed.endpoints.telemetryServer)
@@ -95,7 +94,7 @@ class SourceDiscoveryServiceTest {
         """)
 
         assertEquals("https://s.com", parsed.activeSource?.apiUrl)
-        assertEquals("", parsed.activeSource?.name?.lo)
+        assertEquals("", parsed.activeSource?.nameLo)
         assertEquals("httpSimple", parsed.activeSource?.apiType)
         assertNull(parsed.endpoints.ugcServer)
     }
@@ -131,10 +130,8 @@ class SourceDiscoveryServiceTest {
                 "Index" -> if (apiUrl.isNotBlank()) indexUrls.add(apiUrl)
                 "Source" -> activeSource = ActiveSource(
                     apiUrl = apiUrl,
-                    name = LocaleText(
-                        lo = obj["Name_LO"]?.jsonPrimitive?.content ?: "",
-                        en = obj["Name_EN"]?.jsonPrimitive?.content ?: "",
-                    ),
+                    nameLo = obj["Name_LO"]?.jsonPrimitive?.content ?: "",
+                    nameEn = obj["Name_EN"]?.jsonPrimitive?.content ?: "",
                     apiType = obj["APIType"]?.jsonPrimitive?.content ?: "httpSimple",
                 )
                 "UGC" -> ugcServer = apiUrl

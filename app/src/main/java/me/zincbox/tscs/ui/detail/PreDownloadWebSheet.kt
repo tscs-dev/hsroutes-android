@@ -35,27 +35,29 @@ import me.zincbox.tscs.core.webview.WebViewConfigurator
 import me.zincbox.tscs.core.webview.WebViewScenario
 import me.zincbox.tscs.core.webview.enforceLightContent
 import me.zincbox.tscs.domain.model.EnqueueParams
-import me.zincbox.tscs.domain.model.WebSheetMode
 
 /**
  * Bottom-sheet that hosts a WebView for pre-download interactions:
- * source selection, guided download, autoOpen preview, or forceView.
+ * source selection, guided download, autoOpen preview, forceView, or browse-only.
  *
  * The sheet intercepts download triggers (DownloadListener, `bcs://startDownload`,
  * `bcs_hint_start_download`) and reports them via [onDownloadIntercepted].
  *
- * For [WebSheetMode.AUTO_OPEN], a "Continue Download" button is shown at the
+ * For [me.zincbox.tscs.domain.model.WebSheetMode.AUTO_OPEN], a "Continue Download" button is shown at the
  * bottom, which triggers [onContinueDownload] with the original `fileUrl`.
+ *
+ * When [params] is `null`, the sheet operates in browse-only mode (for `noFile`
+ * packs): download interception is disabled and no "Continue" button is shown.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PreDownloadWebSheet(
     url: String,
-    params: EnqueueParams,
-    showContinueButton: Boolean,
+    params: EnqueueParams? = null,
+    showContinueButton: Boolean = false,
     configurator: WebViewConfigurator,
-    onDownloadIntercepted: (url: String, cookie: String?, referer: String?, userAgent: String?) -> Unit,
-    onContinueDownload: (EnqueueParams) -> Unit,
+    onDownloadIntercepted: (url: String, cookie: String?, referer: String?, userAgent: String?) -> Unit = { _, _, _, _ -> },
+    onContinueDownload: (EnqueueParams) -> Unit = {},
     onDismiss: () -> Unit,
     onExternalUrl: (String) -> Unit,
 ) {
@@ -101,22 +103,36 @@ fun PreDownloadWebSheet(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                             )
 
-                            configurator.configure(
-                                webView = this,
-                                scenario = WebViewScenario.PRE_DOWNLOAD,
-                                onDownloadIntercepted = { dlUrl, cookie, referer, userAgent ->
-                                    // For bcs://startDownload with empty URL, use the original file URL
-                                    val resolvedUrl = dlUrl.ifBlank { params.entryDownloadUrl }
-                                    onDownloadIntercepted(resolvedUrl, cookie, referer, userAgent)
-                                },
-                                onExternalUrl = onExternalUrl,
-                                onPageStarted = { isLoading = true },
-                                onPageFinished = { isLoading = false },
-                                onRenderProcessGone = { _ ->
-                                    webView = null
-                                    isLoading = false
-                                },
-                            )
+                            if (params != null) {
+                                configurator.configure(
+                                    webView = this,
+                                    scenario = WebViewScenario.PRE_DOWNLOAD,
+                                    onDownloadIntercepted = { dlUrl, cookie, referer, userAgent ->
+                                        val resolvedUrl = dlUrl.ifBlank { params.entryDownloadUrl }
+                                        onDownloadIntercepted(resolvedUrl, cookie, referer, userAgent)
+                                    },
+                                    onExternalUrl = onExternalUrl,
+                                    onPageStarted = { isLoading = true },
+                                    onPageFinished = { isLoading = false },
+                                    onRenderProcessGone = { _ ->
+                                        webView = null
+                                        isLoading = false
+                                    },
+                                )
+                            } else {
+                                // Browse-only mode (noFile packs): no download interception
+                                configurator.configure(
+                                    webView = this,
+                                    scenario = WebViewScenario.BULLETIN,
+                                    onExternalUrl = onExternalUrl,
+                                    onPageStarted = { isLoading = true },
+                                    onPageFinished = { isLoading = false },
+                                    onRenderProcessGone = { _ ->
+                                        webView = null
+                                        isLoading = false
+                                    },
+                                )
+                            }
 
                             loadUrl(url, extraHeaders)
                             // Factory runs before the view is attached. Chromium
@@ -131,7 +147,7 @@ fun PreDownloadWebSheet(
             }
 
             // "Continue Download" button — only for AUTO_OPEN mode
-            if (showContinueButton) {
+            if (showContinueButton && params != null) {
                 Button(
                     onClick = { onContinueDownload(params) },
                     modifier = Modifier

@@ -10,7 +10,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import me.zincbox.tscs.BuildConfig
 import me.zincbox.tscs.core.common.AppLogger
-import me.zincbox.tscs.core.common.LocaleText
 import me.zincbox.tscs.core.common.Version
 import me.zincbox.tscs.core.crypto.IndexSignatureVerifier
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
@@ -37,7 +36,8 @@ data class SourceDiscoveryResult(
 
 data class ActiveSource(
     val apiUrl: String,
-    val name: LocaleText = LocaleText(),
+    val nameLo: String = "",
+    val nameEn: String = "",
     val apiType: String = "httpSimple",
 )
 
@@ -184,10 +184,8 @@ class SourceDiscoveryService @Inject constructor(
                         "Source" -> {
                             activeSource = ActiveSource(
                                 apiUrl = apiUrl,
-                                name = LocaleText(
-                                    lo = obj.stringOrNull("Name_LO") ?: "",
-                                    en = obj.stringOrNull("Name_EN") ?: "",
-                                ),
+                                nameLo = obj.stringOrNull("Name_LO") ?: "",
+                                nameEn = obj.stringOrNull("Name_EN") ?: "",
                                 apiType = obj.stringOrNull("APIType") ?: "httpSimple",
                             )
                             logger.debug(TAG, "  Source → $apiUrl (overwrites previous)")
@@ -300,6 +298,7 @@ class SourceDiscoveryService @Inject constructor(
      * Floors semantics: each key V means "for clients with version <= V, show this".
      * So we find all keys where `currentVersion <= key`, then pick the smallest key.
      */
+    @Suppress("SameParameterValue")
     private fun findMatchingFloor(floorsObj: JsonObject?, currentVersionStr: String): FloorInfo? {
         if (floorsObj == null) return null
         val currentVersion = try {

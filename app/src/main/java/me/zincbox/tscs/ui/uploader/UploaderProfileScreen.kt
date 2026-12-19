@@ -67,6 +67,7 @@ import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import kotlinx.coroutines.delay
 import me.zincbox.tscs.R
+import me.zincbox.tscs.core.common.chooseBilingual
 import me.zincbox.tscs.ui.component.AVATAR_PALETTE
 import me.zincbox.tscs.ui.component.PackCard
 import me.zincbox.tscs.ui.component.ZoomImageDialog
@@ -92,7 +93,7 @@ fun UploaderProfileScreen(
 
     val uploader = state.uploader
     val displayName = if (uploader != null) {
-        if (state.preferEnglish && uploader.nameEn.isNotBlank()) uploader.nameEn else uploader.nameLo
+        chooseBilingual(uploader.nameLo, uploader.nameEn, state.preferEnglish)
     } else {
         email
     }

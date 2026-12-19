@@ -121,7 +121,7 @@ class CatalogRepository @Inject constructor(
     // ── Catalog sync (ETag-based) ──────────────────────────────────
 
     sealed class SyncResult {
-        data class Fresh(val response: CatalogResponse, val etag: String?) : SyncResult()
+        data class Fresh(val response: CatalogResponse) : SyncResult()
         data class NotModified(val cachedResponse: CatalogResponse?) : SyncResult()
         data class Error(val message: String, val cause: Throwable? = null) : SyncResult()
     }
@@ -164,7 +164,7 @@ class CatalogRepository @Inject constructor(
                         updateCatalog(catalog, isOffline = false)
                         snapshotCache.writeSnapshot(catalog, etag)
                         logger.info(TAG, "New catalog: ${catalog.packages.size} packages, ${catalog.uploaders.size} uploaders, ETag=$etag")
-                        SyncResult.Fresh(catalog, etag)
+                        SyncResult.Fresh(catalog)
                     }
                     else -> {
                         val msg = "HTTP ${response.code}: ${response.message}"

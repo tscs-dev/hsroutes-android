@@ -291,6 +291,9 @@
     <string name="train_switch_search_placeholder">ファイルを検索…</string>
     <string name="train_switch_dialog_busy_title">処理を実行中</string>
     <string name="train_switch_dialog_busy_message">現在処理を実行中です。完了するまでお待ちください。</string>
+    <string name="train_switch_dialog_cancel_title">処理を中止しますか？</string>
+    <string name="train_switch_dialog_cancel_message">処理がまだ実行中です。中止して戻りますか？</string>
+    <string name="train_switch_btn_cancel_confirm">処理を中止</string>
     <string name="common_btn_next">次へ</string>
     <string name="common_btn_back">戻る</string>
     <string name="common_btn_done">完了</string>

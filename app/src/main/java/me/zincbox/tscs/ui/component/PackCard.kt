@@ -32,6 +32,7 @@ import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import me.zincbox.tscs.core.common.GamePlatform
+import me.zincbox.tscs.core.common.chooseBilingual
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.domain.model.PlatformLocalState
 import me.zincbox.tscs.domain.model.RichPack
@@ -52,14 +53,13 @@ fun PackCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val name = if (preferEnglish && pack.catalog.nameEn.isNotBlank())
-        pack.catalog.nameEn else pack.catalog.nameLo
+    val name = chooseBilingual(pack.catalog.nameLo, pack.catalog.nameEn, preferEnglish)
     val isRepost = pack.catalog.originLo.isNotBlank() || pack.catalog.originEn.isNotBlank()
     val author = if (isRepost) {
-        if (preferEnglish && pack.catalog.originEn.isNotBlank()) pack.catalog.originEn else pack.catalog.originLo
+        chooseBilingual(pack.catalog.originLo, pack.catalog.originEn, preferEnglish)
     } else {
         pack.uploader?.let {
-            if (preferEnglish && it.nameEn.isNotBlank()) it.nameEn else it.nameLo
+            chooseBilingual(it.nameLo, it.nameEn, preferEnglish)
         } ?: pack.catalog.uploader
     }
 

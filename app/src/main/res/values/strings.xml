@@ -296,6 +296,9 @@
     <string name="train_switch_search_placeholder">Search files…</string>
     <string name="train_switch_dialog_busy_title">Operation in progress</string>
     <string name="train_switch_dialog_busy_message">Please wait for the current operation to finish before proceeding.</string>
+    <string name="train_switch_dialog_cancel_title">Cancel operation?</string>
+    <string name="train_switch_dialog_cancel_message">The operation is still running. Are you sure you want to cancel and go back?</string>
+    <string name="train_switch_btn_cancel_confirm">Cancel operation</string>
     <string name="common_btn_next">Next</string>
     <string name="common_btn_back">Back</string>
     <string name="common_btn_done">Done</string>

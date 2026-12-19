@@ -39,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import me.zincbox.tscs.R
+import me.zincbox.tscs.core.common.chooseBilingual
 import me.zincbox.tscs.domain.model.RichPack
 import me.zincbox.tscs.ui.component.LegacyAppBanner
 
@@ -422,4 +423,4 @@ private val RichPack.localLastModifiedMillis: Long
     } ?: 0L
 
 private fun RichPack.displayName(preferEnglish: Boolean): String =
-    if (preferEnglish && catalog.nameEn.isNotBlank()) catalog.nameEn else catalog.nameLo
+    chooseBilingual(catalog.nameLo, catalog.nameEn, preferEnglish)

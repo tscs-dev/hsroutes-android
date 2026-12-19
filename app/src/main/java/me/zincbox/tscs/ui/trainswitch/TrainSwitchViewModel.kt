@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.zincbox.tscs.core.common.GamePlatform
+import me.zincbox.tscs.core.common.chooseBilingual
 import me.zincbox.tscs.core.common.toUserFriendlyString
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.storage.ExternalWorkspace
@@ -79,10 +80,10 @@ class TrainSwitchViewModel @Inject constructor(
         val inspected = result as? ZipInspectResult.Inspected
 
         val catalogPack = catalogPacks[bcs.packId]
-        val displayName = when {
-            english && catalogPack != null && catalogPack.nameEn.isNotBlank() -> catalogPack.nameEn
-            catalogPack != null && catalogPack.nameLo.isNotBlank() -> catalogPack.nameLo
-            else -> bcs.packId
+        val displayName = if (catalogPack != null) {
+            chooseBilingual(catalogPack.nameLo, catalogPack.nameEn, english).ifBlank { bcs.packId }
+        } else {
+            bcs.packId
         }
 
         return LocalPackInfo(
@@ -117,10 +118,6 @@ class TrainSwitchViewModel @Inject constructor(
             val updated = if (trainName in current) current - trainName else current + trainName
             it.copy(selectedTrains = updated)
         }
-    }
-
-    fun removeTrain(trainName: String) {
-        _state.update { it.copy(selectedTrains = it.selectedTrains - trainName) }
     }
 
     fun goToStep(step: Int) {

@@ -32,7 +32,7 @@ class ImportExternalZipUseCase @Inject constructor(
     private val inventoryManager: HmmsimInventoryManager,
 ) {
     sealed class ImportResult {
-        data class Success(val targetFile: File) : ImportResult()
+        data class Success(@Suppress("unused") val targetFile: File) : ImportResult()
         data class NeedOverwriteConfirm(val existingFileName: String) : ImportResult()
         data class InvalidZip(val reason: String) : ImportResult()
         data class Error(val message: String) : ImportResult()

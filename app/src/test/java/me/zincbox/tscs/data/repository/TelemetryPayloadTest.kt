@@ -145,6 +145,7 @@ class TelemetryPayloadTest {
 
     // ── Helpers ───────────────────────────────────────────────────
 
+    @Suppress("SameParameterValue")
     private fun buildCommon(type: String): JsonObject = buildJsonObject {
         putCommonFields(type)
     }
@@ -162,6 +163,7 @@ class TelemetryPayloadTest {
     private fun JsonObject.str(key: String): String =
         (this[key] as kotlinx.serialization.json.JsonPrimitive).content
 
+    @Suppress("SameParameterValue")
     private fun JsonObject.int(key: String): Int =
         (this[key] as kotlinx.serialization.json.JsonPrimitive).content.toInt()
 

@@ -48,7 +48,7 @@ import kotlin.time.Duration.Companion.milliseconds
 /** Outcome of a single download-transfer attempt. */
 sealed class TransferResult {
     data object Success : TransferResult()
-    data class Failed(val message: String, val retryable: Boolean = true) : TransferResult()
+    data class Failed(val message: String, @Suppress("unused") val retryable: Boolean = true) : TransferResult()
     data object Paused : TransferResult()
 }
 
@@ -399,7 +399,7 @@ class PackTransferExecutor @Inject constructor(
         val retryResponse = retryCall.execute()
         logger.debug(TAG, "[${task.packId}] Retry response: HTTP ${retryResponse.code}")
         return retryResponse.use { retryResp ->
-            validateResponseCode(retryResp, task.packId)
+            validateResponseCode(retryResp)
             retryResp.header("ETag")?.let { etag ->
                 downloadRepo.updateEtag(task.packId, task.platform, etag)
             }
@@ -408,7 +408,7 @@ class PackTransferExecutor @Inject constructor(
     }
 
     /** Validates that a response has an acceptable status code. */
-    private fun validateResponseCode(resp: okhttp3.Response, packId: String) {
+    private fun validateResponseCode(resp: okhttp3.Response) {
         when (resp.code) {
             200, 206 -> { /* OK */ }
             else -> {

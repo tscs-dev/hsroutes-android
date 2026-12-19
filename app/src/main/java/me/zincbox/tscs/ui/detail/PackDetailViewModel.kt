@@ -110,6 +110,8 @@ class PackDetailViewModel @Inject constructor(
     // Download action UI state
     private val _webSheetAction = MutableStateFlow<PreDownloadAction.ShowWebSheet?>(null)
     val webSheetAction: StateFlow<PreDownloadAction.ShowWebSheet?> = _webSheetAction
+    private val _browseOnlyUrl = MutableStateFlow<String?>(null)
+    val browseOnlyUrl: StateFlow<String?> = _browseOnlyUrl
     private val _uninstallConfirm = MutableStateFlow<Pair<String, GamePlatform>?>(null)
     val uninstallConfirm: StateFlow<Pair<String, GamePlatform>?> = _uninstallConfirm
     private val _versionChangeConfirm = MutableStateFlow<PreDownloadAction.ConfirmVersionChange?>(null)
@@ -251,7 +253,7 @@ class PackDetailViewModel @Inject constructor(
                 when (action) {
                     is PreDownloadAction.DirectEnqueue -> enqueueDownload(action.params)
                     is PreDownloadAction.ShowWebSheet -> _webSheetAction.value = action
-                    is PreDownloadAction.BrowseOnly -> { /* handled by UI layer */ }
+                    is PreDownloadAction.BrowseOnly -> _browseOnlyUrl.value = action.homepageUrl
                     is PreDownloadAction.ConfirmVersionChange -> {
                         _versionChangeConfirm.value = action
                     }
@@ -391,6 +393,10 @@ class PackDetailViewModel @Inject constructor(
 
     fun dismissWebSheet() {
         _webSheetAction.value = null
+    }
+
+    fun dismissBrowseOnly() {
+        _browseOnlyUrl.value = null
     }
 
     /** Triggers precise canSwitchTrain check via [ZipInspectionCache]. */

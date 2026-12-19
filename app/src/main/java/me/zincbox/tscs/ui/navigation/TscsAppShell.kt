@@ -355,7 +355,6 @@ private fun CompactShell(state: ShellState) {
             configurator = state.configurator,
             onExternalUrl = { url -> openExternalUrl(context, url) },
             onTrainSwitchBusyChanged = state.onTrainSwitchBusyChanged,
-            onLaunchGame = state.launchGame,
             onNavigateToTrainSwitch = { packId -> navController.navigate(Routes.trainSwitch(packId)) },
             onRequestFullReload = state.onRequestFullReload,
         )
@@ -412,7 +411,6 @@ private fun WideShell(state: ShellState) {
                         configurator = state.configurator,
                         onExternalUrl = { url -> openExternalUrl(context, url) },
                         onTrainSwitchBusyChanged = state.onTrainSwitchBusyChanged,
-                        onLaunchGame = state.launchGame,
                         onNavigateToTrainSwitch = { packId -> navigateReplacingDetail(Routes.trainSwitch(packId)) },
                         onRequestFullReload = state.onRequestFullReload,
                     )
@@ -500,7 +498,6 @@ private fun NavGraphBuilder.commonRoutes(
     configurator: WebViewConfigurator,
     onExternalUrl: (String) -> Unit,
     onTrainSwitchBusyChanged: (Boolean) -> Unit,
-    onLaunchGame: () -> Unit,
     onNavigateToTrainSwitch: (String?) -> Unit,
     onRequestFullReload: () -> Unit,
 ) {
@@ -540,7 +537,6 @@ private fun NavGraphBuilder.commonRoutes(
             preSelectedRoutePackId = packId,
             onNavigateBack = { navController.popBackStack() },
             onBusyChanged = onTrainSwitchBusyChanged,
-            onLaunchGame = onLaunchGame,
         )
     }
     composable(Routes.CACHE_MANAGEMENT) {
