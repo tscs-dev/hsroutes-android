@@ -43,6 +43,10 @@ internal class LogEngine(
         }
     }
 
+    fun flush() {
+        flushSinks()
+    }
+
     fun close() {
         val shouldClose = synchronized(lifecycleLock) { running.compareAndSet(true, false) }
         if (!shouldClose) return

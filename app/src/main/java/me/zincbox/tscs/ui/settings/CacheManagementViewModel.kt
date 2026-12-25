@@ -21,12 +21,19 @@ import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.storage.ExternalWorkspace
 import me.zincbox.tscs.core.storage.ZipInspectionCache
 import me.zincbox.tscs.data.cache.CatalogSnapshotCache
+import me.zincbox.tscs.data.diagnostics.DiagnosticLogUploader
+import me.zincbox.tscs.data.diagnostics.LogUploadOutcome
 import me.zincbox.tscs.data.repository.CatalogRepository
 import me.zincbox.tscs.data.repository.DownloadRepository
 import me.zincbox.tscs.di.HqDiskCache
 import me.zincbox.tscs.di.LqDiskCache
 import java.io.File
 import javax.inject.Inject
+
+data class LogUploadUiState(
+    val isUploading: Boolean = false,
+    val outcome: LogUploadOutcome? = null,
+)
 
 data class CacheUiState(
     val lqImageCacheBytes: Long = 0L,
@@ -55,11 +62,15 @@ class CacheManagementViewModel @Inject constructor(
     private val zipInspectionCache: ZipInspectionCache,
     private val downloadRepository: DownloadRepository,
     private val workspace: ExternalWorkspace,
+    private val logUploader: DiagnosticLogUploader,
     catalogRepository: CatalogRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(CacheUiState())
     val state: StateFlow<CacheUiState> = _state.asStateFlow()
+
+    private val _logUploadState = MutableStateFlow(LogUploadUiState())
+    val logUploadState: StateFlow<LogUploadUiState> = _logUploadState.asStateFlow()
 
     val canSendLogs: StateFlow<Boolean> = catalogRepository.state
         .map { !it.endpoints.telemetryServer.isNullOrBlank() }
@@ -144,8 +155,17 @@ class CacheManagementViewModel @Inject constructor(
         }
     }
 
-    fun sendDiagnosticLogs(@Suppress("UNUSED_PARAMETER") token: String) {
-        // Upload is implemented in a later step.
+    fun sendDiagnosticLogs(token: String) {
+        if (_logUploadState.value.isUploading) return
+        viewModelScope.launch {
+            _logUploadState.value = LogUploadUiState(isUploading = true)
+            val outcome = logUploader.upload(token)
+            _logUploadState.value = LogUploadUiState(isUploading = false, outcome = outcome)
+        }
+    }
+
+    fun consumeLogUploadOutcome() {
+        _logUploadState.value = _logUploadState.value.copy(outcome = null)
     }
 
     private fun measureAllCaches(): CacheUiState {

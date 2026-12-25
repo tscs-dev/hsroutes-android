@@ -26,17 +26,28 @@ class HmmsimInventoryManager @Inject constructor(
     private val _inventory = MutableStateFlow(LocalInventory.EMPTY)
     val inventory: StateFlow<LocalInventory> = _inventory.asStateFlow()
 
+    @Volatile
+    var lastScanSucceeded: Boolean = false
+        private set
+
     /**
      * Re-scans both directories on [Dispatchers.IO] and publishes
      * a new [LocalInventory] snapshot.
      */
     suspend fun refresh() = withContext(Dispatchers.IO) {
+        workspace.ensureDirectories()
         val h2Dir = workspace.getHmmsimDir()
         val hlDir = workspace.getLegacyDownloadDir()
         val h2Files = scanDirectory(h2Dir, GamePlatform.HMMSIM)
         val hlFiles = scanDirectory(hlDir, GamePlatform.HMMSIM_LEGACY)
+        if (h2Files == null || hlFiles == null) {
+            lastScanSucceeded = false
+            log.warn("Inventory scan failed: H2={}, HL={}", h2Files != null, hlFiles != null)
+            return@withContext
+        }
         val inventory = LocalInventory.from(h2Files + hlFiles)
         _inventory.value = inventory
+        lastScanSucceeded = true
 
         val h2Bcs = h2Files.count { it is ParsedLocalFile.ManagedBcs }
         val hlBcs = hlFiles.count { it is ParsedLocalFile.ManagedBcs }
@@ -56,15 +67,20 @@ class HmmsimInventoryManager @Inject constructor(
             ".nomedia", ".bcs_identity", ".bcs_id_v2",
         )
 
-        internal fun scanDirectory(dir: File, platform: GamePlatform): List<ParsedLocalFile> {
+        internal fun scanDirectory(dir: File, platform: GamePlatform): List<ParsedLocalFile>? {
             if (!dir.isDirectory) {
                 log.debug("Scan skipped (not a directory): {} ({})", platform.apiName, dir.absolutePath)
-                return emptyList()
+                return null
             }
-            val files = dir.listFiles()
+            val files = try {
+                dir.listFiles()
+            } catch (e: Exception) {
+                log.warn("Cannot list directory: {} ({})", platform.apiName, dir.absolutePath, e)
+                return null
+            }
             if (files == null) {
                 log.warn("Cannot list directory: {} ({})", platform.apiName, dir.absolutePath)
-                return emptyList()
+                return null
             }
             return files.mapNotNull { file ->
                 if (!file.isFile) return@mapNotNull null

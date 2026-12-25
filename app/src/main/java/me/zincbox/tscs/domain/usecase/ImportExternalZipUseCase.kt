@@ -6,11 +6,15 @@ import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.storage.ExternalWorkspace
+import me.zincbox.tscs.core.storage.FilenameCodec
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
 import me.zincbox.tscs.core.storage.ZipInspectResult
 import me.zincbox.tscs.core.storage.ZipInspectionCache
+import me.zincbox.tscs.data.telemetry.RemovalReason
+import me.zincbox.tscs.data.telemetry.Telemetry
 import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
@@ -31,6 +35,7 @@ class ImportExternalZipUseCase @Inject constructor(
     private val workspace: ExternalWorkspace,
     private val inspectionCache: ZipInspectionCache,
     private val inventoryManager: HmmsimInventoryManager,
+    private val telemetry: Telemetry,
 ) {
     private val log = AppLog.logger<ImportExternalZipUseCase>()
 
@@ -219,7 +224,11 @@ class ImportExternalZipUseCase @Inject constructor(
 
         val targetFile = File(workspace.getHmmsimDir(), fileName)
         if (overwrite && targetFile.exists()) {
-            targetFile.delete()
+            val previouslyParsed = FilenameCodec.parse(targetFile, GamePlatform.HMMSIM)
+            val deleted = targetFile.delete()
+            if (deleted) {
+                telemetry.recordFilesRemoved(listOf(previouslyParsed), RemovalReason.OTHER)
+            }
         }
         if (targetFile.exists()) {
             return ImportResult.NeedOverwriteConfirm(fileName)

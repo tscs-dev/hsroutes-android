@@ -43,12 +43,15 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +67,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import me.zincbox.tscs.R
+import me.zincbox.tscs.data.diagnostics.LogUploadOutcome
 import me.zincbox.tscs.ui.theme.AppBarTeal
 import me.zincbox.tscs.ui.theme.OnAppBarTeal
 
@@ -75,8 +79,25 @@ fun CacheManagementScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val canSendLogs by viewModel.canSendLogs.collectAsState()
+    val logUploadState by viewModel.logUploadState.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
     var showClearLogsDialog by remember { mutableStateOf(false) }
     var showSendLogsSheet by remember { mutableStateOf(false) }
+
+    val uploadOutcomeMessage = when (logUploadState.outcome) {
+        LogUploadOutcome.SUCCESS -> stringResource(R.string.cache_logs_upload_success)
+        LogUploadOutcome.NO_LOGS -> stringResource(R.string.cache_logs_upload_no_logs)
+        LogUploadOutcome.UNAUTHORIZED -> stringResource(R.string.cache_logs_upload_unauthorized)
+        LogUploadOutcome.TOO_LARGE -> stringResource(R.string.cache_logs_upload_too_large)
+        LogUploadOutcome.FAILED -> stringResource(R.string.cache_logs_upload_failed)
+        null -> null
+    }
+    LaunchedEffect(uploadOutcomeMessage) {
+        if (uploadOutcomeMessage != null) {
+            snackbarHostState.showSnackbar(uploadOutcomeMessage)
+            viewModel.consumeLogUploadOutcome()
+        }
+    }
 
     if (showClearLogsDialog) {
         AlertDialog(
@@ -128,6 +149,7 @@ fun CacheManagementScreen(
                 ),
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier,
     ) { innerPadding ->
         Column(
@@ -219,6 +241,7 @@ fun CacheManagementScreen(
                 Spacer(Modifier.height(4.dp))
                 FilledTonalButton(
                     onClick = { showSendLogsSheet = true },
+                    enabled = !logUploadState.isUploading,
                     modifier = Modifier
                         .padding(horizontal = 16.dp)
                         .fillMaxWidth(),
@@ -230,7 +253,15 @@ fun CacheManagementScreen(
                         modifier = Modifier.size(ButtonDefaults.IconSize),
                     )
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                    Text(stringResource(R.string.cache_logs_send))
+                    Text(
+                        stringResource(
+                            if (logUploadState.isUploading) {
+                                R.string.cache_logs_sending
+                            } else {
+                                R.string.cache_logs_send
+                            },
+                        )
+                    )
                 }
             }
 

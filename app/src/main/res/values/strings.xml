@@ -273,6 +273,12 @@
     <string name="cache_logs_clear_title">Clear diagnostic logs?</string>
     <string name="cache_logs_clear_message">This will delete the current session log and all archived startup logs. This cannot be undone.</string>
     <string name="cache_logs_clear_confirm">Clear</string>
+    <string name="cache_logs_sending">Sending…</string>
+    <string name="cache_logs_upload_success">Diagnostic logs sent</string>
+    <string name="cache_logs_upload_failed">Failed to send diagnostic logs</string>
+    <string name="cache_logs_upload_unauthorized">Access token is invalid or expired</string>
+    <string name="cache_logs_upload_too_large">Log archive is too large to send</string>
+    <string name="cache_logs_upload_no_logs">No logs to send</string>
 
     <!-- OSS Licenses Screen -->
     <string name="oss_licenses_title">Open-source software licenses</string>

@@ -269,6 +269,12 @@
     <string name="cache_logs_clear_title">診断ログを削除しますか？</string>
     <string name="cache_logs_clear_message">現在のセッションのログとすべてのアーカイブ済み起動ログが削除されます。この操作は元に戻せません。</string>
     <string name="cache_logs_clear_confirm">削除</string>
+    <string name="cache_logs_sending">送信中…</string>
+    <string name="cache_logs_upload_success">診断ログを送信しました</string>
+    <string name="cache_logs_upload_failed">診断ログの送信に失敗しました</string>
+    <string name="cache_logs_upload_unauthorized">アクセストークンが無効か期限切れです</string>
+    <string name="cache_logs_upload_too_large">ログアーカイブが大きすぎて送信できません</string>
+    <string name="cache_logs_upload_no_logs">送信するログがありません</string>
 
     <!-- OSS Licenses Screen -->
     <string name="oss_licenses_title">オープンソースソフトウェアライセンス</string>

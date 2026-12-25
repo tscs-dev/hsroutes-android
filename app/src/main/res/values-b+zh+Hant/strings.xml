@@ -269,6 +269,12 @@
     <string name="cache_logs_clear_title">清除診斷日誌？</string>
     <string name="cache_logs_clear_message">將刪除目前工作階段的日誌及所有已封存的啟動日誌，此操作無法復原。</string>
     <string name="cache_logs_clear_confirm">清除</string>
+    <string name="cache_logs_sending">正在傳送…</string>
+    <string name="cache_logs_upload_success">診斷日誌已傳送</string>
+    <string name="cache_logs_upload_failed">診斷日誌傳送失敗</string>
+    <string name="cache_logs_upload_unauthorized">存取權杖無效或已過期</string>
+    <string name="cache_logs_upload_too_large">日誌封包過大，無法傳送</string>
+    <string name="cache_logs_upload_no_logs">沒有可傳送的日誌</string>
 
     <!-- OSS Licenses Screen -->
     <string name="oss_licenses_title">開放原始碼軟體授權條款</string>

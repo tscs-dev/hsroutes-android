@@ -5,6 +5,7 @@ import me.zincbox.tscs.core.common.Version
 import me.zincbox.tscs.domain.model.LocalInventory
 import me.zincbox.tscs.domain.model.PackPlatformKey
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -21,15 +22,15 @@ class HmmsimInventoryManagerTest {
     @Test
     fun `empty directory returns empty list`() {
         val dir = tempFolder.newFolder("empty")
-        val result = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM)
+        val result = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM)!!
         assertTrue(result.isEmpty())
     }
 
     @Test
-    fun `non-existent directory returns empty list`() {
+    fun `non-existent directory returns null`() {
         val dir = File(tempFolder.root, "nonexistent")
         val result = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM)
-        assertTrue(result.isEmpty())
+        assertNull(result)
     }
 
     @Test
@@ -38,7 +39,7 @@ class HmmsimInventoryManagerTest {
         val name = FilenameCodec.encodeBcsPack("test_pack", "1.2.0")
         File(dir, name).writeText("dummy")
 
-        val result = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM)
+        val result = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM)!!
         assertEquals(1, result.size)
         val bcs = result[0] as ParsedLocalFile.ManagedBcs
         assertEquals("test_pack", bcs.packId)
@@ -52,7 +53,7 @@ class HmmsimInventoryManagerTest {
         val name = FilenameCodec.encodeBctPack("parent_route", listOf("TrainA", "TrainB"))
         File(dir, name).writeText("dummy")
 
-        val result = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM)
+        val result = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM)!!
         assertEquals(1, result.size)
         val switched = result[0] as ParsedLocalFile.SwitchedRoute
         assertEquals("parent_route", switched.parentPackId)
@@ -63,7 +64,7 @@ class HmmsimInventoryManagerTest {
         val dir = tempFolder.newFolder("hmmsim")
         File(dir, "MyCustomRoute.zip").writeText("dummy")
 
-        val result = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM)
+        val result = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM)!!
         assertEquals(1, result.size)
         assertTrue(result[0] is ParsedLocalFile.UnmanagedExternal)
     }
@@ -75,7 +76,7 @@ class HmmsimInventoryManagerTest {
         File(dir, "temp.zip.tmp").writeText("temp")
         File(dir, "valid.zip").writeText("real")
 
-        val result = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM)
+        val result = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM)!!
         assertEquals(1, result.size)
         assertEquals("valid.zip", (result[0] as ParsedLocalFile.UnmanagedExternal).displayName)
     }
@@ -87,7 +88,7 @@ class HmmsimInventoryManagerTest {
         File(dir, ".bcs_identity").writeText("encrypted")
         File(dir, ".bcs_id_v2").writeBytes(byteArrayOf(1, 2, 3))
 
-        val result = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM)
+        val result = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM)!!
         assertTrue(result.isEmpty())
     }
 
@@ -96,7 +97,7 @@ class HmmsimInventoryManagerTest {
         val dir = tempFolder.newFolder("hmmsim")
         File(dir, "subdir.zip").mkdir()
 
-        val result = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM)
+        val result = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM)!!
         assertTrue(result.isEmpty())
     }
 
@@ -105,7 +106,7 @@ class HmmsimInventoryManagerTest {
         val dir = tempFolder.newFolder("hsroutes")
         File(dir, "route.zip").writeText("content")
 
-        val result = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM_LEGACY)
+        val result = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM_LEGACY)!!
         assertEquals(1, result.size)
         assertEquals(GamePlatform.HMMSIM_LEGACY, (result[0] as ParsedLocalFile.UnmanagedExternal).platform)
     }
@@ -119,7 +120,7 @@ class HmmsimInventoryManagerTest {
         File(dir, FilenameCodec.encodeBcsPack("pk", "2.0.0")).writeText("new")
         File(dir, FilenameCodec.encodeBcsPack("pk", "1.5.0")).writeText("mid")
 
-        val files = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM)
+        val files = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM)!!
         val inventory = LocalInventory.from(files)
 
         val key = PackPlatformKey("pk", GamePlatform.HMMSIM)
@@ -137,8 +138,8 @@ class HmmsimInventoryManagerTest {
         File(h2Dir, FilenameCodec.encodeBcsPack("pk", "1.0.0")).writeText("h2")
         File(hlDir, FilenameCodec.encodeBcsPack("pk", "2.0.0")).writeText("hl")
 
-        val h2Files = HmmsimInventoryManager.scanDirectory(h2Dir, GamePlatform.HMMSIM)
-        val hlFiles = HmmsimInventoryManager.scanDirectory(hlDir, GamePlatform.HMMSIM_LEGACY)
+        val h2Files = HmmsimInventoryManager.scanDirectory(h2Dir, GamePlatform.HMMSIM)!!
+        val hlFiles = HmmsimInventoryManager.scanDirectory(hlDir, GamePlatform.HMMSIM_LEGACY)!!
         val inventory = LocalInventory.from(h2Files + hlFiles)
 
         assertEquals(2, inventory.activeVersions.size)
@@ -159,7 +160,7 @@ class HmmsimInventoryManagerTest {
         File(dir, FilenameCodec.encodeBctPack("route1", listOf("TrainX"))).writeText("bct")
         File(dir, "external_route.zip").writeText("ext")
 
-        val files = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM)
+        val files = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM)!!
         val inventory = LocalInventory.from(files)
 
         assertEquals(1, inventory.activeVersions.size)

@@ -37,12 +37,14 @@ interface DownloadTaskDao {
 
     @Query(
         "UPDATE download_tasks SET status = :status, downloadedBytes = :downloadedBytes, " +
-                "totalBytes = :totalBytes, speedBytesPerSec = :speed, updatedAtMillis = :now " +
+                "totalBytes = :totalBytes, speedBytesPerSec = :speed, attNetBytes = :attNetBytes, " +
+                "updatedAtMillis = :now " +
                 "WHERE packId = :packId AND platform = :platform"
     )
     suspend fun updateProgress(
         packId: String, platform: String,
-        status: DownloadStatus, downloadedBytes: Long, totalBytes: Long, speed: Long, now: Long,
+        status: DownloadStatus, downloadedBytes: Long, totalBytes: Long, speed: Long,
+        attNetBytes: Long, now: Long,
     )
 
     @Query("UPDATE download_tasks SET etag = :etag, updatedAtMillis = :now WHERE packId = :packId AND platform = :platform")
@@ -53,35 +55,59 @@ interface DownloadTaskDao {
 
     // ── Targeted state transitions (do NOT touch progress columns) ──
 
-    /**
-     * Conditional claim: atomically set status to RUNNING and record the
-     * [workerUuid] only if the current status allows execution.
-     * Returns the number of rows affected; 0 means the task was paused/cancelled
-     * and the worker should exit quietly.
-     */
     @Query(
-        "UPDATE download_tasks SET status = 'RUNNING', workerUuid = :workerUuid, updatedAtMillis = :now " +
-                "WHERE packId = :packId AND platform = :platform AND status IN ('PENDING', 'QUEUED', 'RUNNING')"
+        "UPDATE download_tasks SET " +
+                "status = 'RUNNING', workerUuid = :workerUuid, " +
+                "dlId = CASE WHEN dlId = '' THEN :newDlId ELSE dlId END, " +
+                "attNo = attNo + 1, attNetBytes = 0, cancelRequested = 0, " +
+                "speedBytesPerSec = 0, errorMessage = NULL, retryable = 1, updatedAtMillis = :now " +
+                "WHERE packId = :packId AND platform = :platform AND status IN ('PENDING', 'QUEUED')"
     )
-    suspend fun claimRunning(
-        packId: String, platform: String, workerUuid: String,
+    suspend fun claimAttempt(
+        packId: String, platform: String, workerUuid: String, newDlId: String,
         now: Long = System.currentTimeMillis(),
     ): Int
 
-    @Query("UPDATE download_tasks SET status = 'VERIFYING', updatedAtMillis = :now WHERE packId = :packId AND platform = :platform")
-    suspend fun markVerifying(packId: String, platform: String, now: Long = System.currentTimeMillis())
-
-    /**
-     * Conditionally marks a task as PAUSED only if the [workerUuid] matches,
-     * preventing a stale Worker from overwriting a newer execution's state.
-     * Returns the number of rows affected (0 = uuid mismatch or row deleted).
-     */
     @Query(
-        "UPDATE download_tasks SET status = 'PAUSED', speedBytesPerSec = 0, updatedAtMillis = :now " +
-                "WHERE packId = :packId AND platform = :platform AND workerUuid = :workerUuid"
+        "UPDATE download_tasks SET status = 'VERIFYING', updatedAtMillis = :now " +
+                "WHERE packId = :packId AND platform = :platform " +
+                "AND workerUuid = :workerUuid AND attNo = :attNo"
     )
-    suspend fun markPaused(
-        packId: String, platform: String, workerUuid: String,
+    suspend fun markVerifyingAttempt(
+        packId: String, platform: String, workerUuid: String, attNo: Int,
+        now: Long = System.currentTimeMillis(),
+    ): Int
+
+    @Query(
+        "UPDATE download_tasks SET status = 'PAUSED', speedBytesPerSec = 0, cancelRequested = 0, " +
+                "updatedAtMillis = :now " +
+                "WHERE packId = :packId AND platform = :platform " +
+                "AND workerUuid = :workerUuid AND attNo = :attNo"
+    )
+    suspend fun markPausedAttempt(
+        packId: String, platform: String, workerUuid: String, attNo: Int,
+        now: Long = System.currentTimeMillis(),
+    ): Int
+
+    @Query(
+        "UPDATE download_tasks SET status = 'FAILED', errorMessage = :errorMessage, retryable = :retryable, " +
+                "speedBytesPerSec = 0, cancelRequested = 0, updatedAtMillis = :now " +
+                "WHERE packId = :packId AND platform = :platform " +
+                "AND workerUuid = :workerUuid AND attNo = :attNo"
+    )
+    suspend fun markFailedAttempt(
+        packId: String, platform: String, workerUuid: String, attNo: Int,
+        errorMessage: String?, retryable: Boolean,
+        now: Long = System.currentTimeMillis(),
+    ): Int
+
+    @Query(
+        "UPDATE download_tasks SET cancelRequested = 1, updatedAtMillis = :now " +
+                "WHERE packId = :packId AND platform = :platform " +
+                "AND status IN ('RUNNING', 'VERIFYING')"
+    )
+    suspend fun markCancelRequested(
+        packId: String, platform: String,
         now: Long = System.currentTimeMillis(),
     ): Int
 
@@ -91,21 +117,6 @@ interface DownloadTaskDao {
                 "WHERE packId = :packId AND platform = :platform"
     )
     suspend fun forceMarkPaused(packId: String, platform: String, now: Long = System.currentTimeMillis())
-
-    /**
-     * Conditionally marks a task as FAILED only if the [workerUuid] matches.
-     * Returns the number of rows affected.
-     */
-    @Query(
-        "UPDATE download_tasks SET status = 'FAILED', errorMessage = :errorMessage, retryable = :retryable, " +
-                "speedBytesPerSec = 0, updatedAtMillis = :now " +
-                "WHERE packId = :packId AND platform = :platform AND workerUuid = :workerUuid"
-    )
-    suspend fun markFailed(
-        packId: String, platform: String, workerUuid: String,
-        errorMessage: String?, retryable: Boolean,
-        now: Long = System.currentTimeMillis(),
-    ): Int
 
     // ── Scheduler queue queries ──
 
@@ -125,7 +136,11 @@ interface DownloadTaskDao {
     suspend fun markQueued(packId: String, platform: String, now: Long = System.currentTimeMillis()): Int
 
     /** Returns all tasks that should not survive a process death. */
-    @Query("SELECT * FROM download_tasks WHERE status IN ('RUNNING', 'QUEUED', 'PENDING', 'VERIFYING')")
+    @Query(
+        "SELECT * FROM download_tasks " +
+                "WHERE status IN ('RUNNING', 'QUEUED', 'PENDING', 'VERIFYING') " +
+                "ORDER BY createdAtMillis ASC"
+    )
     suspend fun getRunningOrPending(): List<DownloadTaskEntity>
 
     /**

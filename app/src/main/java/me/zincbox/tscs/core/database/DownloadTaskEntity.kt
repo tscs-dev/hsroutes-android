@@ -1,5 +1,6 @@
 package me.zincbox.tscs.core.database
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 
 /** Tracks active and completed download tasks. Composite PK: (packId, platform). */
@@ -28,13 +29,21 @@ data class DownloadTaskEntity(
     val retryable: Boolean = true,
     /** Identifies which Worker execution owns this task; used for conditional DB writes. */
     val workerUuid: String? = null,
+    @ColumnInfo(defaultValue = "''")
+    val dlId: String = "",
+    @ColumnInfo(defaultValue = "0")
+    val attNo: Int = 0,
+    @ColumnInfo(defaultValue = "0")
+    val attNetBytes: Long = 0L,
+    @ColumnInfo(defaultValue = "0")
+    val cancelRequested: Boolean = false,
     val createdAtMillis: Long = System.currentTimeMillis(),
     val updatedAtMillis: Long = System.currentTimeMillis(),
 )
 
 enum class DownloadStatus {
     PENDING,
-    /** Worker has been enqueued in WorkManager but has not yet called [me.zincbox.tscs.data.repository.DownloadRepository.claimRunning]. */
+    /** Worker has been enqueued in WorkManager but has not yet called [me.zincbox.tscs.data.repository.DownloadRepository.beginAttempt]. */
     QUEUED,
     RUNNING,
     PAUSED,

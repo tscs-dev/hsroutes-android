@@ -3,10 +3,13 @@ package me.zincbox.tscs.domain.usecase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.storage.ExternalWorkspace
 import me.zincbox.tscs.core.storage.FilenameCodec
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
+import me.zincbox.tscs.data.telemetry.RemovalReason
+import me.zincbox.tscs.data.telemetry.Telemetry
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -26,6 +29,7 @@ import javax.inject.Inject
 class TrainSwitchEngine @Inject constructor(
     private val workspace: ExternalWorkspace,
     private val inventoryManager: HmmsimInventoryManager,
+    private val telemetry: Telemetry,
 ) {
     private val log = AppLog.logger<TrainSwitchEngine>()
 
@@ -244,7 +248,16 @@ class TrainSwitchEngine @Inject constructor(
             // Atomic deploy to hmmsimDir
             val targetName = FilenameCodec.encodeBctPack(routePackId, selectedTrains)
             val targetFile = File(workspace.getHmmsimDir(), targetName)
+            val targetExisted = targetFile.exists()
+            val previousParsed = if (targetExisted) {
+                FilenameCodec.parse(targetFile, GamePlatform.HMMSIM)
+            } else {
+                null
+            }
             workspace.moveAtomically(partFile, targetFile)
+            if (targetExisted && previousParsed != null) {
+                telemetry.recordFilesRemoved(listOf(previousParsed), RemovalReason.OTHER)
+            }
             inventoryManager.refresh()
 
             val sizeMb = "%.1f MB".format(targetFile.length() / (1024.0 * 1024.0))

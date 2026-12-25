@@ -269,6 +269,12 @@
     <string name="cache_logs_clear_title">清除诊断日志？</string>
     <string name="cache_logs_clear_message">将删除当前会话日志及所有已归档的启动日志，此操作不可撤销。</string>
     <string name="cache_logs_clear_confirm">清除</string>
+    <string name="cache_logs_sending">正在发送…</string>
+    <string name="cache_logs_upload_success">诊断日志已发送</string>
+    <string name="cache_logs_upload_failed">诊断日志发送失败</string>
+    <string name="cache_logs_upload_unauthorized">访问令牌无效或已过期</string>
+    <string name="cache_logs_upload_too_large">日志包过大，无法发送</string>
+    <string name="cache_logs_upload_no_logs">没有可发送的日志</string>
 
     <!-- OSS Licenses Screen -->
     <string name="oss_licenses_title">开放源代码软件许可协议</string>

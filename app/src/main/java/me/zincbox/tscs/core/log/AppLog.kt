@@ -75,6 +75,13 @@ object AppLog {
         }
     }
 
+    fun flush() {
+        engine?.flush()
+    }
+
+    fun sessionFilesForUpload(): List<File> =
+        store?.listSessions()?.sortedBy { it.sessionId }?.map { it.file } ?: emptyList()
+
     internal fun replaceEngine(newEngine: LogEngine?) {
         val previous = synchronized(this) {
             val old = engine

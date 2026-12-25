@@ -1,12 +1,18 @@
 package me.zincbox.tscs.data.repository
 
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.Version
-import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.core.database.DownloadTaskDao
 import me.zincbox.tscs.core.database.DownloadTaskEntity
+import me.zincbox.tscs.core.database.TscsDatabase
+import me.zincbox.tscs.core.log.AppLog
+import me.zincbox.tscs.data.telemetry.DownloadFailure
+import me.zincbox.tscs.data.telemetry.DownloadResultInfo
+import me.zincbox.tscs.data.telemetry.DownloadResultKind
+import me.zincbox.tscs.data.telemetry.Telemetry
 import me.zincbox.tscs.data.transfer.DownloadScheduler
 import me.zincbox.tscs.domain.model.LocalInventory
 import me.zincbox.tscs.domain.model.PackPlatformKey
@@ -15,11 +21,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
+enum class CancelOutcome { ABORTED, PAUSED, STALE }
+
 /** Thin wrapper around [DownloadTaskDao] for the data layer boundary. */
 @Singleton
 class DownloadRepository @Inject constructor(
     private val dao: DownloadTaskDao,
     private val scheduler: DownloadScheduler,
+    private val database: TscsDatabase,
+    private val telemetry: Telemetry,
 ) {
     private val log = AppLog.logger<DownloadRepository>()
     private val reconcileDone = AtomicBoolean(false)
@@ -46,51 +56,177 @@ class DownloadRepository @Inject constructor(
         downloadedBytes: Long,
         totalBytes: Long,
         speed: Long,
-    ) = dao.updateProgress(packId, platform, status, downloadedBytes, totalBytes, speed, System.currentTimeMillis())
+        netBytes: Long,
+    ) = dao.updateProgress(
+        packId,
+        platform,
+        status,
+        downloadedBytes,
+        totalBytes,
+        speed,
+        netBytes.coerceAtLeast(0L),
+        System.currentTimeMillis(),
+    )
 
     suspend fun updateEtag(packId: String, platform: String, etag: String) =
         dao.updateEtag(packId, platform, etag)
 
-    // ── Targeted state transitions ──────────────────────────────────
+    // ── Attempt lifecycle ───────────────────────────────────────────
 
-    /**
-     * Atomically claim a task for execution.
-     * [workerUuid] is recorded so subsequent writes can be guarded against stale workers.
-     */
-    suspend fun claimRunning(packId: String, platform: String, workerUuid: String): Boolean =
-        dao.claimRunning(packId, platform, workerUuid) > 0
+    suspend fun beginAttempt(
+        packId: String,
+        platform: String,
+        workerUuid: String,
+        newDlId: String,
+    ): DownloadTaskEntity? = database.withTransaction {
+        val row = dao.getByKey(packId, platform) ?: return@withTransaction null
+        if (row.status != DownloadStatus.PENDING && row.status != DownloadStatus.QUEUED) {
+            return@withTransaction null
+        }
+        val dlId = row.dlId.ifBlank { newDlId }
+        val now = System.currentTimeMillis()
+        val updated = dao.claimAttempt(packId, platform, workerUuid, dlId, now)
+        if (updated == 0) return@withTransaction null
+        row.copy(
+            status = DownloadStatus.RUNNING,
+            workerUuid = workerUuid,
+            dlId = dlId,
+            attNo = row.attNo + 1,
+            attNetBytes = 0L,
+            cancelRequested = false,
+            errorMessage = null,
+            retryable = true,
+            speedBytesPerSec = 0L,
+            updatedAtMillis = now,
+        )
+    }
 
-    suspend fun markVerifying(packId: String, platform: String) =
-        dao.markVerifying(packId, platform)
+    suspend fun markVerifying(attempt: DownloadTaskEntity): Boolean {
+        val workerUuid = attempt.workerUuid ?: return false
+        return dao.markVerifyingAttempt(
+            attempt.packId,
+            attempt.platform,
+            workerUuid,
+            attempt.attNo,
+            System.currentTimeMillis(),
+        ) > 0
+    }
 
-    /**
-     * Worker-initiated pause: only succeeds if [workerUuid] still owns the task.
-     * Returns the number of rows affected (0 = uuid mismatch or task deleted).
-     */
-    suspend fun markPaused(packId: String, platform: String, workerUuid: String): Int =
-        dao.markPaused(packId, platform, workerUuid)
+    suspend fun finishComplete(
+        attempt: DownloadTaskEntity,
+        netBytes: Long,
+        durMs: Long,
+    ): Boolean {
+        val committed = database.withTransaction {
+            val row = dao.getByKey(attempt.packId, attempt.platform)
+                ?: return@withTransaction false
+            if (attempt.workerUuid == null ||
+                row.workerUuid != attempt.workerUuid ||
+                row.attNo != attempt.attNo
+            ) {
+                return@withTransaction false
+            }
+            dao.deleteByKey(attempt.packId, attempt.platform)
+            true
+        }
+        if (committed) {
+            recordAttemptEvent(attempt, DownloadResultKind.COMPLETE, netBytes, durMs, failure = null)
+        }
+        return committed
+    }
 
-    /**
-     * Worker-initiated failure: only succeeds if [workerUuid] still owns the task.
-     */
-    suspend fun markFailed(
-        packId: String, platform: String, workerUuid: String,
-        errorMessage: String?, retryable: Boolean,
-    ): Int = dao.markFailed(packId, platform, workerUuid, errorMessage, retryable)
+    suspend fun finishError(
+        attempt: DownloadTaskEntity,
+        netBytes: Long,
+        durMs: Long,
+        failure: DownloadFailure,
+    ): Boolean {
+        val workerUuid = attempt.workerUuid ?: return false
+        val committed = database.withTransaction {
+            val row = dao.getByKey(attempt.packId, attempt.platform)
+                ?: return@withTransaction false
+            if (row.workerUuid != workerUuid || row.attNo != attempt.attNo) {
+                return@withTransaction false
+            }
+            dao.markFailedAttempt(
+                attempt.packId,
+                attempt.platform,
+                workerUuid,
+                attempt.attNo,
+                failure.userMessage,
+                failure.retryable,
+                System.currentTimeMillis(),
+            ) > 0
+        }
+        if (committed) {
+            recordAttemptEvent(attempt, DownloadResultKind.ERROR, netBytes, durMs, failure)
+        }
+        return committed
+    }
+
+    suspend fun finishCancelled(
+        attempt: DownloadTaskEntity,
+        netBytes: Long,
+        durMs: Long,
+    ): CancelOutcome {
+        val workerUuid = attempt.workerUuid ?: return CancelOutcome.STALE
+        val outcome = database.withTransaction {
+            val row = dao.getByKey(attempt.packId, attempt.platform)
+                ?: return@withTransaction CancelOutcome.STALE
+            if (row.workerUuid != workerUuid || row.attNo != attempt.attNo) {
+                return@withTransaction CancelOutcome.STALE
+            }
+            if (row.cancelRequested) {
+                dao.deleteByKey(attempt.packId, attempt.platform)
+                CancelOutcome.ABORTED
+            } else {
+                val updated = dao.markPausedAttempt(
+                    attempt.packId,
+                    attempt.platform,
+                    workerUuid,
+                    attempt.attNo,
+                    System.currentTimeMillis(),
+                )
+                if (updated > 0) CancelOutcome.PAUSED else CancelOutcome.STALE
+            }
+        }
+        when (outcome) {
+            CancelOutcome.ABORTED ->
+                recordAttemptEvent(attempt, DownloadResultKind.ABORT, netBytes, durMs, failure = null)
+            CancelOutcome.PAUSED ->
+                recordAttemptEvent(attempt, DownloadResultKind.PAUSED, netBytes, durMs, failure = null)
+            CancelOutcome.STALE -> Unit
+        }
+        return outcome
+    }
+
+    private fun recordAttemptEvent(
+        attempt: DownloadTaskEntity,
+        result: DownloadResultKind,
+        netBytes: Long,
+        durMs: Long?,
+        failure: DownloadFailure?,
+    ) {
+        telemetry.recordDownloadResult(
+            DownloadResultInfo(
+                pkg = attempt.packId,
+                ver = attempt.targetVersion,
+                platform = attempt.platform,
+                dlId = attempt.dlId,
+                attNo = attempt.attNo,
+                result = result,
+                netBytes = netBytes.coerceAtLeast(0L),
+                durMs = durMs,
+                failure = failure,
+            )
+        )
+    }
 
     /**
      * Recovers zombie tasks left in RUNNING/QUEUED/PENDING state after a process death.
      *
      * Guarded by [reconcileDone] so it executes **at most once per cold start**;
      * Splash screen re-entry (pull-to-refresh) is therefore harmless.
-     *
-     * Steps:
-     * 1. Query all RUNNING/QUEUED/PENDING tasks.
-     * 2. Batch-mark them PAUSED in Room.
-     * 3. Cancel their WorkManager unique work so ForceStopRunnable cannot
-     *    re-invoke the worker and fight with the PAUSED state.
-     *
-     * The user must tap "Resume" to restart the download (avoids silent data usage).
      */
     suspend fun reconcileZombieTasks() {
         if (!reconcileDone.compareAndSet(false, true)) return
@@ -98,27 +234,82 @@ class DownloadRepository @Inject constructor(
         val staleTasks = dao.getRunningOrPending()
         if (staleTasks.isEmpty()) return
 
-        val count = dao.reconcileStaleRunning()
-        for ((packId, platform) in staleTasks) {
-            scheduler.cancel(packId, platform)
+        val results = mutableListOf<DownloadResultInfo>()
+        val count = database.withTransaction {
+            for (row in staleTasks) {
+                val hasActiveAttempt = (row.status == DownloadStatus.RUNNING ||
+                    row.status == DownloadStatus.VERIFYING) &&
+                    row.attNo >= 1 && row.dlId.isNotEmpty()
+                if (!hasActiveAttempt) continue
+                if (row.cancelRequested) {
+                    dao.deleteByKey(row.packId, row.platform)
+                    File(row.tempFilePath).delete()
+                    results += row.toResultInfo(DownloadResultKind.ABORT, row.attNetBytes, null)
+                } else {
+                    results += row.toResultInfo(DownloadResultKind.INTERRUPTED, row.attNetBytes, null)
+                }
+            }
+            dao.reconcileStaleRunning()
         }
-        log.info("Reconciled {} zombie tasks -> PAUSED, cancelled {} WM works", count, staleTasks.size)
+        for (task in staleTasks) {
+            scheduler.cancel(task.packId, task.platform)
+        }
+        telemetry.recordDownloadResults(results)
+        log.info(
+            "Reconciled {} zombie tasks -> PAUSED, cancelled {} WM works, emitted {} attempt events",
+            count, staleTasks.size, results.size,
+        )
     }
+
+    private fun DownloadTaskEntity.toResultInfo(
+        result: DownloadResultKind,
+        netBytes: Long,
+        durMs: Long?,
+    ): DownloadResultInfo = DownloadResultInfo(
+        pkg = packId,
+        ver = targetVersion,
+        platform = platform,
+        dlId = dlId,
+        attNo = attNo,
+        result = result,
+        netBytes = netBytes.coerceAtLeast(0L),
+        durMs = durMs,
+        failure = null,
+    )
 
     // ── High-level operations ───────────────────────────────────────
 
     /**
      * Cancels a download task: stops the scheduler, deletes temp file, removes DB row.
+     * A running attempt is marked for cancellation so the worker emits an `abort` event
+     * and cleans up its own temp file.
      */
     suspend fun cancelAndCleanup(packId: String, platform: String) {
+        val task = dao.getByKey(packId, platform)
+        if (task == null) {
+            scheduler.cancel(packId, platform)
+            return
+        }
+        var current = task
+        if (current.status == DownloadStatus.RUNNING || current.status == DownloadStatus.VERIFYING) {
+            val marked = dao.markCancelRequested(packId, platform, System.currentTimeMillis())
+            if (marked > 0) {
+                scheduler.cancel(packId, platform)
+                log.info("[{}] Cancel requested for active attempt, waiting for worker cleanup", packId)
+                return
+            }
+            current = dao.getByKey(packId, platform) ?: run {
+                scheduler.cancel(packId, platform)
+                return
+            }
+        }
         scheduler.cancel(packId, platform)
-        val task = dao.getByKey(packId, platform) ?: return
-        val tempFile = File(task.tempFilePath)
+        val tempFile = File(current.tempFilePath)
         val deleted = tempFile.exists() && tempFile.delete()
         dao.deleteByKey(packId, platform)
         log.info(
             "[{}] Task cancelled and cleaned up (was {}, tempDeleted={})",
-            packId, task.status, deleted,
+            packId, current.status, deleted,
         )
         // Freed a concurrency slot — let waiting PENDING tasks fill it
         scheduler.drainQueue()

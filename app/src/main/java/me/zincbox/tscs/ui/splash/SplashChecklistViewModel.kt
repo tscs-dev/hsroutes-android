@@ -18,12 +18,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.log.AppLog
-import me.zincbox.tscs.core.storage.HmmsimInventoryManager
 import me.zincbox.tscs.core.storage.StoragePermissionHelper
 import me.zincbox.tscs.data.diagnostics.RequestContextLogger
 import me.zincbox.tscs.data.repository.CatalogRepository
 import me.zincbox.tscs.data.repository.NonCriticalWarning
-import me.zincbox.tscs.data.repository.TelemetryRepository
 import me.zincbox.tscs.domain.model.ChecklistPhase
 import me.zincbox.tscs.domain.model.StartupChecklistState
 import me.zincbox.tscs.domain.model.TASK_UGC_POP
@@ -43,8 +41,6 @@ class SplashChecklistViewModel @Inject constructor(
     private val runChecklist: RunStartupChecklistUseCase,
     private val permissionHelper: StoragePermissionHelper,
     private val catalogRepository: CatalogRepository,
-    private val telemetryRepository: TelemetryRepository,
-    private val inventoryManager: HmmsimInventoryManager,
     private val requestContextLogger: RequestContextLogger,
 ) : ViewModel() {
     private val log = AppLog.logger<SplashChecklistViewModel>()
@@ -110,9 +106,6 @@ class SplashChecklistViewModel @Inject constructor(
                 publishNonCriticalWarnings()
                 kotlinx.coroutines.delay(800.milliseconds)
                 _navigationEvent.emit(NavigationTarget.Main)
-                launch {
-                    telemetryRepository.reportStartup(inventoryManager.inventory.value)
-                }
             }
         }
     }
@@ -163,11 +156,6 @@ class SplashChecklistViewModel @Inject constructor(
                 // Brief delay so user can see all green checks
                 kotlinx.coroutines.delay(800.milliseconds)
                 _navigationEvent.emit(NavigationTarget.Main)
-
-                // Post-checklist async tasks
-                launch {
-                    telemetryRepository.reportStartup(inventoryManager.inventory.value)
-                }
             }
         }
     }

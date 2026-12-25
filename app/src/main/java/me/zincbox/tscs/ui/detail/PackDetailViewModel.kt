@@ -23,6 +23,7 @@ import me.zincbox.tscs.core.storage.GameEnvironmentDetector
 import me.zincbox.tscs.core.storage.HmmsimInstaller
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
 import me.zincbox.tscs.core.storage.LegacyInstaller
+import me.zincbox.tscs.core.storage.ParsedLocalFile
 import me.zincbox.tscs.core.storage.PlatformInstaller
 import me.zincbox.tscs.core.storage.ZipInspectResult
 import me.zincbox.tscs.core.storage.ZipInspectionCache
@@ -34,8 +35,9 @@ import me.zincbox.tscs.data.dto.UploaderDto
 import me.zincbox.tscs.data.repository.CatalogRepository
 import me.zincbox.tscs.data.repository.DetailRepository
 import me.zincbox.tscs.data.repository.DownloadRepository
-import me.zincbox.tscs.data.repository.TelemetryRepository
 import me.zincbox.tscs.data.repository.UgcRepository
+import me.zincbox.tscs.data.telemetry.RemovalReason
+import me.zincbox.tscs.data.telemetry.Telemetry
 import me.zincbox.tscs.data.transfer.DownloadScheduler
 import me.zincbox.tscs.domain.model.DownloadTaskState
 import me.zincbox.tscs.domain.model.EnqueueParams
@@ -86,7 +88,7 @@ class PackDetailViewModel @Inject constructor(
     private val prefs: AppPreferencesDataSource,
     private val resolveAction: ResolveDownloadActionUseCase,
     private val workspace: ExternalWorkspace,
-    private val telemetryRepo: TelemetryRepository,
+    private val telemetry: Telemetry,
     private val zipInspectionCache: ZipInspectionCache,
     @HmmsimInstaller private val hmmsimInstaller: PlatformInstaller,
     @LegacyInstaller private val legacyInstaller: PlatformInstaller,
@@ -355,20 +357,16 @@ class PackDetailViewModel @Inject constructor(
             val key = PackPlatformKey(packId, platform)
             val files = inventory.bcsGrouped[key] ?: emptyList()
             val installer = installerFor(platform)
-            var deleted = 0
-            for ((file) in files) {
+            val removed = mutableListOf<ParsedLocalFile>()
+            for (bcs in files) {
                 try {
-                    if (installer.uninstall(file)) deleted++
+                    if (installer.uninstall(bcs.file)) removed += bcs
                 } catch (_: Exception) {}
             }
-            if (deleted > 0) {
+            if (removed.isNotEmpty()) {
                 inventoryManager.refresh()
-                if (platform != GamePlatform.HMMSIM_LEGACY) {
-                    // HACK: As Hmmsim Legacy requires manual importing, it is natural for a player
-                    // to remove the file after importing it. Don't report this as an uninstallation.
-                    telemetryRepo.reportPackageRemove("${packId}_${platform.apiName}")
-                }
-                log.info("Uninstalled {} ({}): {} files removed", packId, platform.apiName, deleted)
+                telemetry.recordFilesRemoved(removed, RemovalReason.forUserDeleted(removed.first()))
+                log.info("Uninstalled {} ({}): {} files removed", packId, platform.apiName, removed.size)
             }
         }
     }

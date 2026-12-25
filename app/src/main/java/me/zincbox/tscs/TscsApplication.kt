@@ -9,6 +9,7 @@ import coil3.SingletonImageLoader
 import dagger.hilt.android.HiltAndroidApp
 import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.log.LogLevel
+import me.zincbox.tscs.data.telemetry.Telemetry
 import me.zincbox.tscs.data.transfer.DownloadNotificationManager
 import me.zincbox.tscs.di.HqImageLoaderQualifier
 import java.io.File
@@ -24,6 +25,9 @@ class TscsApplication : Application(), SingletonImageLoader.Factory, Configurati
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
 
+    @Inject
+    lateinit var telemetry: Telemetry
+
     private val log = AppLog.logger<TscsApplication>()
 
     override fun onCreate() {
@@ -38,6 +42,7 @@ class TscsApplication : Application(), SingletonImageLoader.Factory, Configurati
             BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, Build.VERSION.SDK_INT,
             Build.MANUFACTURER, Build.MODEL,
         )
+        telemetry.start()
         DownloadNotificationManager.createNotificationChannel(this)
     }
 

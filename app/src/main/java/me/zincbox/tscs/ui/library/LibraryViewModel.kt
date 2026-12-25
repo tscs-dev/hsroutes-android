@@ -6,16 +6,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.chooseBilingual
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
+import me.zincbox.tscs.core.storage.FilenameCodec
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
 import me.zincbox.tscs.core.storage.HmmsimInstaller
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
@@ -24,7 +27,8 @@ import me.zincbox.tscs.core.storage.ParsedLocalFile
 import me.zincbox.tscs.core.storage.PlatformInstaller
 import me.zincbox.tscs.data.repository.CatalogRepository
 import me.zincbox.tscs.data.repository.DownloadRepository
-import me.zincbox.tscs.data.repository.TelemetryRepository
+import me.zincbox.tscs.data.telemetry.RemovalReason
+import me.zincbox.tscs.data.telemetry.Telemetry
 import me.zincbox.tscs.domain.model.DelistedPackInfo
 import me.zincbox.tscs.domain.model.DownloadTaskState
 import me.zincbox.tscs.domain.model.PackPlatformKey
@@ -55,7 +59,7 @@ class LibraryViewModel @Inject constructor(
     private val inventoryManager: HmmsimInventoryManager,
     private val downloadRepo: DownloadRepository,
     private val catalogRepo: CatalogRepository,
-    private val telemetryRepo: TelemetryRepository,
+    private val telemetry: Telemetry,
     gameDetector: GameEnvironmentDetector,
     prefs: AppPreferencesDataSource,
     @HmmsimInstaller private val hmmsimInstaller: PlatformInstaller,
@@ -238,18 +242,19 @@ class LibraryViewModel @Inject constructor(
     }
 
     fun uninstallPack(packId: String, platform: GamePlatform) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             val key = PackPlatformKey(packId, platform)
             val files = inventoryManager.inventory.value.bcsGrouped[key] ?: return@launch
             val installer = installerFor(platform)
-            for ((file) in files) {
-                installer.uninstall(file)
+            val removed = mutableListOf<ParsedLocalFile>()
+            for (bcs in files) {
+                try {
+                    if (installer.uninstall(bcs.file)) removed += bcs
+                } catch (_: Exception) {}
             }
-            inventoryManager.refresh()
-            if (platform != GamePlatform.HMMSIM_LEGACY) {
-                // HACK: As Hmmsim Legacy requires manual importing, it is natural for a player
-                // to remove the file after importing it. Don't report this as an uninstallation.
-                telemetryRepo.reportPackageRemove("${packId}_${files.firstOrNull()?.version ?: "?"}")
+            if (removed.isNotEmpty()) {
+                inventoryManager.refresh()
+                telemetry.recordFilesRemoved(removed, RemovalReason.forUserDeleted(removed.first()))
             }
         }
     }
@@ -259,10 +264,19 @@ class LibraryViewModel @Inject constructor(
         GamePlatform.HMMSIM_LEGACY -> legacyInstaller
     }
 
-    fun deleteFile(file: File) {
+    fun deleteFile(file: File, platform: GamePlatform) {
         viewModelScope.launch {
-            file.delete()
-            inventoryManager.refresh()
+            withContext(Dispatchers.IO) {
+                val parsed = FilenameCodec.parse(file, platform)
+                val deleted = file.delete()
+                if (deleted) {
+                    telemetry.recordFilesRemoved(
+                        listOf(parsed),
+                        RemovalReason.forUserDeleted(parsed),
+                    )
+                }
+                inventoryManager.refresh()
+            }
         }
     }
 }

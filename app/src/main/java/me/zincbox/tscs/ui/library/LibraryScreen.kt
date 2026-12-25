@@ -297,7 +297,7 @@ fun LibraryScreen(
                                         sr.trainSummary,
                                         sr.platform.badge
                                     ),
-                                    onConfirm = { viewModel.deleteFile(sr.file) },
+                                    onConfirm = { viewModel.deleteFile(sr.file, sr.platform) },
                                 )
                             },
                         )
@@ -332,7 +332,7 @@ fun LibraryScreen(
                                             item.info.platform.badge,
                                             item.info.version,
                                         ),
-                                        onConfirm = { viewModel.deleteFile(item.info.file) },
+                                        onConfirm = { viewModel.deleteFile(item.info.file, item.info.platform) },
                                     )
                                 },
                             )
@@ -347,7 +347,7 @@ fun LibraryScreen(
                                             item.route.trainSummary,
                                             item.route.platform.badge
                                         ),
-                                        onConfirm = { viewModel.deleteFile(item.route.file) },
+                                        onConfirm = { viewModel.deleteFile(item.route.file, item.route.platform) },
                                     )
                                 },
                             )
@@ -358,7 +358,7 @@ fun LibraryScreen(
                                     deleteTargetConfirmation = DeleteTargetConfirmation(
                                         messageRes = R.string.library_dialog_delete_file_message,
                                         formatArgs = listOf(item.file.displayName),
-                                        onConfirm = { viewModel.deleteFile(item.file.file) },
+                                        onConfirm = { viewModel.deleteFile(item.file.file, item.file.platform) },
                                     )
                                 },
                             )

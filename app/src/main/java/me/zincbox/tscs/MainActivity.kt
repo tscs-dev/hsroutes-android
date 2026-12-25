@@ -15,15 +15,24 @@ import androidx.compose.runtime.getValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import me.zincbox.tscs.core.log.AppLog
+import me.zincbox.tscs.core.storage.HmmsimInventoryManager
+import me.zincbox.tscs.data.telemetry.Telemetry
 import me.zincbox.tscs.ui.MainViewModel
 import me.zincbox.tscs.ui.PendingAction
 import me.zincbox.tscs.ui.navigation.TscsAppShell
 import me.zincbox.tscs.ui.splash.SplashChecklistScreen
 import me.zincbox.tscs.ui.theme.HSRoutesTheme
 import me.zincbox.tscs.ui.theme.LocalLqImageLoader
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var telemetry: Telemetry
+
+    @Inject
+    lateinit var inventoryManager: HmmsimInventoryManager
 
     private val mainVm: MainViewModel by viewModels()
     private val log = AppLog.logger<MainActivity>()
@@ -56,6 +65,15 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(homepageUrl, reloadCount) {
                     if (!homepageUrl.isNullOrBlank()) {
                         mainVm.bulletinHolder.preload(homepageUrl)
+                    }
+                }
+
+                LaunchedEffect(isInitialized) {
+                    if (isInitialized) {
+                        telemetry.onMainReady(
+                            inventoryManager.inventory.value,
+                            inventoryManager.lastScanSucceeded,
+                        )
                     }
                 }
 

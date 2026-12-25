@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.zincbox.tscs.core.crypto.EnvelopeCrypto
 import me.zincbox.tscs.core.log.AppLog
@@ -51,7 +53,21 @@ class DeviceIdentityManager @Inject constructor(
     private val _currentUuid = MutableStateFlow("")
     val currentUuid: StateFlow<String> = _currentUuid.asStateFlow()
 
-    suspend fun reconcileQuorum() = withContext(Dispatchers.IO) {
+    private val reconcileMutex = Mutex()
+
+    suspend fun reconcileQuorum() = reconcileMutex.withLock { reconcileQuorumLocked() }
+
+    suspend fun ensureUuid(): String? {
+        currentUuid.value.takeIf { isValidUuid(it) }?.let { return it }
+        return reconcileMutex.withLock {
+            currentUuid.value.takeIf { isValidUuid(it) } ?: run {
+                reconcileQuorumLocked()
+                currentUuid.value.takeIf { isValidUuid(it) }
+            }
+        }
+    }
+
+    private suspend fun reconcileQuorumLocked() = withContext(Dispatchers.IO) {
         val slot0 = readSlot0()
         val extFiles = externalSlotFiles()
         val extValues = extFiles.map { readV1(it) }

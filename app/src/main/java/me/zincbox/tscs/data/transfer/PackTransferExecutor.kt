@@ -1,11 +1,14 @@
 package me.zincbox.tscs.data.transfer
 
 import android.content.Context
+import android.os.SystemClock
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Mutex
@@ -13,13 +16,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.GamePlatform
-import me.zincbox.tscs.core.common.extractTextFromHtml
 import me.zincbox.tscs.core.common.toUserFriendlyString
-import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.crypto.ChecksumSigner
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.core.database.DownloadTaskEntity
 import me.zincbox.tscs.core.identity.DeviceIdentityManager
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.network.RedirectCookieJar
 import me.zincbox.tscs.core.storage.ExternalWorkspace
 import me.zincbox.tscs.core.storage.FilenameCodec
@@ -28,15 +30,25 @@ import me.zincbox.tscs.core.storage.HmmsimInventoryManager
 import me.zincbox.tscs.core.storage.LegacyInstaller
 import me.zincbox.tscs.core.storage.ParsedLocalFile
 import me.zincbox.tscs.core.storage.PlatformInstaller
+import me.zincbox.tscs.data.repository.CancelOutcome
 import me.zincbox.tscs.data.repository.DownloadRepository
-import me.zincbox.tscs.data.repository.TelemetryRepository
 import me.zincbox.tscs.data.repository.UgcRepository
+import me.zincbox.tscs.data.telemetry.DownloadErrorKind
+import me.zincbox.tscs.data.telemetry.DownloadFailure
+import me.zincbox.tscs.data.telemetry.RemovalReason
+import me.zincbox.tscs.data.telemetry.Telemetry
+import me.zincbox.tscs.data.telemetry.TelemetryPayloads
 import me.zincbox.tscs.di.DownloadHttpClient
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InterruptedIOException
 import java.io.RandomAccessFile
+import java.net.SocketTimeoutException
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -57,6 +69,7 @@ internal class HttpStatusException(
     val code: Int,
     message: String,
     val retryable: Boolean = code in RETRYABLE_STATUS_CODES,
+    val detail: String = "",
 ) : RuntimeException("HTTP $code: $message") {
 
     companion object {
@@ -64,6 +77,43 @@ internal class HttpStatusException(
             408, 425, 429, 500, 502, 503, 504, 529
         )
     }
+}
+
+internal class DownloadException(
+    val failure: DownloadFailure,
+    cause: Throwable? = null,
+) : RuntimeException(failure.userMessage, cause)
+
+internal fun mapDownloadError(e: Throwable): DownloadFailure = when (e) {
+    is DownloadException -> e.failure
+    is HttpStatusException -> DownloadFailure(
+        kind = DownloadErrorKind.HTTP,
+        http = e.code,
+        detail = e.detail,
+        userMessage = e.message ?: "HTTP ${e.code}",
+        retryable = e.retryable,
+    )
+    is SocketTimeoutException, is InterruptedIOException -> DownloadFailure(
+        kind = DownloadErrorKind.TIMEOUT,
+        http = null,
+        detail = TelemetryPayloads.throwableDetail(e),
+        userMessage = e.toUserFriendlyString(),
+        retryable = true,
+    )
+    is IOException -> DownloadFailure(
+        kind = DownloadErrorKind.NETWORK,
+        http = null,
+        detail = TelemetryPayloads.throwableDetail(e),
+        userMessage = e.toUserFriendlyString(),
+        retryable = true,
+    )
+    else -> DownloadFailure(
+        kind = DownloadErrorKind.UNKNOWN,
+        http = null,
+        detail = TelemetryPayloads.throwableDetail(e),
+        userMessage = e.toUserFriendlyString(),
+        retryable = true,
+    )
 }
 
 /**
@@ -87,12 +137,21 @@ class PackTransferExecutor @Inject constructor(
     private val workspace: ExternalWorkspace,
     private val inventoryManager: HmmsimInventoryManager,
     private val identityManager: DeviceIdentityManager,
-    private val telemetryRepo: TelemetryRepository,
+    private val telemetry: Telemetry,
     private val ugcRepo: UgcRepository,
     private val notificationManager: DownloadNotificationManager,
 ) {
     private val log = AppLog.logger<PackTransferExecutor>()
     private val executionLocks = ConcurrentHashMap<String, Mutex>()
+
+    private class ByteCounter {
+        var bytes: Long = 0L
+            private set
+
+        fun add(read: Int) {
+            if (read > 0) bytes += read
+        }
+    }
 
     /**
      * Executes a download task identified by `(packId, platform)`.
@@ -114,185 +173,237 @@ class PackTransferExecutor @Inject constructor(
         packId: String,
         platform: String,
         workerUuid: String,
-    ): TransferResult =
-        withContext(Dispatchers.IO) {
-            val task = downloadRepo.getByKey(packId, platform)
-            if (task == null) {
-                log.warn("[{}] Task not found in database, aborting", packId)
-                return@withContext TransferResult.Failed("Task not found in database")
-            }
-
-            log.debug(
-                "[{}] Task loaded: status={}, version={}, installMode={}, downloaded={}/{}, url={}, etag={}",
-                packId, task.status, task.targetVersion, task.installMode,
-                task.downloadedBytes, task.totalBytes, task.entryDownloadUrl, task.etag ?: "null",
-            )
-
-            // Per-execution isolated CookieJar (avoids cross-task cookie pollution)
-            val client = httpClient.newBuilder().cookieJar(RedirectCookieJar()).build()
-
-            val notifId = notificationManager.notificationIdFor(packId, platform)
-            val startTimeMs = System.currentTimeMillis()
-
-            try {
-                // ── Step 1: DevSpec ban simulation ────────────────────────
-                if (task.throttleValue < 0) {
-                    log.debug("[{}] Throttle={}", packId, task.throttleValue)
-                    return@withContext simulateBan(task, workerUuid, notifId, startTimeMs)
-                }
-
-                // ── Step 2: Conditional claim RUNNING ────────────────────
-                val claimed = downloadRepo.claimRunning(packId, platform, workerUuid)
-                if (!claimed) {
-                    log.debug("[{}] Claim failed (task was paused/cancelled), exiting quietly", packId)
-                    return@withContext TransferResult.Paused
-                }
-                notificationManager.cancelResult(packId, platform)
-                notificationManager.notify(notifId, notificationManager.buildProgressNotification(task))
-
-                // ── Step 2.5: Disk space pre-check ───────────────────────
-                val partFile = File(task.tempFilePath)
-                if (task.totalBytes > 0) {
-                    val alreadyDownloaded = if (partFile.exists()) partFile.length() else 0L
-                    val needed = (task.totalBytes - alreadyDownloaded).coerceAtLeast(0L) + SPACE_BUFFER_BYTES
-                    partFile.parentFile?.mkdirs()
-                    val stat = android.os.StatFs(partFile.parentFile!!.absolutePath)
-                    val available = stat.availableBytes
-                    if (available < needed) {
-                        log.warn(
-                            "[{}] Insufficient disk space: need {}, available {}",
-                            packId, formatBytes(needed), formatBytes(available),
-                        )
-                        return@withContext fail(
-                            packId, platform, workerUuid, startTimeMs,
-                            context.getString(R.string.transfer_error_disk_space,
-                                formatBytes(needed), formatBytes(available)),
-                            retryable = true, partFile = partFile,
-                        )
-                    }
-                }
-
-                // ── Step 3: Breakpoint resume + HTTP streaming ───────────
-                val downloadResult = streamDownload(task, partFile, notifId, workerUuid, client)
-                if (downloadResult != null) {
-                    return@withContext downloadResult
-                }
-
-                // ── Step 4: Binary ZIP signature verification ────────────
-                val fileSize = partFile.length()
-                downloadRepo.markVerifying(packId, platform)
-                if (!verifyZipSignature(partFile)) {
-                    log.error("[{}] ZIP signature verification failed after reading {} bytes", packId, fileSize)
-                    partFile.delete()
-                    return@withContext fail(
-                        packId, platform, workerUuid, startTimeMs,
-                        context.getString(R.string.transfer_error_zip_signature),
-                        partFile = partFile,
-                    )
-                }
-
-                // ── Step 5: Atomic deployment to platform directory ──────
-                val gamePlatform = GamePlatform.fromApiName(platform) ?: GamePlatform.HMMSIM
-                val installer = installerFor(gamePlatform)
-                val targetFileName = FilenameCodec.encodeBcsPack(packId, task.targetVersion)
-
-                // Step 5a: Pre-install cleanup — delete ALL existing BCS files
-                // for this packId BEFORE install.  Android FUSE normalises
-                // zero-width Unicode chars, so two version-different BCS names
-                // may collide; removing old files first avoids the collision.
-                cleanupOldVersions(packId, gamePlatform)
-
-                // Step 5b: Atomic deployment
-                val installedFile = installer.install(partFile, targetFileName)
-                val exists = installedFile.exists()
-                val size = if (exists) installedFile.length() else -1
-                log.debug(
-                    "[{}] Installed target={} exists={} size={}",
-                    packId, installedFile.absolutePath, exists, formatBytes(size),
-                )
-                if (!exists) {
-                    log.error("[{}] CRITICAL: installed file does not exist after moveAtomically!", packId)
-                }
-
-                // ── Step 6: Refresh inventory ──────────────────────────────
-                inventoryManager.refresh()
-
-                // ── Step 8: Report success telemetry ─────────────────────
-                val durationSec = (System.currentTimeMillis() - startTimeMs) / 1000
-                val updatedTask = downloadRepo.getByKey(packId, platform) ?: task
-                try {
-                    telemetryRepo.reportDownload(
-                        status = "COMPLETE",
-                        pkgVsId = "${packId}_${task.targetVersion}",
-                        url = task.entryDownloadUrl,
-                        duration = durationSec,
-                        downloaded = updatedTask.downloadedBytes,
-                        total = updatedTask.totalBytes,
-                    )
-                    ugcRepo.reportDownload(packId, task.targetVersion, task.authorEmail)
-                } catch (e: Exception) {
-                    log.warn("[{}] Telemetry report failed (non-fatal)", packId, e)
-                }
-
-                // ── Step 9: Mark COMPLETED and clean up DB row ───────────
-                downloadRepo.deleteByKey(packId, platform)
-                notificationManager.notifyResult(packId, platform,
-                    notificationManager.buildCompletedNotification(task))
-                log.info(
-                    "Download complete: {} ({}) v{} in {}s, {}",
-                    packId, platform, task.targetVersion, durationSec, formatBytes(updatedTask.downloadedBytes),
-                )
-                TransferResult.Success
-            } catch (e: Exception) {
-                if (!coroutineContext.isActive) {
-                    log.info("[{}] Coroutine cancelled (user pause or system stop), marking PAUSED", packId)
-                    withContext(NonCancellable) {
-                        downloadRepo.markPaused(packId, platform, workerUuid)
-                        notificationManager.cancel(notifId)
-                    }
-                    return@withContext TransferResult.Paused
-                }
-                val retryable = e !is HttpStatusException || e.retryable
-                log.error("[{}] Uncaught exception (retryable={})", packId, retryable, e)
-                fail(
-                    packId, platform, workerUuid, startTimeMs,
-                    e.toUserFriendlyString(), retryable = retryable,
-                    partFile = File(task.tempFilePath),
-                )
-            }
+    ): TransferResult = withContext(Dispatchers.IO) io@ {
+        val task = downloadRepo.getByKey(packId, platform)
+        if (task == null) {
+            log.warn("[{}] Task not found in database, aborting", packId)
+            return@io TransferResult.Failed("Task not found in database")
         }
 
-    // ── DevSpec ban simulation ─────────────────────────────────────
+        log.debug(
+            "[{}] Task loaded: status={}, version={}, installMode={}, downloaded={}/{}, url={}, etag={}",
+            packId, task.status, task.targetVersion, task.installMode,
+            task.downloadedBytes, task.totalBytes, task.entryDownloadUrl, task.etag ?: "null",
+        )
 
-    private suspend fun simulateBan(
-        task: DownloadTaskEntity,
-        workerUuid: String,
-        notifId: Int,
-        startTimeMs: Long,
-    ): TransferResult {
-        val claimed = downloadRepo.claimRunning(task.packId, task.platform, workerUuid)
-        if (!claimed) return TransferResult.Paused
-        notificationManager.notify(notifId, notificationManager.buildProgressNotification(task))
-        delay(Random.nextLong(5000, 10001).milliseconds)
-        return fail(
-            task.packId, task.platform, workerUuid, startTimeMs,
-            "Connection reset by peer",
+        val client = httpClient.newBuilder().cookieJar(RedirectCookieJar()).build()
+        val notifId = notificationManager.notificationIdFor(packId, platform)
+        val attemptStartMs = SystemClock.elapsedRealtime()
+        val attemptTask = downloadRepo.beginAttempt(
+            packId, platform, workerUuid, UUID.randomUUID().toString(),
+        )
+        if (attemptTask == null) {
+            log.debug("[{}] Attempt claim failed (task was paused/cancelled/not ready), exiting quietly", packId)
+            return@io TransferResult.Paused
+        }
+
+        val counter = ByteCounter()
+        val partFile = File(attemptTask.tempFilePath)
+
+        try {
+            if (attemptTask.throttleValue < 0) {
+                log.debug("[{}] Throttle={}", packId, attemptTask.throttleValue)
+                notificationManager.notify(notifId, notificationManager.buildProgressNotification(attemptTask))
+                delay(Random.nextLong(5000, 10001).milliseconds)
+                return@io failAttempt(
+                    attemptTask,
+                    attemptStartMs,
+                    counter,
+                    DownloadFailure(
+                        kind = DownloadErrorKind.NETWORK,
+                        http = null,
+                        detail = "Connection reset by peer",
+                        userMessage = "Connection reset by peer",
+                        retryable = true,
+                    ),
+                    partFile,
+                )
+            }
+
+            notificationManager.cancelResult(packId, platform)
+            notificationManager.notify(notifId, notificationManager.buildProgressNotification(attemptTask))
+
+            // Disk space pre-check
+            if (attemptTask.totalBytes > 0) {
+                val alreadyDownloaded = if (partFile.exists()) partFile.length() else 0L
+                val needed = (attemptTask.totalBytes - alreadyDownloaded).coerceAtLeast(0L) + SPACE_BUFFER_BYTES
+                partFile.parentFile?.mkdirs()
+                val stat = android.os.StatFs(partFile.parentFile!!.absolutePath)
+                val available = stat.availableBytes
+                if (available < needed) {
+                    log.warn(
+                        "[{}] Insufficient disk space: need {}, available {}",
+                        packId, formatBytes(needed), formatBytes(available),
+                    )
+                    val message = context.getString(
+                        R.string.transfer_error_disk_space,
+                        formatBytes(needed),
+                        formatBytes(available),
+                    )
+                    return@io failAttempt(
+                        attemptTask,
+                        attemptStartMs,
+                        counter,
+                        DownloadFailure(
+                            kind = DownloadErrorKind.DISK,
+                            http = null,
+                            detail = message,
+                            userMessage = message,
+                            retryable = true,
+                        ),
+                        partFile,
+                    )
+                }
+            }
+
+            streamDownload(attemptTask, partFile, notifId, client, counter)
+            currentCoroutineContext().ensureActive()
+
+            return@io withContext(NonCancellable) {
+                try {
+                    if (!downloadRepo.markVerifying(attemptTask)) {
+                        log.warn("[{}] Attempt superseded before verification", packId)
+                        return@withContext TransferResult.Failed("Attempt superseded")
+                    }
+
+                    val fileSize = partFile.length()
+                    if (!verifyZipSignature(partFile)) {
+                        log.error("[{}] ZIP signature verification failed after reading {} bytes", packId, fileSize)
+                        partFile.delete()
+                        return@withContext failAttempt(
+                            attemptTask,
+                            attemptStartMs,
+                            counter,
+                            DownloadFailure(
+                                kind = DownloadErrorKind.CORRUPT,
+                                http = null,
+                                detail = "ZIP signature verification failed size=$fileSize file=${partFile.absolutePath}",
+                                userMessage = context.getString(R.string.transfer_error_zip_signature),
+                                retryable = true,
+                            ),
+                            partFile,
+                        )
+                    }
+
+                    val gamePlatform = GamePlatform.fromApiName(platform) ?: GamePlatform.HMMSIM
+                    val installer = installerFor(gamePlatform)
+                    val targetFileName = FilenameCodec.encodeBcsPack(packId, attemptTask.targetVersion)
+
+                    cleanupOldVersions(packId, gamePlatform)
+
+                    val installedFile = try {
+                        installer.install(partFile, targetFileName)
+                    } catch (e: Exception) {
+                        throw deployException("install failed target=$targetFileName: ${e.message}", e)
+                    }
+                    if (!installedFile.exists()) {
+                        throw deployException("installed target missing: ${installedFile.absolutePath}")
+                    }
+                    log.debug(
+                        "[{}] Installed target={} exists=true size={}",
+                        packId, installedFile.absolutePath, formatBytes(installedFile.length()),
+                    )
+
+                    try {
+                        inventoryManager.refresh()
+                    } catch (e: Exception) {
+                        log.warn("[{}] Inventory refresh after install failed (non-fatal)", packId, e)
+                    }
+
+                    try {
+                        ugcRepo.reportDownload(packId, attemptTask.targetVersion, attemptTask.authorEmail)
+                    } catch (e: Exception) {
+                        log.warn("[{}] UGC download report failed (non-fatal)", packId, e)
+                    }
+
+                    val durMs = (SystemClock.elapsedRealtime() - attemptStartMs).coerceAtLeast(0L)
+                    val finished = downloadRepo.finishComplete(attemptTask, counter.bytes, durMs)
+                    if (!finished) {
+                        log.warn("[{}] Attempt superseded before completion", packId)
+                        return@withContext TransferResult.Failed("Attempt superseded")
+                    }
+                    notificationManager.notifyResult(
+                        packId,
+                        platform,
+                        notificationManager.buildCompletedNotification(attemptTask),
+                    )
+                    log.info(
+                        "Download complete: {} ({}) v{} in {}ms, {}",
+                        packId, platform, attemptTask.targetVersion, durMs, formatBytes(counter.bytes),
+                    )
+                    TransferResult.Success
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val failure = mapDownloadError(e)
+                    log.error("[{}] Post-download step failed (retryable={})", packId, failure.retryable, e)
+                    failAttempt(attemptTask, attemptStartMs, counter, failure, partFile)
+                }
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException || !currentCoroutineContext().isActive) {
+                log.info("[{}] Coroutine cancelled (user pause/system stop/abort)", packId)
+                withContext(NonCancellable) {
+                    val durMs = (SystemClock.elapsedRealtime() - attemptStartMs).coerceAtLeast(0L)
+                    when (downloadRepo.finishCancelled(attemptTask, counter.bytes, durMs)) {
+                        CancelOutcome.ABORTED -> {
+                            partFile.delete()
+                            notificationManager.cancel(notifId)
+                            TransferResult.Paused
+                        }
+                        CancelOutcome.PAUSED -> {
+                            notificationManager.cancel(notifId)
+                            TransferResult.Paused
+                        }
+                        CancelOutcome.STALE -> TransferResult.Failed("Attempt superseded")
+                    }
+                }
+            } else {
+                val failure = mapDownloadError(e)
+                log.error("[{}] Uncaught exception (retryable={})", packId, failure.retryable, e)
+                failAttempt(attemptTask, attemptStartMs, counter, failure, partFile)
+            }
+        }
+    }
+
+    private fun diskWriteException(e: IOException): DownloadException = DownloadException(
+        DownloadFailure(
+            kind = DownloadErrorKind.DISK,
+            http = null,
+            detail = TelemetryPayloads.throwableDetail(e),
+            userMessage = e.toUserFriendlyString(),
+            retryable = true,
+        ),
+        e,
+    )
+
+    private fun deployException(message: String, cause: Throwable? = null): DownloadException {
+        val wrapped = if (cause != null) {
+            IllegalStateException(message, cause)
+        } else {
+            IllegalStateException(message)
+        }
+        return DownloadException(
+            DownloadFailure(
+                kind = DownloadErrorKind.DEPLOY,
+                http = null,
+                detail = TelemetryPayloads.throwableDetail(wrapped),
+                userMessage = wrapped.toUserFriendlyString(),
+                retryable = true,
+            ),
+            wrapped,
         )
     }
 
     // ── HTTP streaming with breakpoint resume ─────────────────────
 
-    /**
-     * Streams the download to the `.part` file. Returns `null` on success,
-     * or a [TransferResult] on failure / pause.
-     */
     private suspend fun streamDownload(
         task: DownloadTaskEntity,
         partFile: File,
         notifId: Int,
-        workerUuid: String,
         client: OkHttpClient,
-    ): TransferResult? {
+        counter: ByteCounter,
+    ) {
         partFile.parentFile?.mkdirs()
 
         var existingBytes = if (partFile.exists()) partFile.length() else 0L
@@ -329,7 +440,6 @@ class PackTransferExecutor @Inject constructor(
                 acceptRanges, respEtag, resp.request.url,
             )
 
-            // Save ETag for future conditional resume (RFC 7233 §3.2)
             if (respEtag != null) {
                 downloadRepo.updateEtag(task.packId, task.platform, respEtag)
                 log.debug("[{}] Saved ETag: {}", task.packId, respEtag)
@@ -337,7 +447,6 @@ class PackTransferExecutor @Inject constructor(
 
             when (resp.code) {
                 206 -> {
-                    // Validate Content-Range start matches our requested offset
                     val rangeStart = contentRange?.let {
                         Regex("""bytes (\d+)-""").find(it)?.groupValues?.get(1)?.toLongOrNull()
                     }
@@ -347,7 +456,8 @@ class PackTransferExecutor @Inject constructor(
                             task.packId, rangeStart, existingBytes,
                         )
                         partFile.delete()
-                        return retryFromScratch(task, partFile, notifId, workerUuid, client)
+                        retryFromScratch(task, partFile, notifId, client, counter)
+                        return
                     }
                     log.debug("[{}] 206 Partial Content: resuming from {}", task.packId, formatBytes(existingBytes))
                 }
@@ -369,19 +479,13 @@ class PackTransferExecutor @Inject constructor(
                         task.packId, formatBytes(partFile.length()),
                     )
                     partFile.delete()
-                    return retryFromScratch(task, partFile, notifId, workerUuid, client)
+                    retryFromScratch(task, partFile, notifId, client, counter)
+                    return
                 }
-                else -> {
-                    val bodySnippet = try {
-                        val raw = resp.peekBody(1024).string()
-                        extractErrorBody(raw, resp.header("Content-Type"))
-                    } catch (_: Exception) { "" }
-                    val detail = bodySnippet.ifBlank { resp.message }
-                    throw HttpStatusException(resp.code, detail)
-                }
+                else -> throw buildHttpStatusException(resp)
             }
 
-            return streamResponseToFile(task, resp, partFile, existingBytes, notifId, workerUuid)
+            streamResponseToFile(task, resp, partFile, existingBytes, notifId, counter)
         }
     }
 
@@ -393,9 +497,9 @@ class PackTransferExecutor @Inject constructor(
         task: DownloadTaskEntity,
         partFile: File,
         notifId: Int,
-        workerUuid: String,
         client: OkHttpClient,
-    ): TransferResult? {
+        counter: ByteCounter,
+    ) {
         val retryRequest = buildDownloadRequest(task, 0L)
         val retryCall = client.newCall(retryRequest)
         currentCoroutineContext().job.invokeOnCompletion { cause ->
@@ -403,45 +507,63 @@ class PackTransferExecutor @Inject constructor(
         }
         val retryResponse = retryCall.execute()
         log.debug("[{}] Retry response: HTTP {}", task.packId, retryResponse.code)
-        return retryResponse.use { retryResp ->
+        retryResponse.use { retryResp ->
             validateResponseCode(retryResp)
             retryResp.header("ETag")?.let { etag ->
                 downloadRepo.updateEtag(task.packId, task.platform, etag)
             }
-            streamResponseToFile(task, retryResp, partFile, 0L, notifId, workerUuid)
+            streamResponseToFile(task, retryResp, partFile, 0L, notifId, counter)
         }
     }
 
-    /** Validates that a response has an acceptable status code. */
-    private fun validateResponseCode(resp: okhttp3.Response) {
+    private fun validateResponseCode(resp: Response) {
         when (resp.code) {
-            200, 206 -> { /* OK */ }
-            else -> {
-                val bodySnippet = try {
-                    val raw = resp.peekBody(1024).string()
-                    extractErrorBody(raw, resp.header("Content-Type"))
-                } catch (_: Exception) { "" }
-                val detail = bodySnippet.ifBlank { resp.message }
-                throw HttpStatusException(resp.code, detail)
-            }
+            200, 206 -> Unit
+            else -> throw buildHttpStatusException(resp)
         }
+    }
+
+    private fun buildHttpStatusException(resp: Response): HttpStatusException {
+        val rawBody = try {
+            resp.peekBody(64L * 1024).string()
+        } catch (_: Exception) {
+            ""
+        }
+        val contentType = resp.header("Content-Type")
+        val plainText = TelemetryPayloads.extractPlainText(rawBody, contentType)
+        val userMessage = plainText.take(256).ifBlank { resp.message }
+        val detail = TelemetryPayloads.httpErrorDetail(
+            code = resp.code,
+            reasonPhrase = resp.message,
+            requestMethod = resp.request.method,
+            requestUrl = resp.request.url.toString(),
+            contentType = contentType,
+            contentLength = resp.header("Content-Length"),
+            server = resp.header("Server"),
+            rawBody = rawBody,
+        )
+        return HttpStatusException(
+            code = resp.code,
+            message = userMessage,
+            retryable = resp.code in HttpStatusException.RETRYABLE_STATUS_CODES,
+            detail = detail,
+        )
     }
 
     /**
      * Writes the response body to `partFile` with progress tracking.
-     * Returns `null` on success, or a [TransferResult] on pause/failure.
+     * Cancellation and failures propagate to the caller.
      */
     private suspend fun streamResponseToFile(
         task: DownloadTaskEntity,
-        response: okhttp3.Response,
+        response: Response,
         partFile: File,
         existingBytes: Long,
         notifId: Int,
-        workerUuid: String,
-    ): TransferResult? {
+        counter: ByteCounter,
+    ) {
         val body = response.body
         val contentLength = body.contentLength()
-        // Preserve previously-known totalBytes when server omits Content-Length
         val totalBytes = if (contentLength > 0) {
             existingBytes + contentLength
         } else if (task.totalBytes > 0) {
@@ -451,9 +573,16 @@ class PackTransferExecutor @Inject constructor(
         }
         val streamStartMs = System.currentTimeMillis()
 
-        // Update total in DB immediately so pause always has the latest total
         if (totalBytes > 0) {
-            downloadRepo.updateProgress(task.packId, task.platform, DownloadStatus.RUNNING, existingBytes, totalBytes, 0L)
+            downloadRepo.updateProgress(
+                task.packId,
+                task.platform,
+                DownloadStatus.RUNNING,
+                existingBytes,
+                totalBytes,
+                0L,
+                counter.bytes,
+            )
         }
 
         val buffer = ByteArray(8192)
@@ -465,14 +594,23 @@ class PackTransferExecutor @Inject constructor(
         var emaInitialized = false
 
         body.byteStream().use { input ->
-            FileOutputStream(partFile, existingBytes > 0).use { fos ->
+            val fos = try {
+                FileOutputStream(partFile, existingBytes > 0)
+            } catch (e: IOException) {
+                throw diskWriteException(e)
+            }
+            try {
                 while (currentCoroutineContext().isActive) {
                     val bytesRead = input.read(buffer)
                     if (bytesRead == -1) break
-                    fos.write(buffer, 0, bytesRead)
+                    counter.add(bytesRead)
+                    try {
+                        fos.write(buffer, 0, bytesRead)
+                    } catch (e: IOException) {
+                        throw diskWriteException(e)
+                    }
                     downloaded += bytesRead
 
-                    // Rate-limited progress updates (every 500ms)
                     val now = System.currentTimeMillis()
                     if (now - lastProgressUpdateMs >= PROGRESS_INTERVAL_MS) {
                         val windowDurationMs = now - windowStartMs
@@ -491,15 +629,23 @@ class PackTransferExecutor @Inject constructor(
                         val speed = emaSpeed.roundToLong().coerceAtLeast(0L)
 
                         downloadRepo.updateProgress(
-                            task.packId, task.platform,
-                            DownloadStatus.RUNNING, downloaded, totalBytes, speed,
+                            task.packId,
+                            task.platform,
+                            DownloadStatus.RUNNING,
+                            downloaded,
+                            totalBytes,
+                            speed,
+                            counter.bytes,
                         )
                         val progressTask = task.copy(
                             downloadedBytes = downloaded,
                             totalBytes = totalBytes,
                             speedBytesPerSec = speed,
                         )
-                        notificationManager.notify(notifId, notificationManager.buildProgressNotification(progressTask))
+                        notificationManager.notify(
+                            notifId,
+                            notificationManager.buildProgressNotification(progressTask),
+                        )
 
                         lastProgressUpdateMs = now
                         windowStartMs = now
@@ -507,65 +653,59 @@ class PackTransferExecutor @Inject constructor(
                     }
                 }
 
-                fos.fd.sync()
+                try {
+                    fos.fd.sync()
+                } catch (e: IOException) {
+                    throw diskWriteException(e)
+                }
+            } finally {
+                try {
+                    fos.close()
+                } catch (_: IOException) {
+                    // The file was already flushed; close failures are non-fatal here.
+                }
             }
         }
+
+        currentCoroutineContext().ensureActive()
 
         val streamDurationSec = (System.currentTimeMillis() - streamStartMs) / 1000
-
-        if (!currentCoroutineContext().isActive) {
-            log.debug(
-                "[{}] Stream interrupted (coroutine cancelled) after {}s, downloaded={}, pausing",
-                task.packId, streamDurationSec, formatBytes(downloaded),
-            )
-            // Wrapped in NonCancellable so the suspend DAO call actually executes
-            withContext(NonCancellable) {
-                downloadRepo.markPaused(task.packId, task.platform, workerUuid)
-                notificationManager.cancel(notifId)
-            }
-            return TransferResult.Paused
-        }
-
         log.debug(
             "[{}] Stream complete in {}s, totalWritten={}, fileSize={}",
             task.packId, streamDurationSec, formatBytes(downloaded), formatBytes(partFile.length()),
         )
 
-        // Final progress update
-        downloadRepo.updateProgress(task.packId, task.platform, DownloadStatus.RUNNING, downloaded, totalBytes, 0L)
-        return null // success
+        downloadRepo.updateProgress(
+            task.packId,
+            task.platform,
+            DownloadStatus.RUNNING,
+            downloaded,
+            totalBytes,
+            0L,
+            counter.bytes,
+        )
     }
 
     private fun buildDownloadRequest(task: DownloadTaskEntity, existingBytes: Long): Request {
         val uuid = identityManager.currentUuid.value
         val builder = Request.Builder().url(task.entryDownloadUrl)
 
-        // Per-download checksum (Scene B)
         builder.header("X-BCS-CHECKSUM", ChecksumSigner.signDownload(
             task.packId, task.authorEmail, uuid,
         ))
 
-        // Cookie from WebView interception (source selection / guided download)
         if (!task.cookie.isNullOrBlank()) {
             builder.header("Cookie", task.cookie)
         }
-
-        // Custom referer if specified by the pack
         if (task.referer.isNotBlank()) {
             builder.header("Referer", task.referer)
         }
-
-        // User-Agent override from WebView interception
         if (!task.userAgentOverride.isNullOrBlank()) {
             builder.header("User-Agent", task.userAgentOverride)
         }
-
-        // Throttle header
         if (task.throttleValue > 0) {
             builder.header("X-BCS-Throttle", task.throttleValue.toString())
         }
-
-        // Range + If-Range for conditional resume (RFC 7233 §3.2)
         if (existingBytes > 0) {
             builder.header("Range", "bytes=$existingBytes-")
             if (!task.etag.isNullOrBlank()) {
@@ -578,13 +718,6 @@ class PackTransferExecutor @Inject constructor(
 
     // ── Binary ZIP signature verification ─────────────────────────
 
-    /**
-     * Validates the downloaded file is a genuine ZIP:
-     * 1. File size >= 22 bytes (minimum ZIP with empty EOCD)
-     * 2. First 4 bytes == `PK\x03\x04` (local file header magic)
-     * 3. End-of-central-directory signature `PK\x05\x06` found within
-     *    the last 66KB (65536 + 22 bytes for comment).
-     */
     internal fun verifyZipSignature(file: File): Boolean {
         if (!file.exists() || file.length() < 22) {
             log.warn("Zip rejected: file missing or too small: {} ({} bytes)", file.absolutePath, file.length())
@@ -633,16 +766,6 @@ class PackTransferExecutor @Inject constructor(
 
     // ── Old version cleanup ───────────────────────────────────────
 
-    /**
-     * Deletes **all** BCS files for [packId] from the platform target directory.
-     *
-     * Called **before** [PlatformInstaller.install] to avoid filename collisions
-     * caused by Android FUSE normalising zero-width Unicode characters (which makes
-     * version-different BCS filenames resolve to the same directory entry).
-     *
-     * Uses a fresh [File.listFiles] scan instead of the in-memory inventory to
-     * guarantee we see every file currently on disk.
-     */
     private fun cleanupOldVersions(packId: String, platform: GamePlatform) {
         val dir = targetDirFor(platform)
         val files = dir.listFiles()
@@ -651,6 +774,7 @@ class PackTransferExecutor @Inject constructor(
             return
         }
 
+        val deletedFiles = mutableListOf<ParsedLocalFile>()
         for (file in files) {
             if (!file.isFile) continue
             if (!file.name.endsWith(".zip", ignoreCase = true)) continue
@@ -661,6 +785,7 @@ class PackTransferExecutor @Inject constructor(
                     val deleted = file.delete()
                     if (deleted) {
                         log.debug("[{}] Removed old {} v{}", packId, escaped, parsed.version)
+                        deletedFiles += parsed
                     } else {
                         log.warn("[{}] Pre-install cleanup failed to delete {} v{}", packId, escaped, parsed.version)
                     }
@@ -668,6 +793,9 @@ class PackTransferExecutor @Inject constructor(
                     log.warn("[{}] Pre-install cleanup failed: {}", packId, escaped, e)
                 }
             }
+        }
+        if (deletedFiles.isNotEmpty()) {
+            telemetry.recordFilesRemoved(deletedFiles, RemovalReason.UPGRADE_REPLACE)
         }
     }
 
@@ -683,76 +811,49 @@ class PackTransferExecutor @Inject constructor(
         GamePlatform.HMMSIM_LEGACY -> legacyInstaller
     }
 
-    /**
-     * Records a failure: marks the DB, posts a notification, and reports telemetry.
-     * Reads the latest task snapshot from DB for accurate progress reporting.
-     * Deletes the `.part` file for non-retryable failures if [partFile] is provided.
-     */
-    private suspend fun fail(
-        packId: String,
-        platform: String,
-        workerUuid: String,
-        startTimeMs: Long,
-        message: String,
-        retryable: Boolean = true,
-        partFile: File? = null,
+    private suspend fun failAttempt(
+        attempt: DownloadTaskEntity,
+        startMs: Long,
+        counter: ByteCounter,
+        failure: DownloadFailure,
+        partFile: File,
+        deletePart: Boolean = false,
     ): TransferResult.Failed {
-        val durationSec = (System.currentTimeMillis() - startTimeMs) / 1000
-        val latestTask = downloadRepo.getByKey(packId, platform)
-        downloadRepo.markFailed(packId, platform, workerUuid, message, retryable)
-
-        if (!retryable && partFile != null && partFile.exists()) {
-            partFile.delete()
-            log.debug("[{}] Deleted .part file (non-retryable failure)", packId)
+        val durMs = (SystemClock.elapsedRealtime() - startMs).coerceAtLeast(0L)
+        if ((!failure.retryable || deletePart) && partFile.exists()) {
+            if (partFile.delete()) {
+                log.debug(
+                    "[{}] Deleted .part file (retryable={}, deletePart={})",
+                    attempt.packId, failure.retryable, deletePart,
+                )
+            }
         }
-
-        val displayTask = (latestTask ?: DownloadTaskEntity(
-            packId = packId, platform = platform, authorEmail = "",
-            targetVersion = "", titleLo = packId, titleEn = "",
-            thumbnailUrl = "", entryDownloadUrl = "", referer = "", tempFilePath = "",
-        )).copy(errorMessage = message)
-
-        notificationManager.notifyResult(packId, platform,
-            notificationManager.buildFailedNotification(displayTask))
-
-        try {
-            telemetryRepo.reportDownload(
-                status = "ERROR",
-                pkgVsId = "${packId}_${latestTask?.targetVersion ?: ""}",
-                url = latestTask?.entryDownloadUrl ?: "",
-                duration = durationSec,
-                downloaded = latestTask?.downloadedBytes ?: 0L,
-                total = latestTask?.totalBytes ?: 0L,
-                extra = message,
+        val finished = withContext(NonCancellable) {
+            downloadRepo.finishError(attempt, counter.bytes, durMs, failure)
+        }
+        if (finished) {
+            notificationManager.notifyResult(
+                attempt.packId,
+                attempt.platform,
+                notificationManager.buildFailedNotification(
+                    attempt.copy(errorMessage = failure.userMessage),
+                ),
             )
-        } catch (e: Exception) {
-            log.warn("[{}] Error telemetry report failed (non-fatal)", packId, e)
-        }
-
-        log.error("Download failed: {} ({}): {} [retryable={}]", packId, platform, message, retryable)
-        return TransferResult.Failed(message, retryable)
-    }
-
-    /**
-     * Extracts a user-readable error snippet from an HTTP response body.
-     * If the content type indicates HTML, uses ksoup to strip markup properly;
-     * otherwise returns the raw text truncated.
-     */
-    private fun extractErrorBody(raw: String, contentType: String?): String {
-        val isHtml = contentType?.contains("html", ignoreCase = true) == true
-                || raw.trimStart().startsWith("<", ignoreCase = true)
-        return if (isHtml) {
-            extractTextFromHtml(raw, maxLength = 256)
+            log.error(
+                "Download failed: {} ({}): {} [retryable={}]",
+                attempt.packId, attempt.platform, failure.userMessage, failure.retryable,
+            )
         } else {
-            raw.trim().take(256)
+            log.warn("[{}] Failure dropped: attempt superseded", attempt.packId)
         }
+        return TransferResult.Failed(failure.userMessage, failure.retryable)
     }
 
     companion object {
         private const val PROGRESS_INTERVAL_MS = 500L
         private const val PROGRESS_EMA_TAU_MS = 3000.0
         private const val EOCD_SEARCH_WINDOW = 65536L + 22L
-        private const val SPACE_BUFFER_BYTES = 10L * 1024 * 1024 // 10 MB safety margin
+        private const val SPACE_BUFFER_BYTES = 10L * 1024 * 1024
 
         private fun formatBytes(bytes: Long): String = when {
             bytes < 0 -> "${bytes}B"
