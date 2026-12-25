@@ -176,8 +176,23 @@ object FilenameCodec {
     fun trimEncryptedName(src: String): String {
         if (src.isEmpty()) return src
         val noLeadingDot = if (src[0] == '.') src.substring(1) else src
-        return noLeadingDot.filterNot { it in BCS_MAGIC_CHAR || it == BCS_DELIMITER }
+        return stripBcsInvisibleChars(noLeadingDot)
     }
+
+    /**
+     * Derives the pack ID for an unmanaged plain `.zip` file, matching legacy BCSC:
+     * the file name with its final extension removed, with all BCS invisible
+     * Unicode characters (zero-width magic chars and delimiter) stripped.
+     * Falls back to the stripped full file name when the extension-stripped part is empty.
+     */
+    fun unmanagedPackId(fileName: String): String {
+        val base = stripBcsInvisibleChars(stripExtension(fileName))
+        if (base.isNotEmpty()) return base
+        return stripBcsInvisibleChars(fileName).ifEmpty { fileName }
+    }
+
+    private fun stripBcsInvisibleChars(src: String): String =
+        src.filterNot { it in BCS_MAGIC_CHAR || it == BCS_DELIMITER }
 
     private fun stripExtension(name: String): String {
         val pos = name.lastIndexOf('.')

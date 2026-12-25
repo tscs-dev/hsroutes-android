@@ -12,11 +12,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.zincbox.tscs.core.common.GamePlatform
+import me.zincbox.tscs.core.common.Version
 import me.zincbox.tscs.core.common.chooseBilingual
 import me.zincbox.tscs.core.common.toUserFriendlyString
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.storage.ExternalWorkspace
+import me.zincbox.tscs.core.storage.FilenameCodec
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
 import me.zincbox.tscs.core.storage.ParsedLocalFile
 import me.zincbox.tscs.core.storage.ZipInspectResult
@@ -61,7 +63,12 @@ class TrainSwitchViewModel @Inject constructor(
                 .flatMap { (_, files) -> files }
                 .distinctBy { it.file.absolutePath }
 
-            val packs = h2Bcs.map { bcs -> buildLocalPackInfo(bcs, english, catalogPacks) }
+            val h2Unmanaged = inventory.unmanagedFiles
+                .filter { it.platform == GamePlatform.HMMSIM }
+                .sortedWith(compareBy({ it.displayName.lowercase() }, { it.file.absolutePath }))
+
+            val packs = h2Bcs.map { bcs -> buildLocalPackInfo(bcs, english, catalogPacks) } +
+                h2Unmanaged.map { unmanaged -> buildLocalPackInfo(unmanaged, english, catalogPacks) }
             _state.update { it.copy(h2Packs = packs, isLoadingPacks = false) }
 
             if (preSelectedRoutePackId != null) {
@@ -93,6 +100,32 @@ class TrainSwitchViewModel @Inject constructor(
             packId = bcs.packId,
             version = bcs.version,
             sizeBytes = bcs.sizeBytes,
+            displayName = displayName,
+            canSwitchTrain = inspected?.canSwitchTrain ?: false,
+            isValidPackForTrainSwitching = inspected?.isValidHmmsimBvePack ?: false,
+            trainFolders = inspected?.trainFolders ?: emptyList(),
+        )
+    }
+
+    private suspend fun buildLocalPackInfo(
+        unmanaged: ParsedLocalFile.UnmanagedExternal,
+        english: Boolean,
+        catalogPacks: Map<String, me.zincbox.tscs.data.dto.CatalogPackageDto>,
+    ): LocalPackInfo {
+        val packId = FilenameCodec.unmanagedPackId(unmanaged.file.name)
+        val inspected = inspectionCache.getOrInspect(unmanaged.file) as? ZipInspectResult.Inspected
+        val catalogPack = catalogPacks[packId]
+        val displayName = if (catalogPack != null) {
+            chooseBilingual(catalogPack.nameLo, catalogPack.nameEn, english).ifBlank { packId }
+        } else {
+            FilenameCodec.trimEncryptedName(packId).ifBlank { packId }
+        }
+
+        return LocalPackInfo(
+            file = unmanaged.file,
+            packId = packId,
+            version = Version("1.0"),
+            sizeBytes = unmanaged.sizeBytes,
             displayName = displayName,
             canSwitchTrain = inspected?.canSwitchTrain ?: false,
             isValidPackForTrainSwitching = inspected?.isValidHmmsimBvePack ?: false,

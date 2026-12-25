@@ -146,6 +146,37 @@ class FilenameCodecTest {
         assertEquals(GamePlatform.HMMSIM_LEGACY, parsed.platform)
     }
 
+    // ── unmanagedPackId ────────────────────────────────────────────
+
+    @Test
+    fun `unmanagedPackId strips zip extension`() {
+        assertEquals("some_route", FilenameCodec.unmanagedPackId("some_route.zip"))
+        assertEquals("Route v1.2", FilenameCodec.unmanagedPackId("Route v1.2.ZIP"))
+        assertEquals("a.b", FilenameCodec.unmanagedPackId("a.b.zip"))
+        assertEquals("noext", FilenameCodec.unmanagedPackId("noext"))
+        assertEquals(".zip", FilenameCodec.unmanagedPackId(".zip"))
+    }
+
+    @Test
+    fun `unmanagedPackId strips BCS invisible chars`() {
+        val invisibles = String(BCS_MAGIC_CHAR) + BCS_DELIMITER
+        val noisyName = "My${invisibles}Route${BCS_DELIMITER}.zip"
+        assertEquals("MyRoute", FilenameCodec.unmanagedPackId(noisyName))
+    }
+
+    @Test
+    fun `BCT filename round-trips with unmanaged-derived packId`() {
+        val packId = FilenameCodec.unmanagedPackId("手装线路 1 号\u200B\u202C.zip")
+        assertEquals("手装线路 1 号", packId)
+        val name = FilenameCodec.encodeBctPack(packId, listOf("101系", "京急1000"))
+        val parsed = FilenameCodec.parse(File("/d", name), GamePlatform.HMMSIM)
+        assertTrue(parsed is ParsedLocalFile.SwitchedRoute)
+        val bct = parsed as ParsedLocalFile.SwitchedRoute
+        assertEquals("手装线路 1 号", bct.parentPackId)
+        assertTrue(bct.trainSummary.contains("101系"))
+        assertTrue(bct.trainSummary.contains("京急1000"))
+    }
+
     // ── trimEncryptedName ──────────────────────────────────────────
 
     @Test
