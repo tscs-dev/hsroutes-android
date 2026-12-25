@@ -60,6 +60,7 @@ internal class LogSessionStore(
     fun totalBytes(): Long = listSessions().sumOf { it.sizeBytes }
 
     /** Deletes archived sessions and temp artifacts, preserving [activeSessionId]. */
+    @Synchronized
     fun clear(activeSessionId: Long) {
         directory.listFiles()?.forEach { file ->
             if (!file.isFile) return@forEach
@@ -76,6 +77,7 @@ internal class LogSessionStore(
      * drop sessions beyond [retainedSessions] (including the active one) and
      * remove interrupted compression artifacts.
      */
+    @Synchronized
     fun rotateAndPrune(activeSessionId: Long) {
         try {
             directory.mkdirs()

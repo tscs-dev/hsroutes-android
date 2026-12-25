@@ -188,8 +188,6 @@
     <string name="settings_uuid_generating">Generating…</string>
     <string name="settings_toast_uuid_copied">UUID copied</string>
     <string name="settings_cd_copy_uuid">Copy UUID</string>
-    <string name="settings_diag_log">Diagnostic logs</string>
-    <string name="settings_diag_log_desc">View startup and sync diagnostic logs</string>
     <string name="settings_version">%1$s v%2$s</string>
     <string name="settings_dialog_source_title">Source server configuration</string>
     <string name="settings_dialog_source_servers_label">Index servers (one per line)</string>
@@ -265,6 +263,16 @@
     <string name="cache_zip_inspection">ZIP metadata cache</string>
     <string name="cache_download_temp">Incomplete downloads</string>
     <string name="cache_switch_temp">Incomplete train replacement tasks</string>
+    <string name="cache_logs">Diagnostic logs</string>
+    <string name="cache_logs_send">Send diagnostic logs</string>
+    <string name="cache_logs_sheet_desc">Paste your access token to send diagnostic logs for troubleshooting.</string>
+    <string name="cache_logs_token_label">Access token</string>
+    <string name="cache_logs_token_invalid">Enter a valid access token</string>
+    <string name="cache_logs_token_expired">This token has expired</string>
+    <string name="cache_logs_send_action">Send</string>
+    <string name="cache_logs_clear_title">Clear diagnostic logs?</string>
+    <string name="cache_logs_clear_message">This will delete the current session log and all archived startup logs. This cannot be undone.</string>
+    <string name="cache_logs_clear_confirm">Clear</string>
 
     <!-- OSS Licenses Screen -->
     <string name="oss_licenses_title">Open-source software licenses</string>

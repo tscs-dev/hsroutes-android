@@ -9,10 +9,10 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import me.zincbox.tscs.BuildConfig
-import me.zincbox.tscs.core.common.AppLogger
 import me.zincbox.tscs.core.common.Version
 import me.zincbox.tscs.core.crypto.IndexSignatureVerifier
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.data.dto.FloorInfo
 import me.zincbox.tscs.data.dto.UpdateV2Info
 import okhttp3.OkHttpClient
@@ -72,9 +72,9 @@ private val SIGNATURE_POLICIES: Map<String, SignaturePolicy> = mapOf(
 class SourceDiscoveryService @Inject constructor(
     private val prefs: AppPreferencesDataSource,
     private val json: Json,
-    private val logger: AppLogger,
     private val signatureVerifier: IndexSignatureVerifier,
 ) {
+    private val log = AppLog.logger<SourceDiscoveryService>()
     suspend fun discoverSource(httpClient: OkHttpClient): SourceDiscoveryResult =
         withContext(Dispatchers.IO) {
             val mirrors = (prefs.indexServers.first()?.takeIf { it.isNotBlank() }
@@ -114,12 +114,12 @@ class SourceDiscoveryService @Inject constructor(
             val sourcesUrl = "$baseUrl/sources.json"
             if (!visitedUrls.add(sourcesUrl)) continue
 
-            logger.info(TAG, "Fetching $sourcesUrl")
+            log.info("Fetching {}", sourcesUrl)
 
             val body = try {
                 fetchString(httpClient, sourcesUrl)
             } catch (e: Exception) {
-                logger.warn(TAG, "Failed $sourcesUrl: ${e.message}")
+                log.warn("Failed {}", sourcesUrl, e)
                 mirrorErrors.add(RuntimeException(sourcesUrl, e))
                 continue
             }
@@ -134,7 +134,7 @@ class SourceDiscoveryService @Inject constructor(
                 // Check "All" signature once per index document
                 val allSigned = signatures?.stringOrNull("All")?.let { allSig ->
                     signatureVerifier.verifyAll(servers, allSig).also { ok ->
-                        logger.info(TAG, "  Signatures.All: ${if (ok) "VALID" else "INVALID"}")
+                        log.debug("Signatures.All: {}", if (ok) "VALID" else "INVALID")
                     }
                 } ?: false
 
@@ -158,12 +158,12 @@ class SourceDiscoveryService @Inject constructor(
                         val sigKey = "$type.$typeIndex"
                         val entrySig = signatures?.stringOrNull(sigKey)
                         entrySig != null && signatureVerifier.verifyEntry(obj, entrySig).also { ok ->
-                            logger.info(TAG, "  Sig $sigKey: ${if (ok) "VALID" else "INVALID"}")
+                            log.debug("Sig {}: {}", sigKey, if (ok) "VALID" else "INVALID")
                         }
                     }
 
                     if (policy == SignaturePolicy.REQUIRED && !isSigned) {
-                        logger.warn(TAG, "Skipping $type entry: signature required but not valid")
+                        log.warn("Skipping {} entry: signature required but not valid", type)
                         continue
                     }
 
@@ -171,16 +171,16 @@ class SourceDiscoveryService @Inject constructor(
                         "Protocol" -> {
                             val ver = obj.stringOrNull("Version") ?: continue
                             protocolVersion = ver
-                            logger.debug(TAG, "  Protocol: $ver")
+                            log.debug("Protocol: {}", ver)
                             if (isProtocolTooNew(ver)) {
                                 protocolTooNew = true
-                                logger.error(TAG, "Protocol $ver exceeds client support ($CLIENT_PROTOCOL_VERSION)")
+                                log.error("Protocol {} exceeds client support ({})", ver, CLIENT_PROTOCOL_VERSION)
                             }
                         }
                         "Index" -> {
                             if (apiUrl.isNotBlank() && apiUrl !in visitedUrls && depth + 1 <= MAX_INDEX_DEPTH) {
                                 queue.addLast(apiUrl to depth + 1)
-                                logger.debug(TAG, "  Index → $apiUrl (depth ${depth + 1})")
+                                log.debug("Index -> {} (depth {})", apiUrl, depth + 1)
                             }
                         }
                         "Source" -> {
@@ -190,28 +190,28 @@ class SourceDiscoveryService @Inject constructor(
                                 nameEn = obj.stringOrNull("Name_EN") ?: "",
                                 apiType = obj.stringOrNull("APIType") ?: "httpSimple",
                             )
-                            logger.debug(TAG, "  Source → $apiUrl (overwrites previous)")
+                            log.debug("Source -> {} (overwrites previous)", apiUrl)
                         }
                         "UpdateV2Android" -> {
                             updateServer = apiUrl
                             val parsed = parseUpdateV2(obj, httpClient)
                             if (parsed != null) updateV2 = parsed
-                            logger.debug(TAG, "  UpdateV2Android → $apiUrl")
+                            log.debug("UpdateV2Android -> {}", apiUrl)
                         }
                         "UGC" -> {
                             ugcServer = apiUrl
-                            logger.debug(TAG, "  UGC → $apiUrl")
+                            log.debug("UGC -> {}", apiUrl)
                         }
                         "Telemetry" -> {
                             telemetryServer = apiUrl
-                            logger.debug(TAG, "  Telemetry → $apiUrl")
+                            log.debug("Telemetry -> {}", apiUrl)
                         }
                     }
                 }
                 // First successful mirror wins; stop trying other mirrors at same depth
                 if (depth == 0) break
             } catch (e: Exception) {
-                logger.error(TAG, "Parse error $sourcesUrl: ${e.message}")
+                log.error("Parse error {}", sourcesUrl, e)
                 mirrorErrors.add(RuntimeException("Parse $sourcesUrl", e))
             }
         }
@@ -263,7 +263,7 @@ class SourceDiscoveryService @Inject constructor(
         }
 
         if (!needsUpdate) {
-            logger.debug(TAG, "    Already up to date (current: ${BuildConfig.VERSION_NAME})")
+            log.debug("Already up to date (current: {})", BuildConfig.VERSION_NAME)
             return null
         }
 
@@ -272,21 +272,23 @@ class SourceDiscoveryService @Inject constructor(
         val matchedFloor = findMatchingFloor(floorsObj, BuildConfig.VERSION_NAME)
 
         if (matchedFloor == null && floorsObj != null) {
-            logger.debug(TAG, "    Update available but no Floor matches current version")
+            log.debug("Update available but no Floor matches current version")
         }
         matchedFloor?.let {
-            logger.debug(TAG, "    Floor matched: nonDismissable=${it.nonDismissable}")
+            log.debug("Floor matched: nonDismissable={}", it.nonDismissable)
         }
 
         var descriptionMarkdown: String? = null
         if (descriptionUrl != null) {
             try {
-                descriptionMarkdown = fetchChangelogChain(descriptionUrl = descriptionUrl,
+                descriptionMarkdown = fetchChangelogChain(
+                    descriptionUrl = descriptionUrl,
                     currentAppVersion = BuildConfig.VERSION_NAME,
-                    httpClient, logger)
-                logger.debug(TAG, "    Changelog fetched (${descriptionMarkdown.length} chars)")
+                    httpClient = httpClient,
+                )
+                log.debug("Changelog fetched ({} chars)", descriptionMarkdown.length)
             } catch (e: Exception) {
-                logger.warn(TAG, "UpdateV2 changelog fetch failed: ${e.message}")
+                log.warn("UpdateV2 changelog fetch failed", e)
             }
         }
 
@@ -358,7 +360,6 @@ class SourceDiscoveryService @Inject constructor(
         this[key]?.jsonPrimitive?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
 
     companion object {
-        private const val TAG = "SrcIndex"
         const val CLIENT_PROTOCOL_VERSION = "2.2"
         private const val MAX_INDEX_DEPTH = 5
 

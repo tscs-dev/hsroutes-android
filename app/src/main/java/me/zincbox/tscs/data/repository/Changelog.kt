@@ -1,7 +1,7 @@
 package me.zincbox.tscs.data.repository
 
-import me.zincbox.tscs.core.common.AppLogger
 import me.zincbox.tscs.core.common.Version
+import me.zincbox.tscs.core.log.AppLog
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.net.URI
@@ -38,9 +38,9 @@ fun fetchChangelogChain(
     descriptionUrl: String,
     currentAppVersion: String,
     httpClient: OkHttpClient,
-    logger: AppLogger,
     maxDepth: Int = MAX_DEPTH,
 ): String {
+    val log = AppLog.logger("ChangelogFetcher")
     val currentVersion = try {
         Version(currentAppVersion)
     } catch (_: Exception) {
@@ -55,7 +55,7 @@ fun fetchChangelogChain(
         val markdown = try {
             fetchString(url, httpClient)
         } catch (e: Exception) {
-            logger.warn(TAG, "Changelog fetch failed at depth $depth ($url): ${e.message}")
+            log.warn("Changelog fetch failed at depth {} ({})", depth, url, e)
             break
         }
 
@@ -70,14 +70,14 @@ fun fetchChangelogChain(
 
         val resolvedUrl = resolveUrl(url, previousRef)
         if (resolvedUrl == null) {
-            logger.warn(TAG, "Could not resolve previous ref '$previousRef' against '$url'")
+            log.warn("Could not resolve previous ref '{}' against '{}'", previousRef, url)
             break
         }
 
         val previousVersion = extractVersionFromFilename(resolvedUrl)
         if (previousVersion != null && currentVersion != null) {
             if (previousVersion <= currentVersion) {
-                logger.debug(TAG, "Previous version $previousVersion <= current $currentVersion, stopping chain")
+                log.debug("Previous version {} <= current {}, stopping chain", previousVersion, currentVersion)
                 break
             }
         }
@@ -99,7 +99,6 @@ private fun fetchString(url: String, httpClient: OkHttpClient): String {
     }
 }
 
-private const val TAG = "ChangelogFetcher"
 private const val MAX_DEPTH = 10
 
 private const val FRONTMATTER_FENCE = "---"

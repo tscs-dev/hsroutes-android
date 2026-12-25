@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.data.cache.CatalogSnapshotCache
 import me.zincbox.tscs.data.dto.CatalogPackageDto
 import me.zincbox.tscs.data.dto.CatalogResponse
@@ -54,8 +55,8 @@ class CatalogRepository @Inject constructor(
     @CatalogHttpClient private val httpClient: OkHttpClient,
     private val snapshotCache: CatalogSnapshotCache,
     private val json: Json,
-    private val logger: me.zincbox.tscs.core.common.AppLogger,
 ) {
+    private val log = AppLog.logger<CatalogRepository>()
     private val _state = MutableStateFlow(CatalogState())
     val state: StateFlow<CatalogState> = _state.asStateFlow()
 
@@ -97,13 +98,18 @@ class CatalogRepository @Inject constructor(
     fun resolveClientRules(rules: List<ClientRuleDto>, uuid: String): DevSpec {
         var throttle = 0
         var notice: String? = null
+        var matched = false
         val lowerUuid = uuid.lowercase()
         for ((uuids, throttle1, notice1) in rules) {
             val matches = uuids.any { it == "*" || it.lowercase() == lowerUuid }
             if (matches) {
                 throttle = throttle1
                 notice = notice1.ifBlank { null }
+                matched = true
             }
+        }
+        if (matched) {
+            log.info("DevSpec matched: throttle={} hasNotice={}", throttle, notice != null)
         }
         return DevSpec(throttleValue = throttle, noticeRaw = notice)
     }
@@ -142,17 +148,16 @@ class CatalogRepository @Inject constructor(
         }
 
         val requestUrl = "$apiUrl/v2/mobile/catalog"
-        logger.info(TAG, "Request to $requestUrl (ETag: ${cachedEtag ?: "none"})")
+        log.debug("Request to {} (ETag: {})", requestUrl, cachedEtag ?: "none")
 
         try {
             httpClient.newCall(requestBuilder.build()).execute().use { response ->
-                logger.info(TAG, "Got HTTP ${response.code}")
                 when (response.code) {
                     304 -> {
                         val cached = snapshotCache.readSnapshot()
                         if (cached != null) {
                             updateCatalog(cached, isOffline = false)
-                            logger.info(TAG, "Cache hit: ${cached.packages.size} packages, ${cached.uploaders.size} uploaders")
+                            log.debug("Cache hit: {} packages, {} uploaders", cached.packages.size, cached.uploaders.size)
                         }
                         SyncResult.NotModified(cached)
                     }
@@ -162,33 +167,37 @@ class CatalogRepository @Inject constructor(
                         val etag = response.header("ETag")
                         updateCatalog(catalog, isOffline = false)
                         snapshotCache.writeSnapshot(catalog, etag)
-                        logger.info(TAG, "New catalog: ${catalog.packages.size} packages, ${catalog.uploaders.size} uploaders, ETag=$etag")
+                        log.debug(
+                            "New catalog: {} packages, {} uploaders, ETag={}",
+                            catalog.packages.size, catalog.uploaders.size, etag,
+                        )
                         SyncResult.Fresh(catalog)
                     }
                     else -> {
                         val msg = "HTTP ${response.code}: ${response.message}"
-                        logger.error(TAG, "Sync failed: $msg")
-                        SyncResult.Error(msg, RuntimeException(msg))
+                        val cause = RuntimeException(msg)
+                        log.error("Sync failed: {}", msg, cause)
+                        SyncResult.Error(msg, cause)
                     }
                 }
             }
         } catch (e: Exception) {
             val msg = "${e.javaClass.simpleName}: ${e.message}"
-            logger.error(TAG, "Sync error: $msg")
+            log.error("Sync error: {}", msg, e)
             SyncResult.Error(msg, e)
         }
     }
 
     /** Loads the offline snapshot into memory (for "enter offline" fallback). */
     suspend fun loadOfflineSnapshot(uuid: String? = null): Boolean {
-        val cached = snapshotCache.readSnapshot() ?: return false
+        val cached = snapshotCache.readSnapshot()
+        if (cached == null) {
+            log.warn("Offline snapshot unavailable")
+            return false
+        }
         val devSpec = if (uuid != null) resolveClientRules(cached.clientRules, uuid) else null
         updateCatalog(cached, isOffline = true, devSpec = devSpec)
-        logger.info(TAG, "Offline mode: ${cached.packages.size} packages")
+        log.info("Offline mode: {} packages", cached.packages.size)
         return true
-    }
-
-    companion object {
-        private const val TAG = "Catalog"
     }
 }

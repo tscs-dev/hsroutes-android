@@ -8,8 +8,8 @@ import androidx.work.workDataOf
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import me.zincbox.tscs.core.common.AppLogger
 import me.zincbox.tscs.core.database.DownloadTaskDao
+import me.zincbox.tscs.core.log.AppLog
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -24,8 +24,8 @@ import javax.inject.Singleton
 class DownloadScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
     private val dao: DownloadTaskDao,
-    private val logger: AppLogger,
 ) {
+    private val log = AppLog.logger<DownloadScheduler>()
     private val drainMutex = Mutex()
 
     /**
@@ -33,7 +33,6 @@ class DownloadScheduler @Inject constructor(
      * (from ViewModel / Repository) or after a Worker completes.
      */
     suspend fun schedule(packId: String, platform: String) {
-        logger.debug(TAG, "schedule($packId, $platform): draining queue")
         drainQueue()
     }
 
@@ -46,19 +45,16 @@ class DownloadScheduler @Inject constructor(
             val activeCount = dao.countActive()
             val slotsAvailable = MAX_CONCURRENT - activeCount
             if (slotsAvailable <= 0) {
-                logger.debug(TAG, "drainQueue: no slots available (active=$activeCount)")
+                log.debug("drainQueue: no slots available (active={})", activeCount)
                 return
             }
             val pending = dao.getOldestPending(limit = slotsAvailable)
-            if (pending.isEmpty()) {
-                logger.debug(TAG, "drainQueue: no pending tasks")
-                return
-            }
+            if (pending.isEmpty()) return
             for (task in pending) {
                 val queued = dao.markQueued(task.packId, task.platform)
                 if (queued > 0) {
                     enqueueWorker(task)
-                    logger.info(TAG, "drainQueue: enqueued ${task.packId} (${task.platform})")
+                    log.debug("drainQueue: enqueued {} ({})", task.packId, task.platform)
                 }
             }
         }
@@ -67,9 +63,8 @@ class DownloadScheduler @Inject constructor(
     /** Cancels any running or pending download for `(packId, platform)`. */
     fun cancel(packId: String, platform: String) {
         val wn = workName(packId, platform)
-        logger.debug(TAG, "cancel($packId, $platform): cancelling WorkManager work '$wn'")
+        log.debug("cancel({}, {}): cancelling WorkManager work '{}'", packId, platform, wn)
         WorkManager.getInstance(context).cancelUniqueWork(wn)
-        logger.info(TAG, "Cancelled download: $packId ($platform)")
     }
 
     private fun enqueueWorker(task: me.zincbox.tscs.core.database.DownloadTaskEntity) {
@@ -93,7 +88,6 @@ class DownloadScheduler @Inject constructor(
         "download:$packId:$platform"
 
     companion object {
-        private const val TAG = "DownloadScheduler"
         const val MAX_CONCURRENT = 2
         const val KEY_PACK_ID = "packId"
         const val KEY_PLATFORM = "platform"

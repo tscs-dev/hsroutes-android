@@ -14,6 +14,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.ui.MainViewModel
 import me.zincbox.tscs.ui.PendingAction
 import me.zincbox.tscs.ui.navigation.TscsAppShell
@@ -25,6 +26,7 @@ import me.zincbox.tscs.ui.theme.LocalLqImageLoader
 class MainActivity : ComponentActivity() {
 
     private val mainVm: MainViewModel by viewModels()
+    private val log = AppLog.logger<MainActivity>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,7 +74,6 @@ class MainActivity : ComponentActivity() {
                             launchGameUseCase = mainVm.launchGameUseCase,
                             catalogRepository = mainVm.catalogRepository,
                             configurator = mainVm.configurator,
-                            logger = mainVm.logger,
                             prefs = mainVm.prefs,
                             totalUpdatable = totalUpdatable,
                             mainViewModel = mainVm,
@@ -101,6 +102,8 @@ class MainActivity : ComponentActivity() {
         if (intent == null) return null
         val action = intent.action
         val data = intent.data
+        if (action == Intent.ACTION_MAIN && data == null) return null
+        log.info("Intent: action={} data={}", action, data)
 
         // Deep link: hsroutes:// scheme
         if (action == Intent.ACTION_VIEW && data != null && data.scheme == "hsroutes") {
@@ -121,6 +124,7 @@ class MainActivity : ComponentActivity() {
             if (streamUri != null) return PendingAction.ImportZip(streamUri)
         }
 
+        log.debug("Unresolved intent: action={} data={}", action, data)
         return null
     }
 

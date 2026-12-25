@@ -1,9 +1,9 @@
 package me.zincbox.tscs.data.repository
 
 import kotlinx.coroutines.flow.Flow
-import me.zincbox.tscs.core.common.AppLogger
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.Version
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.core.database.DownloadTaskDao
 import me.zincbox.tscs.core.database.DownloadTaskEntity
@@ -20,8 +20,8 @@ import javax.inject.Singleton
 class DownloadRepository @Inject constructor(
     private val dao: DownloadTaskDao,
     private val scheduler: DownloadScheduler,
-    private val logger: AppLogger,
 ) {
+    private val log = AppLog.logger<DownloadRepository>()
     private val reconcileDone = AtomicBoolean(false)
 
     fun observeAll(): Flow<List<DownloadTaskEntity>> = dao.observeAll()
@@ -102,7 +102,7 @@ class DownloadRepository @Inject constructor(
         for ((packId, platform) in staleTasks) {
             scheduler.cancel(packId, platform)
         }
-        logger.info(TAG, "Reconciled $count zombie tasks -> PAUSED, cancelled ${staleTasks.size} WM works")
+        log.info("Reconciled {} zombie tasks -> PAUSED, cancelled {} WM works", count, staleTasks.size)
     }
 
     // ── High-level operations ───────────────────────────────────────
@@ -111,18 +111,15 @@ class DownloadRepository @Inject constructor(
      * Cancels a download task: stops the scheduler, deletes temp file, removes DB row.
      */
     suspend fun cancelAndCleanup(packId: String, platform: String) {
-        logger.debug(TAG, "cancelAndCleanup($packId, $platform)")
         scheduler.cancel(packId, platform)
-        val task = dao.getByKey(packId, platform)
-        if (task == null) {
-            logger.debug(TAG, "[$packId] No task in DB, nothing to clean up")
-            return
-        }
+        val task = dao.getByKey(packId, platform) ?: return
         val tempFile = File(task.tempFilePath)
         val deleted = tempFile.exists() && tempFile.delete()
-        logger.debug(TAG, "[$packId] Temp file ${task.tempFilePath}: deleted=$deleted")
         dao.deleteByKey(packId, platform)
-        logger.info(TAG, "[$packId] Task cancelled and cleaned up (was ${task.status})")
+        log.info(
+            "[{}] Task cancelled and cleaned up (was {}, tempDeleted={})",
+            packId, task.status, deleted,
+        )
         // Freed a concurrency slot — let waiting PENDING tasks fill it
         scheduler.drainQueue()
     }
@@ -133,7 +130,7 @@ class DownloadRepository @Inject constructor(
      */
     suspend fun pauseTask(packId: String, platform: String) {
         val task = dao.getByKey(packId, platform)
-        logger.info(TAG, "pauseTask($packId, $platform): currentStatus=${task?.status}")
+        log.debug("pauseTask({}, {}): currentStatus={}", packId, platform, task?.status)
         scheduler.cancel(packId, platform)
         dao.forceMarkPaused(packId, platform)
         // Freed a concurrency slot — let waiting PENDING tasks fill it
@@ -147,15 +144,17 @@ class DownloadRepository @Inject constructor(
     suspend fun resumeTask(packId: String, platform: String) {
         val task = dao.getByKey(packId, platform)
         if (task == null) {
-            logger.warn(TAG, "resumeTask($packId, $platform): task not found in DB")
+            log.warn("resumeTask({}, {}): task not found in DB", packId, platform)
             return
         }
         if (task.status != DownloadStatus.PAUSED && task.status != DownloadStatus.FAILED) {
-            logger.debug(TAG, "[$packId] resumeTask ignored: status=${task.status} (not PAUSED/FAILED)")
+            log.debug("[{}] resumeTask ignored: status={} (not PAUSED/FAILED)", packId, task.status)
             return
         }
-        logger.info(TAG, "resumeTask($packId, $platform): ${task.status} -> PENDING, " +
-            "downloaded=${task.downloadedBytes}/${task.totalBytes}")
+        log.info(
+            "resumeTask({}, {}): {} -> PENDING, downloaded={}/{}",
+            packId, platform, task.status, task.downloadedBytes, task.totalBytes,
+        )
         dao.updateStatus(packId, platform, DownloadStatus.PENDING)
         scheduler.schedule(packId, platform)
     }
@@ -183,14 +182,12 @@ class DownloadRepository @Inject constructor(
             val installed = inventory.activeVersions[key] ?: continue
             val targetVersion = try { Version(task.targetVersion) } catch (_: Exception) { continue }
             if (installed.version == targetVersion) {
-                logger.info(TAG, "[${task.packId}] Same version ${task.targetVersion} already installed " +
-                    "externally, cancelling redundant download (was ${task.status})")
+                log.info(
+                    "[{}] Same version {} already installed externally, cancelling redundant download (was {})",
+                    task.packId, task.targetVersion, task.status,
+                )
                 cancelAndCleanup(task.packId, task.platform)
             }
         }
-    }
-
-    companion object {
-        private const val TAG = "DownloadRepo"
     }
 }

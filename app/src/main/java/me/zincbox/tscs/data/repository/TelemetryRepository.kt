@@ -7,6 +7,7 @@ import kotlinx.coroutines.launch
 import me.zincbox.tscs.BuildConfig
 import me.zincbox.tscs.core.crypto.ChecksumSigner
 import me.zincbox.tscs.core.identity.DeviceIdentityManager
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.di.ApplicationScope
 import me.zincbox.tscs.di.CatalogHttpClient
 import me.zincbox.tscs.domain.model.LocalInventory
@@ -34,6 +35,8 @@ class TelemetryRepository @Inject constructor(
     private val identityManager: DeviceIdentityManager,
     @ApplicationScope private val appScope: CoroutineScope,
 ) {
+    private val log = AppLog.logger<TelemetryRepository>()
+
     fun reportStartup(localInventory: LocalInventory) {
         val payload = JSONObject().apply {
             putCommonFields("startup")
@@ -103,14 +106,23 @@ class TelemetryRepository @Inject constructor(
     }
 
     private fun sendAsync(payload: JSONObject) {
-        val telemetryUrl = catalogRepository.state.value.endpoints.telemetryServer ?: return
+        val type = payload.optString("type", "unknown")
+        val telemetryUrl = catalogRepository.state.value.endpoints.telemetryServer
+        if (telemetryUrl == null) {
+            log.debug("Telemetry {} skipped: no telemetry server", type)
+            return
+        }
         appScope.launch(Dispatchers.IO) {
             try {
                 val body = payload.toString().toRequestBody("application/json".toMediaType())
                 val request = Request.Builder().url(telemetryUrl).post(body).build()
-                httpClient.newCall(request).execute().close()
-            } catch (_: Exception) {
-                // Silently ignored
+                httpClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        log.debug("Telemetry {} failed: HTTP {}", type, response.code)
+                    }
+                }
+            } catch (e: Exception) {
+                log.debug("Telemetry {} error", type, e)
             }
         }
     }

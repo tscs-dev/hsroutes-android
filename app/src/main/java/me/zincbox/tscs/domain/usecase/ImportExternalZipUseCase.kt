@@ -91,6 +91,7 @@ class ImportExternalZipUseCase @Inject constructor(
             return@withContext ImportResult.Error("Cannot read file info")
         }
         val totalBytes = info.sizeBytes
+        log.info("Import started: {} (declared {} bytes)", info.displayName, totalBytes)
 
         workspace.ensureDirectories()
         val partFile = File(workspace.getTempDir(), "import_${UUID.randomUUID()}.zip.part")
@@ -181,6 +182,7 @@ class ImportExternalZipUseCase @Inject constructor(
             // Check if target file already exists
             val targetFile = File(workspace.getHmmsimDir(), info.displayName)
             if (targetFile.exists()) {
+                log.info("Import needs overwrite confirm: {}", info.displayName)
                 return@withContext ImportResult.NeedOverwriteConfirm(info.displayName)
             }
 
@@ -228,6 +230,7 @@ class ImportExternalZipUseCase @Inject constructor(
             tempFile = null
             resolvedFileName = null
             inventoryManager.refresh()
+            log.info("Import committed -> {} ({} bytes)", targetFile.absolutePath, targetFile.length())
             ImportResult.Success(targetFile)
         } catch (e: Exception) {
             log.error("Import commit failed: {} -> {}", fileName, targetFile.absolutePath, e)

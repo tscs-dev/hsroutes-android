@@ -184,8 +184,6 @@
     <string name="settings_uuid_generating">正在生成…</string>
     <string name="settings_toast_uuid_copied">已复制 UUID</string>
     <string name="settings_cd_copy_uuid">复制 UUID</string>
-    <string name="settings_diag_log">诊断日志</string>
-    <string name="settings_diag_log_desc">查看启动与同步诊断日志</string>
     <string name="settings_version">%1$s v%2$s</string>
     <string name="settings_dialog_source_title">源服务器配置</string>
     <string name="settings_dialog_source_servers_label">索引服务器 (每行一个)</string>
@@ -261,6 +259,16 @@
     <string name="cache_zip_inspection">ZIP 信息缓存</string>
     <string name="cache_download_temp">未完成的下载任务</string>
     <string name="cache_switch_temp">未完成的列车替换任务</string>
+    <string name="cache_logs">诊断日志</string>
+    <string name="cache_logs_send">发送诊断日志</string>
+    <string name="cache_logs_sheet_desc">粘贴访问令牌，发送诊断日志以便排查问题。</string>
+    <string name="cache_logs_token_label">访问令牌</string>
+    <string name="cache_logs_token_invalid">请输入有效的访问令牌</string>
+    <string name="cache_logs_token_expired">该令牌已过期</string>
+    <string name="cache_logs_send_action">发送</string>
+    <string name="cache_logs_clear_title">清除诊断日志？</string>
+    <string name="cache_logs_clear_message">将删除当前会话日志及所有已归档的启动日志，此操作不可撤销。</string>
+    <string name="cache_logs_clear_confirm">清除</string>
 
     <!-- OSS Licenses Screen -->
     <string name="oss_licenses_title">开放源代码软件许可协议</string>

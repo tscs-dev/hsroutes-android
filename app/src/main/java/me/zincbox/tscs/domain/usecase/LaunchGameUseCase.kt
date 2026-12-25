@@ -7,6 +7,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.storage.DetectedGame
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
 import javax.inject.Inject
@@ -19,6 +20,8 @@ class LaunchGameUseCase @Inject constructor(
     private val gameDetector: GameEnvironmentDetector,
     private val prefs: AppPreferencesDataSource,
 ) {
+    private val log = AppLog.logger<LaunchGameUseCase>()
+
     sealed class Result {
         data object Launched : Result()
         data object NoGameInstalled : Result()
@@ -28,6 +31,7 @@ class LaunchGameUseCase @Inject constructor(
     suspend fun launch(activity: Activity): Result {
         val detected = gameDetector.detectedGame.value
         if (detected == DetectedGame.NONE) {
+            log.debug("Launch skipped: no game installed")
             return Result.NoGameInstalled
         }
 
@@ -38,12 +42,17 @@ class LaunchGameUseCase @Inject constructor(
         }
 
         val intent = context.packageManager.getLaunchIntentForPackage(packageName)
-            ?: return Result.LaunchFailed(context.getString(R.string.game_error_launch_intent, packageName))
+        if (intent == null) {
+            log.warn("Launch failed: package={} (no launch intent)", packageName)
+            return Result.LaunchFailed(context.getString(R.string.game_error_launch_intent, packageName))
+        }
+        log.info("Launching {} package={}", detected, packageName)
 
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
             context.startActivity(intent)
         } catch (e: Exception) {
+            log.warn("Launch failed: package={}", packageName, e)
             return Result.LaunchFailed(context.getString(R.string.game_error_launch_failed, e.message))
         }
 

@@ -78,4 +78,27 @@ class FileLogSinkTest {
         assertFalse(content.contains("after-limit-must-not-appear"))
         assertTrue(content.contains("stopping writes for session"))
     }
+
+    @Test
+    fun `clearActiveFile deletes current session and allows subsequent writes`() {
+        val dir = tempFolder.newFolder("logs")
+        val store = LogSessionStore(dir)
+        val sink = FileLogSink(store, store.createSessionId(), maxSessionBytes = 1024 * 1024)
+
+        AppLog.replaceEngine(LogEngine(listOf(sink)))
+        AppLog.logger("ClearTest").info("before clear")
+        AppLog.replaceEngine(null)
+        assertTrue(sink.file.exists())
+
+        sink.clearActiveFile()
+        assertFalse(sink.file.exists())
+
+        AppLog.replaceEngine(LogEngine(listOf(sink)))
+        AppLog.logger("ClearTest").info("after clear")
+        AppLog.replaceEngine(null)
+
+        val content = sink.file.readText()
+        assertTrue(content.contains("after clear"))
+        assertFalse(content.contains("before clear"))
+    }
 }

@@ -10,8 +10,16 @@ import java.io.File
  */
 object AppLog {
 
+    data class LogStorageStats(val totalBytes: Long, val sessionCount: Int)
+
     @Volatile
     private var engine: LogEngine? = null
+    @Volatile
+    private var store: LogSessionStore? = null
+    @Volatile
+    private var fileSink: FileLogSink? = null
+    @Volatile
+    private var activeSessionId: Long? = null
 
     // Pre-init fallback: keep Logcat available for early startup or ContentProvider logs.
     private val fallbackEngine: LogEngine by lazy {
@@ -38,11 +46,32 @@ object AppLog {
             val store = LogSessionStore(logDirectory, retainedSessions)
             val sessionId = store.createSessionId()
             val fileSink = FileLogSink(store, sessionId, maxSessionBytes, minLevel = fileMinLevel)
+            this.store = store
+            this.activeSessionId = sessionId
+            this.fileSink = fileSink
             engine = LogEngine(listOf(fileSink, LogcatSink(logcatMinLevel)))
             Thread({ store.rotateAndPrune(sessionId) }, "tscs-log-rotate").apply {
                 isDaemon = true
                 start()
             }
+        }
+    }
+
+    fun storageStats(): LogStorageStats {
+        val currentStore = store ?: return LogStorageStats(0L, 0)
+        val sessions = currentStore.listSessions()
+        return LogStorageStats(sessions.sumOf { it.sizeBytes }, sessions.size)
+    }
+
+    /** Deletes the active session file and all archived sessions. */
+    fun clearStoredLogs() {
+        val currentStore = store ?: return
+        fileSink?.clearActiveFile()
+        val activeId = activeSessionId
+        if (activeId != null) {
+            currentStore.clear(activeId)
+        } else {
+            currentStore.clear(Long.MIN_VALUE)
         }
     }
 

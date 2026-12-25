@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import me.zincbox.tscs.core.common.AppLogger
 import me.zincbox.tscs.core.common.AppSessionState
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
@@ -42,7 +41,6 @@ class MainViewModel @Inject constructor(
     val catalogRepository: CatalogRepository,
     val configurator: WebViewConfigurator,
     val bulletinHolder: BulletinWebViewHolder,
-    val logger: AppLogger,
     val prefs: AppPreferencesDataSource,
     @LqImageLoaderQualifier val lqImageLoader: ImageLoader,
     observeRichCatalog: ObserveRichCatalogUseCase,

@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import me.zincbox.tscs.R
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
 import me.zincbox.tscs.core.storage.StoragePermissionHelper
 import me.zincbox.tscs.data.diagnostics.RequestContextLogger
@@ -46,6 +47,7 @@ class SplashChecklistViewModel @Inject constructor(
     private val inventoryManager: HmmsimInventoryManager,
     private val requestContextLogger: RequestContextLogger,
 ) : ViewModel() {
+    private val log = AppLog.logger<SplashChecklistViewModel>()
 
     private val _state = MutableStateFlow(StartupChecklistState())
     val state: StateFlow<StartupChecklistState> = _state.asStateFlow()
@@ -150,6 +152,9 @@ class SplashChecklistViewModel @Inject constructor(
             if (hasNotificationPermission()) NotificationPhaseResult.GRANTED
             else NotificationPhaseResult.NEEDS_CHECK,
     ) {
+        if (!skipPermission) {
+            log.warn("Storage permission not granted (sdk={})", Build.VERSION.SDK_INT)
+        }
         viewModelScope.launch {
             runChecklist.run(_state, skipPermissionPhase = skipPermission, notificationResult = notificationResult)
             logChecklistSnapshot()

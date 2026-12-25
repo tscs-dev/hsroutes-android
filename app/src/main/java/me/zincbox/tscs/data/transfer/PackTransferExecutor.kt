@@ -12,11 +12,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.zincbox.tscs.R
-import me.zincbox.tscs.core.common.AppLogger
-import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.extractTextFromHtml
 import me.zincbox.tscs.core.common.toUserFriendlyString
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.crypto.ChecksumSigner
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.core.database.DownloadTaskEntity
@@ -91,7 +90,6 @@ class PackTransferExecutor @Inject constructor(
     private val telemetryRepo: TelemetryRepository,
     private val ugcRepo: UgcRepository,
     private val notificationManager: DownloadNotificationManager,
-    private val logger: AppLogger,
 ) {
     private val log = AppLog.logger<PackTransferExecutor>()
     private val executionLocks = ConcurrentHashMap<String, Mutex>()
@@ -107,9 +105,7 @@ class PackTransferExecutor @Inject constructor(
     suspend fun execute(packId: String, platform: String, workerUuid: String): TransferResult {
         val key = "$packId:$platform"
         val mutex = executionLocks.getOrPut(key) { Mutex() }
-        logger.debug(TAG, "[$packId] Acquiring execution lock...")
         return mutex.withLock {
-            logger.debug(TAG, "[$packId] Lock acquired, starting")
             doExecute(packId, platform, workerUuid)
         }
     }
@@ -122,13 +118,15 @@ class PackTransferExecutor @Inject constructor(
         withContext(Dispatchers.IO) {
             val task = downloadRepo.getByKey(packId, platform)
             if (task == null) {
-                logger.warn(TAG, "[$packId] Task not found in database, aborting")
+                log.warn("[{}] Task not found in database, aborting", packId)
                 return@withContext TransferResult.Failed("Task not found in database")
             }
 
-            logger.debug(TAG, "[$packId] Task loaded: status=${task.status}, version=${task.targetVersion}, " +
-                "installMode=${task.installMode}, downloaded=${task.downloadedBytes}/${task.totalBytes}, " +
-                "url=${task.entryDownloadUrl}, etag=${task.etag ?: "null"}")
+            log.debug(
+                "[{}] Task loaded: status={}, version={}, installMode={}, downloaded={}/{}, url={}, etag={}",
+                packId, task.status, task.targetVersion, task.installMode,
+                task.downloadedBytes, task.totalBytes, task.entryDownloadUrl, task.etag ?: "null",
+            )
 
             // Per-execution isolated CookieJar (avoids cross-task cookie pollution)
             val client = httpClient.newBuilder().cookieJar(RedirectCookieJar()).build()
@@ -139,17 +137,16 @@ class PackTransferExecutor @Inject constructor(
             try {
                 // ── Step 1: DevSpec ban simulation ────────────────────────
                 if (task.throttleValue < 0) {
-                    logger.debug(TAG, "[$packId] Throttle=${task.throttleValue}")
+                    log.debug("[{}] Throttle={}", packId, task.throttleValue)
                     return@withContext simulateBan(task, workerUuid, notifId, startTimeMs)
                 }
 
                 // ── Step 2: Conditional claim RUNNING ────────────────────
                 val claimed = downloadRepo.claimRunning(packId, platform, workerUuid)
                 if (!claimed) {
-                    logger.info(TAG, "[$packId] Claim failed (task was paused/cancelled), exiting quietly")
+                    log.debug("[{}] Claim failed (task was paused/cancelled), exiting quietly", packId)
                     return@withContext TransferResult.Paused
                 }
-                logger.debug(TAG, "[$packId] Marked RUNNING")
                 notificationManager.cancelResult(packId, platform)
                 notificationManager.notify(notifId, notificationManager.buildProgressNotification(task))
 
@@ -162,8 +159,10 @@ class PackTransferExecutor @Inject constructor(
                     val stat = android.os.StatFs(partFile.parentFile!!.absolutePath)
                     val available = stat.availableBytes
                     if (available < needed) {
-                        logger.warn(TAG, "[$packId] Insufficient disk space: need ${formatBytes(needed)}, " +
-                            "available ${formatBytes(available)}")
+                        log.warn(
+                            "[{}] Insufficient disk space: need {}, available {}",
+                            packId, formatBytes(needed), formatBytes(available),
+                        )
                         return@withContext fail(
                             packId, platform, workerUuid, startTimeMs,
                             context.getString(R.string.transfer_error_disk_space,
@@ -171,23 +170,19 @@ class PackTransferExecutor @Inject constructor(
                             retryable = true, partFile = partFile,
                         )
                     }
-                    logger.debug(TAG, "[$packId] Disk space OK: need ${formatBytes(needed)}, available ${formatBytes(available)}")
                 }
 
                 // ── Step 3: Breakpoint resume + HTTP streaming ───────────
-                logger.debug(TAG, "[$packId] Starting HTTP streaming, partFile=${partFile.absolutePath}")
                 val downloadResult = streamDownload(task, partFile, notifId, workerUuid, client)
                 if (downloadResult != null) {
-                    logger.debug(TAG, "[$packId] Stream returned early: $downloadResult")
                     return@withContext downloadResult
                 }
 
                 // ── Step 4: Binary ZIP signature verification ────────────
                 val fileSize = partFile.length()
-                logger.debug(TAG, "[$packId] Verifying ZIP signature, fileSize=${formatBytes(fileSize)}")
                 downloadRepo.markVerifying(packId, platform)
                 if (!verifyZipSignature(partFile)) {
-                    logger.error(TAG, "[$packId] ZIP signature verification FAILED, deleting $fileSize bytes")
+                    log.error("[{}] ZIP signature verification failed after reading {} bytes", packId, fileSize)
                     partFile.delete()
                     return@withContext fail(
                         packId, platform, workerUuid, startTimeMs,
@@ -195,7 +190,6 @@ class PackTransferExecutor @Inject constructor(
                         partFile = partFile,
                     )
                 }
-                logger.debug(TAG, "[$packId] ZIP signature OK")
 
                 // ── Step 5: Atomic deployment to platform directory ──────
                 val gamePlatform = GamePlatform.fromApiName(platform) ?: GamePlatform.HMMSIM
@@ -209,26 +203,24 @@ class PackTransferExecutor @Inject constructor(
                 cleanupOldVersions(packId, gamePlatform)
 
                 // Step 5b: Atomic deployment
-                logger.debug(TAG, "[$packId] Installing as ${escapeInvisible(targetFileName)} via ${gamePlatform.apiName} installer")
                 val installedFile = installer.install(partFile, targetFileName)
                 val exists = installedFile.exists()
                 val size = if (exists) installedFile.length() else -1
-                logger.debug(TAG, "[$packId] Install complete: target=${installedFile.absolutePath}, " +
-                    "exists=$exists, size=${formatBytes(size)}, name=${escapeInvisible(installedFile.name)}")
+                log.debug(
+                    "[{}] Installed target={} exists={} size={}",
+                    packId, installedFile.absolutePath, exists, formatBytes(size),
+                )
                 if (!exists) {
-                    logger.error(TAG, "[$packId] CRITICAL: installed file does not exist after moveAtomically!")
+                    log.error("[{}] CRITICAL: installed file does not exist after moveAtomically!", packId)
                 }
 
                 // ── Step 6: Refresh inventory ──────────────────────────────
-                logger.debug(TAG, "[$packId] Refreshing inventory")
                 inventoryManager.refresh()
 
                 // ── Step 8: Report success telemetry ─────────────────────
                 val durationSec = (System.currentTimeMillis() - startTimeMs) / 1000
                 val updatedTask = downloadRepo.getByKey(packId, platform) ?: task
                 try {
-                    logger.debug(TAG, "[$packId] Reporting telemetry, duration=${durationSec}s, " +
-                        "downloaded=${formatBytes(updatedTask.downloadedBytes)}")
                     telemetryRepo.reportDownload(
                         status = "COMPLETE",
                         pkgVsId = "${packId}_${task.targetVersion}",
@@ -239,19 +231,21 @@ class PackTransferExecutor @Inject constructor(
                     )
                     ugcRepo.reportDownload(packId, task.targetVersion, task.authorEmail)
                 } catch (e: Exception) {
-                    logger.warn(TAG, "[$packId] Telemetry report failed (non-fatal): ${e.message}")
+                    log.warn("[{}] Telemetry report failed (non-fatal)", packId, e)
                 }
 
                 // ── Step 9: Mark COMPLETED and clean up DB row ───────────
                 downloadRepo.deleteByKey(packId, platform)
                 notificationManager.notifyResult(packId, platform,
                     notificationManager.buildCompletedNotification(task))
-                logger.info(TAG, "Download complete: $packId ($platform) v${task.targetVersion} " +
-                    "in ${durationSec}s, ${formatBytes(updatedTask.downloadedBytes)}")
+                log.info(
+                    "Download complete: {} ({}) v{} in {}s, {}",
+                    packId, platform, task.targetVersion, durationSec, formatBytes(updatedTask.downloadedBytes),
+                )
                 TransferResult.Success
             } catch (e: Exception) {
                 if (!coroutineContext.isActive) {
-                    logger.info(TAG, "[$packId] Coroutine cancelled (user pause or system stop), marking PAUSED")
+                    log.info("[{}] Coroutine cancelled (user pause or system stop), marking PAUSED", packId)
                     withContext(NonCancellable) {
                         downloadRepo.markPaused(packId, platform, workerUuid)
                         notificationManager.cancel(notifId)
@@ -259,7 +253,7 @@ class PackTransferExecutor @Inject constructor(
                     return@withContext TransferResult.Paused
                 }
                 val retryable = e !is HttpStatusException || e.retryable
-                logger.error(TAG, "[$packId] Uncaught exception: ${e::class.simpleName}: ${e.message} [retryable=$retryable]")
+                log.error("[{}] Uncaught exception (retryable={})", packId, retryable, e)
                 fail(
                     packId, platform, workerUuid, startTimeMs,
                     e.toUserFriendlyString(), retryable = retryable,
@@ -302,13 +296,15 @@ class PackTransferExecutor @Inject constructor(
         partFile.parentFile?.mkdirs()
 
         var existingBytes = if (partFile.exists()) partFile.length() else 0L
-        logger.debug(TAG, "[${task.packId}] Existing .part size: ${formatBytes(existingBytes)}, " +
-            "partFile exists=${partFile.exists()}")
 
         val request = buildDownloadRequest(task, existingBytes)
-        logger.debug(TAG, "[${task.packId}] HTTP request: ${request.method} ${request.url}, " +
-            "Range=${request.header("Range") ?: "none"}, " +
-            "If-Range=${request.header("If-Range") ?: "none"}")
+        log.debug(
+            "[{}] HTTP {} {} range={} ifRange={} existingPart={}",
+            task.packId, request.method, request.url,
+            request.header("Range") ?: "none",
+            request.header("If-Range") ?: "none",
+            formatBytes(existingBytes),
+        )
 
         val call = client.newCall(request)
         currentCoroutineContext().job.invokeOnCompletion { cause ->
@@ -318,7 +314,7 @@ class PackTransferExecutor @Inject constructor(
         val response = try {
             call.execute()
         } catch (e: Exception) {
-            logger.error(TAG, "[${task.packId}] HTTP call failed: ${e::class.simpleName}: ${e.message}")
+            log.error("[{}] HTTP call failed", task.packId, e)
             throw e
         }
 
@@ -327,15 +323,16 @@ class PackTransferExecutor @Inject constructor(
             val contentRange = resp.header("Content-Range")
             val contentLength = resp.header("Content-Length")
             val acceptRanges = resp.header("Accept-Ranges")
-            logger.debug(TAG, "[${task.packId}] HTTP ${resp.code} ${resp.message}, " +
-                "Content-Length=$contentLength, Content-Range=$contentRange, " +
-                "Accept-Ranges=$acceptRanges, ETag=$respEtag, " +
-                "redirectedUrl=${resp.request.url}")
+            log.debug(
+                "[{}] HTTP {} {} contentLength={} contentRange={} acceptRanges={} etag={} redirectedUrl={}",
+                task.packId, resp.code, resp.message, contentLength, contentRange,
+                acceptRanges, respEtag, resp.request.url,
+            )
 
             // Save ETag for future conditional resume (RFC 7233 §3.2)
             if (respEtag != null) {
                 downloadRepo.updateEtag(task.packId, task.platform, respEtag)
-                logger.debug(TAG, "[${task.packId}] Saved ETag: $respEtag")
+                log.debug("[{}] Saved ETag: {}", task.packId, respEtag)
             }
 
             when (resp.code) {
@@ -345,26 +342,32 @@ class PackTransferExecutor @Inject constructor(
                         Regex("""bytes (\d+)-""").find(it)?.groupValues?.get(1)?.toLongOrNull()
                     }
                     if (rangeStart != null && rangeStart != existingBytes) {
-                        logger.warn(TAG, "[${task.packId}] Content-Range start $rangeStart != " +
-                            "existingBytes $existingBytes, discarding and retrying from scratch")
+                        log.warn(
+                            "[{}] Content-Range start {} != existingBytes {}, discarding and retrying from scratch",
+                            task.packId, rangeStart, existingBytes,
+                        )
                         partFile.delete()
                         return retryFromScratch(task, partFile, notifId, workerUuid, client)
                     }
-                    logger.debug(TAG, "[${task.packId}] 206 Partial Content: resuming from ${formatBytes(existingBytes)}")
+                    log.debug("[{}] 206 Partial Content: resuming from {}", task.packId, formatBytes(existingBytes))
                 }
                 200 -> {
                     if (existingBytes > 0L) {
-                        logger.info(TAG, "[${task.packId}] 200 OK: server ignored Range, " +
-                            "discarding ${formatBytes(existingBytes)} existing data")
+                        log.debug(
+                            "[{}] 200 OK: server ignored Range, discarding {} existing data",
+                            task.packId, formatBytes(existingBytes),
+                        )
                     } else {
-                        logger.debug(TAG, "[${task.packId}] 200 OK: fresh download")
+                        log.debug("[{}] 200 OK: fresh download", task.packId)
                     }
                     existingBytes = 0L
                     if (partFile.exists()) partFile.delete()
                 }
                 416 -> {
-                    logger.warn(TAG, "[${task.packId}] 416 Range Not Satisfiable: deleting .part " +
-                            "(${formatBytes(partFile.length())}), retrying from scratch")
+                    log.warn(
+                        "[{}] 416 Range Not Satisfiable: deleting .part ({}), retrying from scratch",
+                        task.packId, formatBytes(partFile.length()),
+                    )
                     partFile.delete()
                     return retryFromScratch(task, partFile, notifId, workerUuid, client)
                 }
@@ -399,7 +402,7 @@ class PackTransferExecutor @Inject constructor(
             if (cause != null) retryCall.cancel()
         }
         val retryResponse = retryCall.execute()
-        logger.debug(TAG, "[${task.packId}] Retry response: HTTP ${retryResponse.code}")
+        log.debug("[{}] Retry response: HTTP {}", task.packId, retryResponse.code)
         return retryResponse.use { retryResp ->
             validateResponseCode(retryResp)
             retryResp.header("ETag")?.let { etag ->
@@ -447,10 +450,6 @@ class PackTransferExecutor @Inject constructor(
             0L
         }
         val streamStartMs = System.currentTimeMillis()
-
-        logger.debug(TAG, "[${task.packId}] Stream start: contentLength=${formatBytes(contentLength)}, " +
-            "existingBytes=${formatBytes(existingBytes)}, totalBytes=${formatBytes(totalBytes)}, " +
-            "append=${existingBytes > 0}")
 
         // Update total in DB immediately so pause always has the latest total
         if (totalBytes > 0) {
@@ -515,8 +514,10 @@ class PackTransferExecutor @Inject constructor(
         val streamDurationSec = (System.currentTimeMillis() - streamStartMs) / 1000
 
         if (!currentCoroutineContext().isActive) {
-            logger.info(TAG, "[${task.packId}] Stream interrupted (coroutine cancelled) after ${streamDurationSec}s, " +
-                "downloaded=${formatBytes(downloaded)}, pausing")
+            log.debug(
+                "[{}] Stream interrupted (coroutine cancelled) after {}s, downloaded={}, pausing",
+                task.packId, streamDurationSec, formatBytes(downloaded),
+            )
             // Wrapped in NonCancellable so the suspend DAO call actually executes
             withContext(NonCancellable) {
                 downloadRepo.markPaused(task.packId, task.platform, workerUuid)
@@ -525,8 +526,10 @@ class PackTransferExecutor @Inject constructor(
             return TransferResult.Paused
         }
 
-        logger.debug(TAG, "[${task.packId}] Stream complete in ${streamDurationSec}s, " +
-            "totalWritten=${formatBytes(downloaded)}, fileSize=${formatBytes(partFile.length())}")
+        log.debug(
+            "[{}] Stream complete in {}s, totalWritten={}, fileSize={}",
+            task.packId, streamDurationSec, formatBytes(downloaded), formatBytes(partFile.length()),
+        )
 
         // Final progress update
         downloadRepo.updateProgress(task.packId, task.platform, DownloadStatus.RUNNING, downloaded, totalBytes, 0L)
@@ -584,7 +587,6 @@ class PackTransferExecutor @Inject constructor(
      */
     internal fun verifyZipSignature(file: File): Boolean {
         if (!file.exists() || file.length() < 22) {
-            logger.debug(TAG, "ZIP verify: file missing or too small (${file.length()} bytes)")
             log.warn("Zip rejected: file missing or too small: {} ({} bytes)", file.absolutePath, file.length())
             return false
         }
@@ -600,7 +602,6 @@ class PackTransferExecutor @Inject constructor(
                 header[2] != 0x03.toByte() || header[3] != 0x04.toByte()
             ) {
                 val got = header.joinToString("") { "%02X".format(it.toInt() and 0xFF) }
-                logger.debug(TAG, "ZIP verify: PK header mismatch at offset 0: got 0x$got")
                 log.warn(
                     "Zip rejected: PK header mismatch in {} ({} bytes): got 0x{}",
                     file.absolutePath, file.length(), got,
@@ -618,13 +619,10 @@ class PackTransferExecutor @Inject constructor(
                 if (tail[i] == 0x50.toByte() && tail[i + 1] == 0x4B.toByte() &&
                     tail[i + 2] == 0x05.toByte() && tail[i + 3] == 0x06.toByte()
                 ) {
-                    logger.debug(TAG, "ZIP verify: EOCD found at offset ${startPos + i}, " +
-                        "fileSize=${formatBytes(file.length())}")
                     return true
                 }
             }
 
-            logger.debug(TAG, "ZIP verify: EOCD not found in last ${formatBytes(searchWindowSize)}")
             log.warn(
                 "Zip rejected: EOCD not found in last {} bytes of {} ({} bytes)",
                 searchWindowSize, file.absolutePath, file.length(),
@@ -649,11 +647,10 @@ class PackTransferExecutor @Inject constructor(
         val dir = targetDirFor(platform)
         val files = dir.listFiles()
         if (files == null) {
-            logger.debug(TAG, "[$packId] Pre-install cleanup: listFiles()=null for ${dir.absolutePath}")
+            log.debug("[{}] Pre-install cleanup: listFiles()=null for {}", packId, dir.absolutePath)
             return
         }
 
-        var deletedCount = 0
         for (file in files) {
             if (!file.isFile) continue
             if (!file.name.endsWith(".zip", ignoreCase = true)) continue
@@ -662,17 +659,15 @@ class PackTransferExecutor @Inject constructor(
                 val escaped = escapeInvisible(file.name)
                 try {
                     val deleted = file.delete()
-                    logger.info(TAG, "[$packId] Pre-install cleanup: $escaped v${parsed.version} " +
-                        "(deleted=$deleted)")
-                    if (deleted) deletedCount++
+                    if (deleted) {
+                        log.debug("[{}] Removed old {} v{}", packId, escaped, parsed.version)
+                    } else {
+                        log.warn("[{}] Pre-install cleanup failed to delete {} v{}", packId, escaped, parsed.version)
+                    }
                 } catch (e: Exception) {
-                    logger.warn(TAG, "[$packId] Pre-install cleanup failed: $escaped: ${e.message}")
+                    log.warn("[{}] Pre-install cleanup failed: {}", packId, escaped, e)
                 }
             }
-        }
-
-        if (deletedCount == 0) {
-            logger.debug(TAG, "[$packId] Pre-install cleanup: no existing BCS files found")
         }
     }
 
@@ -708,7 +703,7 @@ class PackTransferExecutor @Inject constructor(
 
         if (!retryable && partFile != null && partFile.exists()) {
             partFile.delete()
-            logger.debug(TAG, "[$packId] Deleted .part file (non-retryable failure)")
+            log.debug("[{}] Deleted .part file (non-retryable failure)", packId)
         }
 
         val displayTask = (latestTask ?: DownloadTaskEntity(
@@ -731,10 +726,10 @@ class PackTransferExecutor @Inject constructor(
                 extra = message,
             )
         } catch (e: Exception) {
-            logger.warn(TAG, "[$packId] Error telemetry report failed (non-fatal): ${e.message}")
+            log.warn("[{}] Error telemetry report failed (non-fatal)", packId, e)
         }
 
-        logger.error(TAG, "Download failed: $packId ($platform): $message [retryable=$retryable]")
+        log.error("Download failed: {} ({}): {} [retryable={}]", packId, platform, message, retryable)
         return TransferResult.Failed(message, retryable)
     }
 
@@ -754,7 +749,6 @@ class PackTransferExecutor @Inject constructor(
     }
 
     companion object {
-        private const val TAG = "TransferExecutor"
         private const val PROGRESS_INTERVAL_MS = 500L
         private const val PROGRESS_EMA_TAU_MS = 3000.0
         private const val EOCD_SEARCH_WINDOW = 65536L + 22L

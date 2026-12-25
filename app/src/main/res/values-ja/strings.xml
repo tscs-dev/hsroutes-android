@@ -184,8 +184,6 @@
     <string name="settings_uuid_generating">生成中…</string>
     <string name="settings_toast_uuid_copied">UUID をコピーしました</string>
     <string name="settings_cd_copy_uuid">UUID をコピー</string>
-    <string name="settings_diag_log">診断ログ</string>
-    <string name="settings_diag_log_desc">起動および同期の診断ログを表示</string>
     <string name="settings_version">%1$s v%2$s</string>
     <string name="settings_dialog_source_title">ソースサーバー設定</string>
     <string name="settings_dialog_source_servers_label">インデックスサーバー（1 行に 1 つ）</string>
@@ -261,6 +259,16 @@
     <string name="cache_zip_inspection">ZIP 情報キャッシュ</string>
     <string name="cache_download_temp">未完了のダウンロードタスク</string>
     <string name="cache_switch_temp">未完了の列車差し替えタスク</string>
+    <string name="cache_logs">診断ログ</string>
+    <string name="cache_logs_send">診断ログを送信</string>
+    <string name="cache_logs_sheet_desc">アクセストークンを貼り付けて、問題解決のための診断ログを送信します。</string>
+    <string name="cache_logs_token_label">アクセストークン</string>
+    <string name="cache_logs_token_invalid">有効なアクセストークンを入力してください</string>
+    <string name="cache_logs_token_expired">このトークンは有効期限切れです</string>
+    <string name="cache_logs_send_action">送信</string>
+    <string name="cache_logs_clear_title">診断ログを削除しますか？</string>
+    <string name="cache_logs_clear_message">現在のセッションのログとすべてのアーカイブ済み起動ログが削除されます。この操作は元に戻せません。</string>
+    <string name="cache_logs_clear_confirm">削除</string>
 
     <!-- OSS Licenses Screen -->
     <string name="oss_licenses_title">オープンソースソフトウェアライセンス</string>

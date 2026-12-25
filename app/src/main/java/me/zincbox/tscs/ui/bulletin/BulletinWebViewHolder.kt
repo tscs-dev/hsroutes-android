@@ -11,6 +11,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.webview.BulletinJsBridgeCallbacks
 import me.zincbox.tscs.core.webview.WebViewConfigurator
 import me.zincbox.tscs.core.webview.WebViewScenario
@@ -25,6 +26,7 @@ class BulletinWebViewHolder @Inject constructor(
     @ApplicationContext private val appContext: Context,
     private val configurator: WebViewConfigurator,
 ) {
+    private val log = AppLog.logger<BulletinWebViewHolder>()
     private var contextWrapper: MutableContextWrapper? = null
     private var webView: WebView? = null
     private var loadedUrl: String? = null
@@ -61,6 +63,7 @@ class BulletinWebViewHolder @Inject constructor(
         loadedUrl = url
         _isLoading.value = true
         _locales.value = null
+        log.info("Preload bulletin: {}", url)
         view.loadUrl(url, configurator.buildExtraHeaders())
     }
 
@@ -135,7 +138,9 @@ class BulletinWebViewHolder @Inject constructor(
                             if (ctx === appContext) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         }
                         ctx.startActivity(intent)
-                    } catch (_: Exception) { }
+                    } catch (e: Exception) {
+                        log.warn("Failed to open external URL: {}", url, e)
+                    }
                 },
                 onPageFinished = {
                     _canGoBack.value = canGoBack()
@@ -155,6 +160,7 @@ class BulletinWebViewHolder @Inject constructor(
                 },
                 bulletinJsBridgeCallbacks = object : BulletinJsBridgeCallbacks {
                     override fun onBulletinReady(localesJson: String, currentLocale: String) {
+                        log.debug("Bulletin JS bridge ready: currentLocale={}, localesJsonLength={}", currentLocale, localesJson.length)
                         _locales.value = BulletinLocalesPayload(localesJson, currentLocale)
                     }
                 },

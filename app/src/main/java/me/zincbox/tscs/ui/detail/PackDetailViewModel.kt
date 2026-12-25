@@ -11,13 +11,13 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import me.zincbox.tscs.core.common.AppLogger
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.Version
 import me.zincbox.tscs.core.common.toUserFriendlyString
 import me.zincbox.tscs.core.database.DownloadTaskEntity
 import me.zincbox.tscs.core.database.InstallMode
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.storage.ExternalWorkspace
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
 import me.zincbox.tscs.core.storage.HmmsimInstaller
@@ -87,11 +87,11 @@ class PackDetailViewModel @Inject constructor(
     private val resolveAction: ResolveDownloadActionUseCase,
     private val workspace: ExternalWorkspace,
     private val telemetryRepo: TelemetryRepository,
-    private val logger: AppLogger,
     private val zipInspectionCache: ZipInspectionCache,
     @HmmsimInstaller private val hmmsimInstaller: PlatformInstaller,
     @LegacyInstaller private val legacyInstaller: PlatformInstaller,
 ) : ViewModel() {
+    private val log = AppLog.logger<PackDetailViewModel>()
 
     private val _identifier = MutableStateFlow("")
     private val _detailResponse = MutableStateFlow<PackDetailResponse?>(null)
@@ -244,7 +244,7 @@ class PackDetailViewModel @Inject constructor(
                     }
                 }
             } catch (_: me.zincbox.tscs.domain.usecase.StorageNotGrantedException) {
-                logger.error(TAG, "Storage permission not granted for download")
+                log.warn("Storage permission not granted for download: {} ({})", pack.identifier, platform.apiName)
             }
         }
     }
@@ -280,7 +280,10 @@ class PackDetailViewModel @Inject constructor(
             )
             downloadRepo.upsert(entity)
             downloadScheduler.schedule(params.packId, params.platform.apiName)
-            logger.info(TAG, "Enqueued download: ${params.packId} (${params.platform.apiName}) v${params.targetVersion}")
+            log.info(
+                "Enqueued download: {} ({}) v{}",
+                params.packId, params.platform.apiName, params.targetVersion,
+            )
         }
         _webSheetAction.value = null
     }
@@ -314,7 +317,7 @@ class PackDetailViewModel @Inject constructor(
             )
             downloadRepo.upsert(entity)
             downloadScheduler.schedule(params.packId, params.platform.apiName)
-            logger.info(TAG, "Enqueued from web intercept: ${params.packId} (${params.platform.apiName})")
+            log.info("Enqueued from web intercept: {} ({})", params.packId, params.platform.apiName)
         }
         _webSheetAction.value = null
     }
@@ -322,7 +325,6 @@ class PackDetailViewModel @Inject constructor(
     fun cancelDownload(packId: String, platform: GamePlatform) {
         viewModelScope.launch(Dispatchers.IO) {
             downloadRepo.cancelAndCleanup(packId, platform.apiName)
-            logger.info(TAG, "Cancelled download: $packId (${platform.apiName})")
         }
     }
 
@@ -366,7 +368,7 @@ class PackDetailViewModel @Inject constructor(
                     // to remove the file after importing it. Don't report this as an uninstallation.
                     telemetryRepo.reportPackageRemove("${packId}_${platform.apiName}")
                 }
-                logger.info(TAG, "Uninstalled $packId (${platform.apiName}): $deleted files removed")
+                log.info("Uninstalled {} ({}): {} files removed", packId, platform.apiName, deleted)
             }
         }
     }
@@ -430,10 +432,5 @@ class PackDetailViewModel @Inject constructor(
                 canSwitchTrain = canSwitch,
             )
         }.toMap()
-    }
-
-    companion object {
-
-        private const val TAG = "PackDetail"
     }
 }

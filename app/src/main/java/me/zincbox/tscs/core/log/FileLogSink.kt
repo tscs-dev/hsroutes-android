@@ -25,6 +25,7 @@ internal class FileLogSink(
 
     @Volatile
     private var stopped = false
+    private val ioLock = Any()
     private var output: BufferedOutputStream? = null
     private var bytesWritten = 0L
 
@@ -35,36 +36,52 @@ internal class FileLogSink(
     override fun isEnabled(level: LogLevel): Boolean = !stopped && level.isAtLeast(minLevel)
 
     override fun write(record: LogRecord) {
-        if (stopped) return
-        if (!ensureOpen()) {
-            stopped = true
-            return
-        }
-        val bytes = encodeLine(record)
-        if (bytesWritten + bytes.size > maxSessionBytes) {
-            writeLimitMarker()
-            stop()
-            return
-        }
-        try {
-            output?.write(bytes)
-            bytesWritten += bytes.size
-        } catch (_: IOException) {
-            stop()
+        synchronized(ioLock) {
+            if (stopped) return
+            if (!ensureOpen()) {
+                stopped = true
+                return
+            }
+            val bytes = encodeLine(record)
+            if (bytesWritten + bytes.size > maxSessionBytes) {
+                writeLimitMarker()
+                stop()
+                return
+            }
+            try {
+                output?.write(bytes)
+                bytesWritten += bytes.size
+            } catch (_: IOException) {
+                stop()
+            }
         }
     }
 
     override fun flush() {
-        if (stopped) return
-        try {
-            output?.flush()
-        } catch (_: IOException) {
-            stop()
+        synchronized(ioLock) {
+            if (stopped) return
+            try {
+                output?.flush()
+            } catch (_: IOException) {
+                stop()
+            }
         }
     }
 
     override fun close() {
-        stop()
+        synchronized(ioLock) {
+            stop()
+        }
+    }
+
+    /** Deletes the active session file and resets the sink so writing resumes lazily. */
+    fun clearActiveFile() {
+        synchronized(ioLock) {
+            closeOutput()
+            file.delete()
+            bytesWritten = 0L
+            stopped = false
+        }
     }
 
     private fun writeLimitMarker() {
@@ -102,6 +119,10 @@ internal class FileLogSink(
 
     private fun stop() {
         stopped = true
+        closeOutput()
+    }
+
+    private fun closeOutput() {
         val out = output
         output = null
         try {

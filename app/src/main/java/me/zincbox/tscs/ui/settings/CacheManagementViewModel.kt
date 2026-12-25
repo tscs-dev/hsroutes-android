@@ -9,14 +9,19 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.zincbox.tscs.core.database.DownloadStatus
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.storage.ExternalWorkspace
 import me.zincbox.tscs.core.storage.ZipInspectionCache
 import me.zincbox.tscs.data.cache.CatalogSnapshotCache
+import me.zincbox.tscs.data.repository.CatalogRepository
 import me.zincbox.tscs.data.repository.DownloadRepository
 import me.zincbox.tscs.di.HqDiskCache
 import me.zincbox.tscs.di.LqDiskCache
@@ -31,6 +36,7 @@ data class CacheUiState(
     val descriptionCacheEntries: Int = 0,
     val downloadTempBytes: Long = 0L,
     val switchTempBytes: Long = 0L,
+    val logBytes: Long = 0L,
     val isLoading: Boolean = true,
     val isClearing: Boolean = false,
 ) {
@@ -49,10 +55,19 @@ class CacheManagementViewModel @Inject constructor(
     private val zipInspectionCache: ZipInspectionCache,
     private val downloadRepository: DownloadRepository,
     private val workspace: ExternalWorkspace,
+    catalogRepository: CatalogRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(CacheUiState())
     val state: StateFlow<CacheUiState> = _state.asStateFlow()
+
+    val canSendLogs: StateFlow<Boolean> = catalogRepository.state
+        .map { !it.endpoints.telemetryServer.isNullOrBlank() }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            !catalogRepository.state.value.endpoints.telemetryServer.isNullOrBlank(),
+        )
 
     init {
         refreshSizes()
@@ -122,6 +137,17 @@ class CacheManagementViewModel @Inject constructor(
         }
     }
 
+    fun clearLogs() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { AppLog.clearStoredLogs() }
+            refreshSizesSilent()
+        }
+    }
+
+    fun sendDiagnosticLogs(@Suppress("UNUSED_PARAMETER") token: String) {
+        // Upload is implemented in a later step.
+    }
+
     private fun measureAllCaches(): CacheUiState {
         val cacheDir = File(context.filesDir, "cache")
         val snapshotFile = File(cacheDir, "catalog_snapshot.json")
@@ -132,6 +158,7 @@ class CacheManagementViewModel @Inject constructor(
         val zipBytes = safeFileSize(zipCacheFile)
         val dlTempBytes = measureDownloadTempFiles()
         val switchTempBytes = measureSwitchTempFiles()
+        val logStats = AppLog.storageStats()
 
         return CacheUiState(
             lqImageCacheBytes = lqDiskCache.size,
@@ -141,6 +168,7 @@ class CacheManagementViewModel @Inject constructor(
             descriptionCacheEntries = 0, // LRU cache doesn't expose size; show count hint
             downloadTempBytes = dlTempBytes,
             switchTempBytes = switchTempBytes,
+            logBytes = logStats.totalBytes,
         )
     }
 

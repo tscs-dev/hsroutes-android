@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import me.zincbox.tscs.core.crypto.EnvelopeCrypto
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.storage.ExternalWorkspace
 import me.zincbox.tscs.core.storage.FilenameCodec
 import java.io.File
@@ -37,8 +38,9 @@ private val Context.identityStore: DataStore<Preferences>
 class DeviceIdentityManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val workspace: ExternalWorkspace,
-    private val logger: me.zincbox.tscs.core.common.AppLogger,
 ) {
+    private val log = AppLog.logger<DeviceIdentityManager>()
+
     private object Keys {
         val CONFIRMED_UUID = stringPreferencesKey("confirmedUuid")
         val IS_CONFIRMED = booleanPreferencesKey("isUuidConfirmed")
@@ -67,8 +69,10 @@ class DeviceIdentityManager @Inject constructor(
             extValues.any { it.equals(winner, ignoreCase = true) } -> "ext-single"
             else -> "generated"
         }
-        logger.info(TAG, "Result: ${winner.take(8)}…, Source=$source " +
-            "(slot0=${slot0 != null}, ext=$extPresent/4)")
+        log.info(
+            "Result: {}…, Source={} (slot0={}, ext={}/4)",
+            winner.take(8), source, slot0 != null, extPresent,
+        )
 
         // Selective write-back: only touch slots that are absent or stale.
         if (slot0 == null || !slot0.equals(winner, ignoreCase = true)) {
@@ -155,7 +159,6 @@ class DeviceIdentityManager @Inject constructor(
     }
 
     companion object {
-        private const val TAG = "Identity"
         private const val KNOWN_EMULATOR_SSAID = "9774d56d682e549c"
         private val UUID_REGEX = Regex(
             "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",

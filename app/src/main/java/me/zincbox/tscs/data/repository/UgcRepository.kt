@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import me.zincbox.tscs.core.identity.DeviceIdentityManager
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.data.dto.UgcPopEntry
 import me.zincbox.tscs.di.CatalogHttpClient
 import okhttp3.OkHttpClient
@@ -23,14 +24,20 @@ class UgcRepository @Inject constructor(
     private val identityManager: DeviceIdentityManager,
     private val json: Json,
 ) {
+    private val log = AppLog.logger<UgcRepository>()
+
     suspend fun fetchPopSequence(): Result<List<UgcPopEntry>> = withContext(Dispatchers.IO) {
         val ugcUrl = catalogRepository.state.value.endpoints.ugcServer
-            ?: return@withContext Result.failure(IllegalStateException("No UGC server"))
+            ?: run {
+                log.debug("UGC popseq skipped: no UGC server")
+                return@withContext Result.failure(IllegalStateException("No UGC server"))
+            }
         try {
             val body = fetchString("$ugcUrl?act=popseq2")
             val entries = json.decodeFromString<List<UgcPopEntry>>(body)
             Result.success(entries)
         } catch (e: Exception) {
+            log.warn("UGC popseq failed", e)
             Result.failure(e)
         }
     }
@@ -55,11 +62,15 @@ class UgcRepository @Inject constructor(
         authorEmail: String,
         action: String,
     ) = withContext(Dispatchers.IO) {
-        val url = buildUrl(packId, version, authorEmail, action) ?: return@withContext
+        val url = buildUrl(packId, version, authorEmail, action)
+        if (url == null) {
+            log.debug("UGC {} skipped for pkg={}: no UGC server", action, packId)
+            return@withContext
+        }
         try {
             fetchString(url)
-        } catch (_: Exception) {
-            // Fire-and-forget
+        } catch (e: Exception) {
+            log.warn("UGC {} failed for pkg={} ver={}", action, packId, version, e)
         }
     }
 
@@ -80,6 +91,9 @@ class UgcRepository @Inject constructor(
     private fun fetchString(url: String): String {
         val request = Request.Builder().url(url).build()
         httpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw RuntimeException("HTTP ${response.code}: ${response.message}")
+            }
             return response.body.string()
         }
     }

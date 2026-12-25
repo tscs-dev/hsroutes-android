@@ -11,9 +11,9 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-import me.zincbox.tscs.core.common.AppLogger
 import me.zincbox.tscs.core.database.DownloadTaskEntity
 import me.zincbox.tscs.core.database.InstallMode
+import me.zincbox.tscs.core.log.AppLog
 
 /**
  * WorkManager [CoroutineWorker] that runs as a foreground service with
@@ -30,22 +30,21 @@ class PackDownloadWorker @AssistedInject constructor(
     private val executor: PackTransferExecutor,
     private val scheduler: DownloadScheduler,
     private val notificationManager: DownloadNotificationManager,
-    private val logger: AppLogger,
 ) : CoroutineWorker(appContext, params) {
+    private val log = AppLog.logger<PackDownloadWorker>()
 
     override suspend fun doWork(): Result {
         val packId = inputData.getString(DownloadScheduler.KEY_PACK_ID) ?: return Result.failure()
         val platform = inputData.getString(DownloadScheduler.KEY_PLATFORM) ?: return Result.failure()
         val title = inputData.getString(DownloadScheduler.KEY_TITLE) ?: packId
 
-        logger.info(TAG, "doWork: $packId ($platform), runAttemptCount=$runAttemptCount, id=$id")
+        log.info("doWork: {} ({}), runAttemptCount={}, id={}", packId, platform, runAttemptCount, id)
 
         // Promote to foreground with a progress notification
         try {
             setForeground(createForegroundInfo(packId, platform, title))
-            logger.debug(TAG, "[$packId] setForeground succeeded")
         } catch (e: Exception) {
-            logger.warn(TAG, "[$packId] setForeground failed (${e::class.simpleName}): ${e.message}")
+            log.warn("[{}] setForeground failed", packId, e)
         }
 
         val result = executor.execute(packId, platform, id.toString())
@@ -59,20 +58,20 @@ class PackDownloadWorker @AssistedInject constructor(
                 scheduler.drainQueue()
             }
         } catch (e: Exception) {
-            logger.warn(TAG, "[$packId] drainQueue failed (non-fatal): ${e.message}")
+            log.warn("[{}] drainQueue failed (non-fatal)", packId, e)
         }
 
         return when (result) {
             is TransferResult.Success -> {
-                logger.info(TAG, "[$packId] doWork result: SUCCESS")
+                log.debug("[{}] doWork result: SUCCESS", packId)
                 Result.success()
             }
             is TransferResult.Paused -> {
-                logger.info(TAG, "[$packId] doWork result: PAUSED -> Result.success()")
+                log.debug("[{}] doWork result: PAUSED", packId)
                 Result.success()
             }
             is TransferResult.Failed -> {
-                logger.error(TAG, "[$packId] doWork result: FAILED(${result.message}) -> Result.failure()")
+                log.error("[{}] doWork result: FAILED ({})", packId, result.message)
                 Result.failure()
             }
         }
@@ -113,8 +112,4 @@ class PackDownloadWorker @AssistedInject constructor(
         referer = "",
         tempFilePath = "",
     )
-
-    companion object {
-        private const val TAG = "DownloadWorker"
-    }
 }

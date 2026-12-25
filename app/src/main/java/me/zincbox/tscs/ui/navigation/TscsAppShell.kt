@@ -80,8 +80,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import kotlinx.coroutines.launch
 import me.zincbox.tscs.R
-import me.zincbox.tscs.core.common.AppLogger
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.storage.DetectedGame
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
 import me.zincbox.tscs.core.webview.WebViewConfigurator
@@ -90,7 +90,6 @@ import me.zincbox.tscs.domain.usecase.LaunchGameUseCase
 import me.zincbox.tscs.ui.MainViewModel
 import me.zincbox.tscs.ui.PendingAction
 import me.zincbox.tscs.ui.bulletin.BulletinScreen
-import me.zincbox.tscs.ui.component.SyncLogBottomSheet
 import me.zincbox.tscs.ui.component.TscsTopAppBar
 import me.zincbox.tscs.ui.detail.PackDetailScreen
 import me.zincbox.tscs.ui.explore.ExploreScreen
@@ -180,7 +179,6 @@ private data class ShellState(
     val launchGame: () -> Unit,
     val catalogRepository: CatalogRepository,
     val configurator: WebViewConfigurator,
-    val onShowSyncLog: () -> Unit,
     val totalUpdatable: Int,
     val onRequestFullReload: () -> Unit,
     val onTrainSwitchBusyChanged: (Boolean) -> Unit,
@@ -194,7 +192,6 @@ fun TscsAppShell(
     launchGameUseCase: LaunchGameUseCase,
     catalogRepository: CatalogRepository,
     configurator: WebViewConfigurator,
-    logger: AppLogger,
     prefs: AppPreferencesDataSource,
     totalUpdatable: Int,
     mainViewModel: MainViewModel,
@@ -213,7 +210,6 @@ fun TscsAppShell(
             if (homepageUrl.isNullOrBlank()) TopDestination.EXPLORE else TopDestination.BULLETIN
         )
     }
-    var showSyncLog by remember { mutableStateOf(false) }
     val exploreSearch = rememberSearchState()
     val librarySearch = rememberSearchState()
     val preferEnglish by prefs.preferEnglish.collectAsState(initial = false)
@@ -236,13 +232,10 @@ fun TscsAppShell(
         )
     }
 
-    // ── Import ZIP & SyncLog ──────────────────────────────────────
+    // ── Import ZIP ────────────────────────────────────────────────
     var importZipUri by remember { mutableStateOf<Uri?>(null) }
     importZipUri?.let { uri ->
         ImportZipDialog(uri = uri, onDismiss = { importZipUri = null })
-    }
-    if (showSyncLog) {
-        SyncLogBottomSheet(logger = logger, onDismiss = { showSyncLog = false })
     }
 
     val noGameMsg = stringResource(R.string.shell_toast_no_game_installed)
@@ -291,7 +284,6 @@ fun TscsAppShell(
             scope.launch { prefs.setPreferEnglish(!currentPreferEnglish) }
         }
     }
-    val onShowSyncLog: () -> Unit = remember { { showSyncLog = true } }
     val onTrainSwitchBusyChanged: (Boolean) -> Unit = remember { { isTrainSwitchBusy.value = it } }
     val onImportZip: (Uri) -> Unit = remember { { importZipUri = it } }
 
@@ -308,7 +300,6 @@ fun TscsAppShell(
         launchGame = launchGame,
         catalogRepository = catalogRepository,
         configurator = configurator,
-        onShowSyncLog = onShowSyncLog,
         totalUpdatable = totalUpdatable,
         onRequestFullReload = onRequestFullReload,
         onTrainSwitchBusyChanged = onTrainSwitchBusyChanged,
@@ -721,7 +712,6 @@ private fun HomeContent(
             onPendingLocaleChangeConsumed = { state.bulletinLocaleState.pendingChange = null },
         )
         TopDestination.SETTINGS -> SettingsScreen(
-            onShowSyncLog = state.onShowSyncLog,
             onRequestFullReload = state.onRequestFullReload,
             onNavigateToCacheManagement = onNavigateToCacheManagement,
             onNavigateToOssLicenses = onNavigateToOssLicenses,
@@ -753,9 +743,13 @@ private fun ConsumePendingAction(
     }
 }
 
+private val shellLog = AppLog.logger("TscsAppShell")
+
 private fun openExternalUrl(context: Context, url: String) {
     try {
         val intent = Intent(Intent.ACTION_VIEW, url.toUri())
         context.startActivity(intent)
-    } catch (_: Exception) { }
+    } catch (e: Exception) {
+        shellLog.warn("Failed to open external URL: {}", url, e)
+    }
 }

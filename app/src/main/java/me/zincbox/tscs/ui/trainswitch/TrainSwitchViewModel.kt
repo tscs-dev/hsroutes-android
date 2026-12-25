@@ -15,6 +15,7 @@ import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.chooseBilingual
 import me.zincbox.tscs.core.common.toUserFriendlyString
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.storage.ExternalWorkspace
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
 import me.zincbox.tscs.core.storage.ParsedLocalFile
@@ -36,6 +37,7 @@ class TrainSwitchViewModel @Inject constructor(
     private val workspace: ExternalWorkspace,
     private val prefs: AppPreferencesDataSource,
 ) : ViewModel() {
+    private val log = AppLog.logger<TrainSwitchViewModel>()
 
     private val _state = MutableStateFlow(TrainSwitchUiState())
     val state: StateFlow<TrainSwitchUiState> = _state.asStateFlow()
@@ -137,6 +139,7 @@ class TrainSwitchViewModel @Inject constructor(
         try {
             val stat = StatFs(hmmsimDir.path)
             if (stat.availableBytes < requiredBytes) {
+                log.warn("Train switch blocked: need {} bytes, available {} bytes", requiredBytes, stat.availableBytes)
                 val reqMb = requiredBytes / (1024 * 1024)
                 val availMb = stat.availableBytes / (1024 * 1024)
                 _state.update {
@@ -189,6 +192,9 @@ class TrainSwitchViewModel @Inject constructor(
      * Called when the user confirms leaving during an active operation.
      */
     fun cancelOperation() {
+        if (switchJob != null) {
+            log.info("Train switch cancelled")
+        }
         switchJob?.cancel()
         switchJob = null
         _state.update { it.copy(isRunning = false, result = null) }

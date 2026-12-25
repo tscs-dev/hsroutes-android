@@ -5,11 +5,11 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.supervisorScope
-import me.zincbox.tscs.core.common.AppLogger
 import me.zincbox.tscs.core.common.Version
 import me.zincbox.tscs.core.common.toUserFriendlyString
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.identity.DeviceIdentityManager
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.network.ClientMetadataInterceptor
 import me.zincbox.tscs.core.storage.ExternalWorkspace
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
@@ -55,8 +55,9 @@ class RunStartupChecklistUseCase @Inject constructor(
     private val interceptor: ClientMetadataInterceptor,
     private val prefs: AppPreferencesDataSource,
     @CatalogHttpClient private val httpClient: OkHttpClient,
-    private val logger: AppLogger,
 ) {
+    private val log = AppLog.logger<RunStartupChecklistUseCase>()
+
     enum class NotificationPhaseResult { NEEDS_CHECK, GRANTED, SKIPPED }
 
     /** Stored discovery result for use after the update sheet is dismissed. */
@@ -127,7 +128,7 @@ class RunStartupChecklistUseCase @Inject constructor(
                 try {
                     downloadRepository.reconcileZombieTasks()
                 } catch (e: Exception) {
-                    logger.warn(TAG, "Zombie task reconciliation failed: ${e.message}")
+                    log.warn("Zombie task reconciliation failed", e)
                 }
             }
             identityJob.await()
@@ -155,8 +156,13 @@ class RunStartupChecklistUseCase @Inject constructor(
             }
             val src = result.activeSource
             val ep = result.endpoints
-            logger.info(TAG, "Source: ${src.apiUrl}")
-            logger.info(TAG, "Endpoints: UGC=${ep.ugcServer ?: "none"}, Telemetry=${ep.telemetryServer ?: "none"}")
+            log.info(
+                "Source: {} | UGC={} Telemetry={} Update={}",
+                src.apiUrl,
+                ep.ugcServer ?: "none",
+                ep.telemetryServer ?: "none",
+                ep.updateServer ?: "none",
+            )
         }
 
         if (state.value.tasks.first { it.id == TASK_SOURCE }.status == TaskStatus.FAILED) {
@@ -243,14 +249,14 @@ class RunStartupChecklistUseCase @Inject constructor(
                         is CatalogRepository.SyncResult.Fresh -> {
                             val devSpec = catalogRepository.resolveClientRules(result.response.clientRules, uuid)
                             catalogRepository.updateDevSpec(devSpec)
-                            logger.info(TAG, "Catalog loaded (${result.response.packages.size} packages)")
+                            log.debug("Catalog loaded ({} packages)", result.response.packages.size)
                             checkCatalogProtocolVersion(result.response.protocolVersion)
                         }
                         is CatalogRepository.SyncResult.NotModified -> {
                             val cachedRules = result.cachedResponse?.clientRules ?: emptyList()
                             val devSpec = catalogRepository.resolveClientRules(cachedRules, uuid)
                             catalogRepository.updateDevSpec(devSpec)
-                            logger.info(TAG, "Catalog cache hit")
+                            log.debug("Catalog cache hit ({} packages)", result.cachedResponse?.packages?.size ?: 0)
                         }
                         is CatalogRepository.SyncResult.Error ->
                             throw RuntimeException(result.message, result.cause)
@@ -264,14 +270,14 @@ class RunStartupChecklistUseCase @Inject constructor(
                         val result = ugcRepository.fetchPopSequence()
                         val ranks = result.getOrThrow()
                         catalogRepository.updateUgcPopRanks(ranks)
-                        logger.info(TAG, "UGC pop loaded: ${ranks.size} entries")
+                        log.info("UGC pop loaded: {} entries", ranks.size)
                     }
                 } else {
                     catalogRepository.updateUgcPopRanks(emptyList())
                     state.updateTask(TASK_UGC_POP) {
                         it.copy(status = TaskStatus.SUCCESS, durationMs = 0)
                     }
-                    logger.info(TAG, "[${TASK_UGC_POP}] skipped (UGC disabled)")
+                    log.debug("[{}] skipped (UGC disabled)", TASK_UGC_POP)
                 }
             }
             catalogJob.await()
@@ -318,13 +324,17 @@ class RunStartupChecklistUseCase @Inject constructor(
             block()
             val elapsed = System.currentTimeMillis() - start
             state.updateTask(taskId) { it.copy(status = TaskStatus.SUCCESS, durationMs = elapsed) }
-            logger.info(TAG, "[$taskId] completed in ${elapsed}ms")
+            log.info("[{}] completed in {}ms", taskId, elapsed)
         } catch (e: Exception) {
             val elapsed = System.currentTimeMillis() - start
             val detail = e.toUserFriendlyString()
             val status = if (critical) TaskStatus.FAILED else TaskStatus.WARNING
             state.updateTask(taskId) { it.copy(status = status, durationMs = elapsed, errorDetail = detail) }
-            logger.error(TAG, "[$taskId] $status: $detail")
+            if (critical) {
+                log.error("[{}] {}: {}", taskId, status, detail, e)
+            } else {
+                log.warn("[{}] {}: {}", taskId, status, detail, e)
+            }
         }
     }
 
@@ -343,11 +353,6 @@ class RunStartupChecklistUseCase @Inject constructor(
             val new = transform(current)
             if (compareAndSet(current, new)) return
         }
-    }
-
-    companion object {
-
-        private const val TAG = "Startup"
     }
 }
 

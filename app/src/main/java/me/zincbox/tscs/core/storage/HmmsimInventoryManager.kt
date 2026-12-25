@@ -22,7 +22,6 @@ import javax.inject.Singleton
 @Singleton
 class HmmsimInventoryManager @Inject constructor(
     private val workspace: ExternalWorkspace,
-    private val logger: me.zincbox.tscs.core.common.AppLogger,
 ) {
     private val _inventory = MutableStateFlow(LocalInventory.EMPTY)
     val inventory: StateFlow<LocalInventory> = _inventory.asStateFlow()
@@ -44,11 +43,13 @@ class HmmsimInventoryManager @Inject constructor(
         val h2Ext = h2Files.count { it is ParsedLocalFile.UnmanagedExternal }
         val hlExt = hlFiles.count { it is ParsedLocalFile.UnmanagedExternal }
         val switched = h2Files.count { it is ParsedLocalFile.SwitchedRoute }
-        logger.info(TAG, "Result: H2=${h2Files.size} (${h2Bcs}bcs/${switched}sw/${h2Ext}ext), HL=${hlFiles.size} (${hlBcs}bcs/${hlExt}ext)")
+        log.debug(
+            "Result: H2={} ({}bcs/{}sw/{}ext), HL={} ({}bcs/{}ext)",
+            h2Files.size, h2Bcs, switched, h2Ext, hlFiles.size, hlBcs, hlExt,
+        )
     }
 
     companion object {
-        private const val TAG = "LocalPack"
         private val log = AppLog.logger<HmmsimInventoryManager>()
 
         private val NON_ZIP_HIDDEN = setOf(

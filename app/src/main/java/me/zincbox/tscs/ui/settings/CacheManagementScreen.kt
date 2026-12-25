@@ -1,42 +1,66 @@
 package me.zincbox.tscs.ui.settings
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import me.zincbox.tscs.R
@@ -50,6 +74,40 @@ fun CacheManagementScreen(
     viewModel: CacheManagementViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
+    val canSendLogs by viewModel.canSendLogs.collectAsState()
+    var showClearLogsDialog by remember { mutableStateOf(false) }
+    var showSendLogsSheet by remember { mutableStateOf(false) }
+
+    if (showClearLogsDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearLogsDialog = false },
+            title = { Text(stringResource(R.string.cache_logs_clear_title)) },
+            text = { Text(stringResource(R.string.cache_logs_clear_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearLogsDialog = false
+                        viewModel.clearLogs()
+                    },
+                ) { Text(stringResource(R.string.cache_logs_clear_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearLogsDialog = false }) {
+                    Text(stringResource(R.string.common_btn_cancel))
+                }
+            },
+        )
+    }
+
+    if (showSendLogsSheet) {
+        SendDiagnosticLogsSheet(
+            onDismiss = { showSendLogsSheet = false },
+            onSubmit = { token ->
+                viewModel.sendDiagnosticLogs(token)
+                showSendLogsSheet = false
+            },
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -148,6 +206,34 @@ fun CacheManagementScreen(
                 onClear = viewModel::clearSwitchTemp,
             )
 
+            HorizontalDivider(Modifier.padding(vertical = 12.dp))
+
+            CacheListItem(
+                icon = Icons.Default.Description,
+                label = stringResource(R.string.cache_logs),
+                size = formatBytes(state.logBytes),
+                onClear = { showClearLogsDialog = true },
+            )
+
+            if (canSendLogs) {
+                Spacer(Modifier.height(4.dp))
+                FilledTonalButton(
+                    onClick = { showSendLogsSheet = true },
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .fillMaxWidth(),
+                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Send,
+                        contentDescription = null,
+                        modifier = Modifier.size(ButtonDefaults.IconSize),
+                    )
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text(stringResource(R.string.cache_logs_send))
+                }
+            }
+
             Spacer(Modifier.height(32.dp))
         }
     }
@@ -159,12 +245,8 @@ private fun CacheListItem(
     label: String,
     size: String,
     onClear: () -> Unit,
-    supportingText: String? = null,
 ) {
     ListItem(
-        supportingContent = if (supportingText != null) {
-            { Text(supportingText) }
-        } else null,
         leadingContent = {
             Icon(
                 icon,
@@ -189,6 +271,91 @@ private fun CacheListItem(
             }
         },
     ) { Text(label) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SendDiagnosticLogsSheet(
+    onDismiss: () -> Unit,
+    onSubmit: (String) -> Unit,
+) {
+    var token by remember { mutableStateOf("") }
+    val validation = remember(token) {
+        if (token.isBlank()) null else JwtValidator.validate(token)
+    }
+    val errorText = when (val result = validation) {
+        is JwtValidator.Result.Invalid -> stringResource(
+            if (result.reason == JwtValidator.Reason.EXPIRED) {
+                R.string.cache_logs_token_expired
+            } else {
+                R.string.cache_logs_token_invalid
+            },
+        )
+        else -> null
+    }
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Expanded, SheetValue.Hidden),
+    )
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            Text(
+                stringResource(R.string.cache_logs_send),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.cache_logs_sheet_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(20.dp))
+            OutlinedTextField(
+                value = token,
+                onValueChange = { token = it.filterNot { c -> c.isWhitespace() } },
+                label = { Text(stringResource(R.string.cache_logs_token_label)) },
+                isError = errorText != null,
+                supportingText = if (errorText != null) {
+                    { Text(errorText) }
+                } else null,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(
+                horizontalArrangement = Arrangement.End,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.common_btn_cancel))
+                }
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    onClick = {
+                        val trimmed = token.trim()
+                        if (JwtValidator.validate(trimmed) is JwtValidator.Result.Valid) {
+                            onSubmit(trimmed)
+                        }
+                    },
+                    enabled = validation is JwtValidator.Result.Valid,
+                ) { Text(stringResource(R.string.cache_logs_send_action)) }
+            }
+        }
+    }
 }
 
 private fun formatBytes(bytes: Long): String = when {

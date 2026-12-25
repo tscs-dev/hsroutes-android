@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.Version
+import me.zincbox.tscs.core.log.AppLog
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -41,6 +42,7 @@ enum class DetectedGame {
 class GameEnvironmentDetector @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
+    private val log = AppLog.logger<GameEnvironmentDetector>()
     private val _detectedGame = MutableStateFlow(DetectedGame.NONE)
     val detectedGame: StateFlow<DetectedGame> = _detectedGame.asStateFlow()
 
@@ -51,10 +53,12 @@ class GameEnvironmentDetector @Inject constructor(
 
     /** Re-queries the PackageManager and updates [detectedGame]. */
     fun refresh() {
-        _detectedGame.value = detectInstalledGame()
+        val (game, hmmsim2Version) = detectInstalledGame()
+        _detectedGame.value = game
+        log.info("Detected game={} hmmsim2Version={}", game, hmmsim2Version ?: "none")
     }
 
-    private fun detectInstalledGame(): DetectedGame {
+    private fun detectInstalledGame(): Pair<DetectedGame, String?> {
         val pm = context.packageManager
 
         val hmmsim2Info = try {
@@ -67,11 +71,12 @@ class GameEnvironmentDetector @Inject constructor(
         if (hmmsim2Info != null) {
             val versionName = hmmsim2Info.versionName
             val gameVersion = versionName?.let { parseVersionSafe(it) }
-            return if (gameVersion != null && gameVersion >= LEGACY_THRESHOLD) {
+            val game = if (gameVersion != null && gameVersion >= LEGACY_THRESHOLD) {
                 DetectedGame.HMMSIM_LEGACY
             } else {
                 DetectedGame.HMMSIM2
             }
+            return game to versionName
         }
 
         val hmmsim1Info = try {
@@ -81,7 +86,7 @@ class GameEnvironmentDetector @Inject constructor(
             null
         }
 
-        return if (hmmsim1Info != null) DetectedGame.HMMSIM1 else DetectedGame.NONE
+        return (if (hmmsim1Info != null) DetectedGame.HMMSIM1 else DetectedGame.NONE) to null
     }
 
     companion object {

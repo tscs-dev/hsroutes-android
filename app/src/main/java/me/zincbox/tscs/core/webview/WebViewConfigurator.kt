@@ -20,6 +20,7 @@ import androidx.webkit.WebViewFeature
 import me.zincbox.tscs.BuildConfig
 import me.zincbox.tscs.core.crypto.ChecksumSigner
 import me.zincbox.tscs.core.identity.DeviceIdentityManager
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.network.ClientMetadataInterceptor
 import me.zincbox.tscs.core.network.IpLiteralUtils
 import me.zincbox.tscs.core.network.UserAgentProvider
@@ -88,6 +89,7 @@ class WebViewConfigurator @Inject constructor(
     private val identityManager: DeviceIdentityManager,
     private val interceptor: ClientMetadataInterceptor,
 ) {
+    private val log = AppLog.logger<WebViewConfigurator>()
 
     // ── Public API ─────────────────────────────────────────────────
 
@@ -111,10 +113,19 @@ class WebViewConfigurator @Inject constructor(
         ugcChildWindowCallbacks: UgcChildWindowCallbacks? = null,
         ugcJsBridgeCallbacks: UgcJsBridgeCallbacks? = null,
     ) {
+        log.debug("WebView configured: scenario={}", scenario)
+        val loggedRenderProcessGone: (Boolean) -> Unit = { didCrash ->
+            log.warn("WebView render process gone: scenario={}, didCrash={}", scenario, didCrash)
+            onRenderProcessGone?.invoke(didCrash)
+        }
+        val loggedPageFinished: (String?) -> Unit = { url ->
+            log.debug("WebView page finished: scenario={}, url={}", scenario, url)
+            onPageFinished?.invoke(url)
+        }
         applySecurityBaseline(webView)
         applyScenarioSettings(
             webView, scenario, onDownloadIntercepted, onExternalUrl,
-            onRenderProcessGone, onPageStarted, onPageFinished, onVisitedHistoryUpdated,
+            loggedRenderProcessGone, onPageStarted, loggedPageFinished, onVisitedHistoryUpdated,
             bulletinJsBridgeCallbacks, ugcChildWindowCallbacks, ugcJsBridgeCallbacks,
         )
     }
@@ -435,6 +446,7 @@ class WebViewConfigurator @Inject constructor(
                             view: WebView,
                             detail: RenderProcessGoneDetail,
                         ): Boolean {
+                            log.warn("WebView child render process gone: didCrash={}", detail.didCrash())
                             childWindowCallbacks.onChildWindowClosed(view)
                             return true
                         }

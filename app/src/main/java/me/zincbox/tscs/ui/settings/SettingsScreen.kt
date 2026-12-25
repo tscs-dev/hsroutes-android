@@ -72,7 +72,6 @@ import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun SettingsScreen(
-    onShowSyncLog: () -> Unit,
     modifier: Modifier = Modifier,
     onRequestFullReload: () -> Unit,
     onNavigateToCacheManagement: () -> Unit,
@@ -190,11 +189,6 @@ fun SettingsScreen(
             onCheckedChange = viewModel::setCloseAfterLaunch,
             leadingContent = null
         )
-
-        ListItem(
-            supportingContent = { Text(stringResource(R.string.settings_diag_log_desc)) },
-            modifier = Modifier.clickable(onClick = onShowSyncLog),
-        ) { Text(stringResource(R.string.settings_diag_log)) }
 
         // UUID
         var copied by remember { mutableStateOf(false) }

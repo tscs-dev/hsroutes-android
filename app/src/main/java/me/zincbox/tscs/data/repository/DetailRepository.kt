@@ -4,6 +4,7 @@ import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.data.dto.PackDetailResponse
 import me.zincbox.tscs.data.dto.UploaderDetailResponse
 import me.zincbox.tscs.di.CatalogHttpClient
@@ -25,6 +26,7 @@ class DetailRepository @Inject constructor(
 ) {
     private val packDetailCache = LruCache<String, PackDetailResponse>(30)
     private val uploaderDetailCache = LruCache<String, UploaderDetailResponse>(20)
+    private val log = AppLog.logger<DetailRepository>()
 
     /**
      * Fetches full pack detail from `GET /v2/mobile/packages/:identifier`.
@@ -35,7 +37,10 @@ class DetailRepository @Inject constructor(
             packDetailCache.get(identifier)?.let { return@withContext Result.success(it) }
 
             val apiUrl = catalogRepository.state.value.source?.apiUrl
-                ?: return@withContext Result.failure(IllegalStateException("No active source"))
+                ?: run {
+                    log.warn("Pack detail {} failed: no active source", identifier)
+                    return@withContext Result.failure(IllegalStateException("No active source"))
+                }
 
             try {
                 val request = Request.Builder()
@@ -43,6 +48,7 @@ class DetailRepository @Inject constructor(
                     .build()
                 httpClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
+                        log.warn("Pack detail {} failed: HTTP {}", identifier, response.code)
                         return@withContext Result.failure(
                             RuntimeException("HTTP ${response.code}")
                         )
@@ -52,6 +58,7 @@ class DetailRepository @Inject constructor(
                     Result.success(detail)
                 }
             } catch (e: Exception) {
+                log.warn("Pack detail {} error", identifier, e)
                 Result.failure(e)
             }
         }
@@ -65,7 +72,10 @@ class DetailRepository @Inject constructor(
             uploaderDetailCache.get(email)?.let { return@withContext Result.success(it) }
 
             val apiUrl = catalogRepository.state.value.source?.apiUrl
-                ?: return@withContext Result.failure(IllegalStateException("No active source"))
+                ?: run {
+                    log.warn("Uploader detail {} failed: no active source", email)
+                    return@withContext Result.failure(IllegalStateException("No active source"))
+                }
 
             val encoded = URLEncoder.encode(email, "UTF-8")
             try {
@@ -74,6 +84,7 @@ class DetailRepository @Inject constructor(
                     .build()
                 httpClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
+                        log.warn("Uploader detail {} failed: HTTP {}", email, response.code)
                         return@withContext Result.failure(
                             RuntimeException("HTTP ${response.code}")
                         )
@@ -83,6 +94,7 @@ class DetailRepository @Inject constructor(
                     Result.success(detail)
                 }
             } catch (e: Exception) {
+                log.warn("Uploader detail {} error", email, e)
                 Result.failure(e)
             }
         }

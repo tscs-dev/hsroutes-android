@@ -1,6 +1,7 @@
 package me.zincbox.tscs
 
 import android.app.Application
+import android.os.Build
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil3.ImageLoader
@@ -23,12 +24,19 @@ class TscsApplication : Application(), SingletonImageLoader.Factory, Configurati
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
 
+    private val log = AppLog.logger<TscsApplication>()
+
     override fun onCreate() {
         super.onCreate()
         AppLog.init(
             logDirectory = File(filesDir, "logs"),
             logcatMinLevel = if (BuildConfig.DEBUG) LogLevel.DEBUG else LogLevel.INFO,
             fileMinLevel = LogLevel.DEBUG,
+        )
+        log.info(
+            "App started: version={} ({}), sdk={}, device={} {}",
+            BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, Build.VERSION.SDK_INT,
+            Build.MANUFACTURER, Build.MODEL,
         )
         DownloadNotificationManager.createNotificationChannel(this)
     }
