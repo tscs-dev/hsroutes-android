@@ -2,6 +2,7 @@ package me.zincbox.tscs.core.storage
 
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.Version
+import me.zincbox.tscs.core.log.AppLog
 import java.io.File
 import java.util.Locale
 
@@ -17,6 +18,8 @@ import java.util.Locale
  *   and are used only in prefix constants (never decoded).
  */
 object FilenameCodec {
+
+    private val log = AppLog.logger<FilenameCodec>()
 
     const val BCS_DELIMITER: Char = '\u202C'
 
@@ -110,11 +113,25 @@ object FilenameCodec {
 
         if (nameLower.startsWith(BCS_SUFFIX)) {
             val parts = nameNoExt.split(BCS_DELIMITER)
-            if (parts.size > 3) {
-                val packId = parts[2]
-                val versionStr = try { decodeInvisibleString(parts[1]) } catch (_: Exception) { null }
+            if (parts.size <= 3) {
+                log.warn(
+                    "Invalid BCS filename (expected more than 3 segments, got {}): {}",
+                    parts.size, name,
+                )
+            } else {
+                val versionStr = try {
+                    decodeInvisibleString(parts[1])
+                } catch (e: Exception) {
+                    log.warn("Invalid BCS filename (version decode failed): {}", name, e)
+                    null
+                }
                 if (versionStr != null) {
-                    val version = try { Version(versionStr) } catch (_: Exception) { null }
+                    val version = try {
+                        Version(versionStr)
+                    } catch (_: Exception) {
+                        log.warn("Invalid BCS filename (bad version '{}'): {}", versionStr, name)
+                        null
+                    }
                     if (version != null) {
                         return ParsedLocalFile.ManagedBcs(
                             file = file, platform = platform,
@@ -128,7 +145,12 @@ object FilenameCodec {
 
         if (nameLower.startsWith(BCS_CHANGETRAIN_SUFFIX)) {
             val parts = nameNoExt.split(BCS_DELIMITER)
-            if (parts.size > 3) {
+            if (parts.size <= 3) {
+                log.warn(
+                    "Invalid BCT filename (expected more than 3 segments, got {}): {}",
+                    parts.size, name,
+                )
+            } else {
                 val parentPackId = parts[1]
                 val trainSummary = parts[2]
                     .trim().removePrefix("(").removeSuffix(")")

@@ -6,8 +6,11 @@ import androidx.work.Configuration
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import dagger.hilt.android.HiltAndroidApp
+import me.zincbox.tscs.core.log.AppLog
+import me.zincbox.tscs.core.log.LogLevel
 import me.zincbox.tscs.data.transfer.DownloadNotificationManager
 import me.zincbox.tscs.di.HqImageLoaderQualifier
+import java.io.File
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -22,6 +25,11 @@ class TscsApplication : Application(), SingletonImageLoader.Factory, Configurati
 
     override fun onCreate() {
         super.onCreate()
+        AppLog.init(
+            logDirectory = File(filesDir, "logs"),
+            logcatMinLevel = if (BuildConfig.DEBUG) LogLevel.DEBUG else LogLevel.INFO,
+            fileMinLevel = LogLevel.DEBUG,
+        )
         DownloadNotificationManager.createNotificationChannel(this)
     }
 

@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.storage.ExternalWorkspace
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
 import me.zincbox.tscs.core.storage.ZipInspectResult
@@ -31,6 +32,8 @@ class ImportExternalZipUseCase @Inject constructor(
     private val inspectionCache: ZipInspectionCache,
     private val inventoryManager: HmmsimInventoryManager,
 ) {
+    private val log = AppLog.logger<ImportExternalZipUseCase>()
+
     sealed class ImportResult {
         data class Success(@Suppress("unused") val targetFile: File) : ImportResult()
         data class NeedOverwriteConfirm(val existingFileName: String) : ImportResult()
@@ -65,7 +68,8 @@ class ImportExternalZipUseCase @Inject constructor(
                 name = name.substringAfterLast('/').substringAfterLast('\\')
                 if (!name.endsWith(".zip", ignoreCase = true)) name += ".zip"
                 FileInfo(name, size)
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                log.warn("Cannot resolve import file info for uri={}", uri, e)
                 null
             }
         }
@@ -82,7 +86,10 @@ class ImportExternalZipUseCase @Inject constructor(
         cleanup() // discard any previous temp
 
         val info = resolveFileInfo(uri, contentResolver)
-            ?: return@withContext ImportResult.Error("Cannot read file info")
+        if (info == null) {
+            log.warn("Import rejected: cannot read file info for uri={}", uri)
+            return@withContext ImportResult.Error("Cannot read file info")
+        }
         val totalBytes = info.sizeBytes
 
         workspace.ensureDirectories()
@@ -93,7 +100,10 @@ class ImportExternalZipUseCase @Inject constructor(
         try {
             // Stream copy with PK magic check on first 4 bytes
             val inputStream = contentResolver.openInputStream(uri)
-                ?: return@withContext ImportResult.Error("Cannot open URI")
+            if (inputStream == null) {
+                log.warn("Import rejected: cannot open input stream for {} ({})", info.displayName, uri)
+                return@withContext ImportResult.Error("Cannot open URI")
+            }
 
             inputStream.use { input ->
                 FileOutputStream(partFile).use { fos ->
@@ -110,6 +120,13 @@ class ImportExternalZipUseCase @Inject constructor(
                             if (buffer[0] != 0x50.toByte() || buffer[1] != 0x4B.toByte() ||
                                 buffer[2] != 0x03.toByte() || buffer[3] != 0x04.toByte()
                             ) {
+                                val firstBytes = (0 until 4).joinToString("") {
+                                    "%02X".format(buffer[it].toInt() and 0xFF)
+                                }
+                                log.warn(
+                                    "Import rejected: PK header mismatch for {} ({}): declaredSize={}, firstBytes={}",
+                                    info.displayName, uri, totalBytes, firstBytes,
+                                )
                                 partFile.delete()
                                 tempFile = null
                                 return@withContext ImportResult.InvalidZip("Not a valid ZIP file (PK header missing)")
@@ -127,6 +144,10 @@ class ImportExternalZipUseCase @Inject constructor(
 
             // Binary EOCD verification
             if (!verifyEocd(partFile)) {
+                log.warn(
+                    "Import rejected: EOCD not found for {} ({}), copiedBytes={}",
+                    info.displayName, uri, partFile.length(),
+                )
                 partFile.delete()
                 tempFile = null
                 return@withContext ImportResult.InvalidZip("ZIP end-of-central-directory not found")
@@ -135,12 +156,21 @@ class ImportExternalZipUseCase @Inject constructor(
             // Hmmsim pack validation via ZipInspectionCache
             when (val inspectResult = inspectionCache.getOrInspect(partFile)) {
                 is ZipInspectResult.NonUtf8EntryNames -> {
+                    log.warn(
+                        "Import rejected: non-UTF8 entry names in {} ({}), size={}",
+                        info.displayName, uri, partFile.length(),
+                    )
                     partFile.delete()
                     tempFile = null
                     return@withContext ImportResult.InvalidZip("non_utf8")
                 }
                 is ZipInspectResult.Inspected -> {
                     if (!inspectResult.isValidHmmsimBvePack && !inspectResult.isValidHmmsim2NativePack) {
+                        log.warn(
+                            "Import rejected: not a Hmmsim pack: {} ({}), size={}, validBve={}, validHmmsim2Native={}",
+                            info.displayName, uri, partFile.length(),
+                            inspectResult.isValidHmmsimBvePack, inspectResult.isValidHmmsim2NativePack,
+                        )
                         partFile.delete()
                         tempFile = null
                         return@withContext ImportResult.InvalidZip("not_hmmsim_pack")
@@ -157,6 +187,7 @@ class ImportExternalZipUseCase @Inject constructor(
             // No conflict — commit immediately
             commitInternal(overwrite = false)
         } catch (e: Exception) {
+            log.error("Import failed for {} ({})", info.displayName, uri, e)
             partFile.delete()
             tempFile = null
             return@withContext ImportResult.Error(e.message ?: e.javaClass.simpleName)
@@ -172,10 +203,17 @@ class ImportExternalZipUseCase @Inject constructor(
     }
 
     private suspend fun commitInternal(overwrite: Boolean): ImportResult {
-        val partFile = tempFile ?: return ImportResult.Error("No pending import")
-        val fileName = resolvedFileName ?: return ImportResult.Error("No pending import")
+        val partFile = tempFile
+        val fileName = resolvedFileName
+        if (partFile == null || fileName == null) {
+            log.warn("Import commit failed: no pending import")
+            return ImportResult.Error("No pending import")
+        }
 
-        if (!partFile.exists()) return ImportResult.Error("Temp file missing")
+        if (!partFile.exists()) {
+            log.warn("Import commit failed: temp file missing for {}", fileName)
+            return ImportResult.Error("Temp file missing")
+        }
 
         val targetFile = File(workspace.getHmmsimDir(), fileName)
         if (overwrite && targetFile.exists()) {
@@ -192,6 +230,7 @@ class ImportExternalZipUseCase @Inject constructor(
             inventoryManager.refresh()
             ImportResult.Success(targetFile)
         } catch (e: Exception) {
+            log.error("Import commit failed: {} -> {}", fileName, targetFile.absolutePath, e)
             ImportResult.Error(e.message ?: "Move failed")
         }
     }

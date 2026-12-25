@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.AppLogger
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.extractTextFromHtml
 import me.zincbox.tscs.core.common.toUserFriendlyString
@@ -92,6 +93,7 @@ class PackTransferExecutor @Inject constructor(
     private val notificationManager: DownloadNotificationManager,
     private val logger: AppLogger,
 ) {
+    private val log = AppLog.logger<PackTransferExecutor>()
     private val executionLocks = ConcurrentHashMap<String, Mutex>()
 
     /**
@@ -583,18 +585,26 @@ class PackTransferExecutor @Inject constructor(
     internal fun verifyZipSignature(file: File): Boolean {
         if (!file.exists() || file.length() < 22) {
             logger.debug(TAG, "ZIP verify: file missing or too small (${file.length()} bytes)")
+            log.warn("Zip rejected: file missing or too small: {} ({} bytes)", file.absolutePath, file.length())
             return false
         }
 
         RandomAccessFile(file, "r").use { raf ->
             val header = ByteArray(4)
             raf.seek(0)
-            if (raf.read(header) != 4) return false
+            if (raf.read(header) != 4) {
+                log.warn("Zip rejected: cannot read header from {} ({} bytes)", file.absolutePath, file.length())
+                return false
+            }
             if (header[0] != 0x50.toByte() || header[1] != 0x4B.toByte() ||
                 header[2] != 0x03.toByte() || header[3] != 0x04.toByte()
             ) {
-                logger.debug(TAG, "ZIP verify: PK header mismatch at offset 0: " +
-                    "got 0x${header.joinToString("") { "%02X".format(it) }}")
+                val got = header.joinToString("") { "%02X".format(it.toInt() and 0xFF) }
+                logger.debug(TAG, "ZIP verify: PK header mismatch at offset 0: got 0x$got")
+                log.warn(
+                    "Zip rejected: PK header mismatch in {} ({} bytes): got 0x{}",
+                    file.absolutePath, file.length(), got,
+                )
                 return false
             }
 
@@ -615,6 +625,10 @@ class PackTransferExecutor @Inject constructor(
             }
 
             logger.debug(TAG, "ZIP verify: EOCD not found in last ${formatBytes(searchWindowSize)}")
+            log.warn(
+                "Zip rejected: EOCD not found in last {} bytes of {} ({} bytes)",
+                searchWindowSize, file.absolutePath, file.length(),
+            )
             return false
         }
     }

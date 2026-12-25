@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import me.zincbox.tscs.core.common.GamePlatform
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.domain.model.LocalInventory
 import java.io.File
 import javax.inject.Inject
@@ -48,14 +49,22 @@ class HmmsimInventoryManager @Inject constructor(
 
     companion object {
         private const val TAG = "LocalPack"
+        private val log = AppLog.logger<HmmsimInventoryManager>()
 
         private val NON_ZIP_HIDDEN = setOf(
             ".nomedia", ".bcs_identity", ".bcs_id_v2",
         )
 
         internal fun scanDirectory(dir: File, platform: GamePlatform): List<ParsedLocalFile> {
-            if (!dir.isDirectory) return emptyList()
-            val files = dir.listFiles() ?: return emptyList()
+            if (!dir.isDirectory) {
+                log.debug("Scan skipped (not a directory): {} ({})", platform.apiName, dir.absolutePath)
+                return emptyList()
+            }
+            val files = dir.listFiles()
+            if (files == null) {
+                log.warn("Cannot list directory: {} ({})", platform.apiName, dir.absolutePath)
+                return emptyList()
+            }
             return files.mapNotNull { file ->
                 if (!file.isFile) return@mapNotNull null
                 val name = file.name

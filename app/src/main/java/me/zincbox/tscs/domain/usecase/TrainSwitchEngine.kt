@@ -5,6 +5,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import me.zincbox.tscs.core.common.AppLogger
 import me.zincbox.tscs.core.common.toUserFriendlyString
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.storage.ExternalWorkspace
 import me.zincbox.tscs.core.storage.FilenameCodec
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
@@ -29,6 +30,8 @@ class TrainSwitchEngine @Inject constructor(
     private val inventoryManager: HmmsimInventoryManager,
     private val logger: AppLogger,
 ) {
+    private val log = AppLog.logger<TrainSwitchEngine>()
+
     enum class SwitchPhase {
         PREPARE,
         COPY_RAILWAY,
@@ -136,6 +139,19 @@ class TrainSwitchEngine @Inject constructor(
                                 break
                             }
                         }
+                    }
+
+                    if (routeFileEntries.isEmpty()) {
+                        log.warn(
+                            "Train switch: route pack {} has no railway/route/* entries (routeEntries={}, otherRailwayEntries={})",
+                            routePackFile.name, routeEntries.size, railwayNonRouteEntries.size,
+                        )
+                    }
+                    if (selectedTrainEntries.isEmpty()) {
+                        log.warn(
+                            "Train switch: no entries found for trains {} in {} (trainEntries={})",
+                            selectedTrains, trainPackFile.name, trainEntries.size,
+                        )
                     }
 
                     // Calculate total entry count for progress

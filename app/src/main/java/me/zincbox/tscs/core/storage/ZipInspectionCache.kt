@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import me.zincbox.tscs.core.log.AppLog
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -91,6 +92,8 @@ class ZipInspectionCache @Inject constructor(
     // ── Inspection logic (AUD-05) ──────────────────────────────────────
 
     companion object {
+        private val log = AppLog.logger<ZipInspectionCache>()
+
         internal fun inspectZip(file: File): ZipInspectResult {
             try {
                 ZipFile(file, StandardCharsets.UTF_8).use { zip ->
@@ -104,7 +107,11 @@ class ZipInspectionCache @Inject constructor(
 
                     val entries = try {
                         zip.entries().toList()
-                    } catch (e: IllegalArgumentException) {
+                    } catch (_: IllegalArgumentException) {
+                        log.warn(
+                            "Zip rejected: non-UTF8 entry names in {} ({} bytes)",
+                            file.absolutePath, file.length(),
+                        )
                         return ZipInspectResult.NonUtf8EntryNames
                     }
 
@@ -143,16 +150,42 @@ class ZipInspectionCache @Inject constructor(
                     }
 
                     val isValid = hasObject && hasTrain && hasRoute && hasRouteIndex
+                    val canSwitch = isValid && !authorRestrictedSwitch && !hasScenariosTxt
+                    if (!isValid) {
+                        log.warn(
+                            "Not a valid Hmmsim pack: {} ({} bytes): object={}, train={}, route={}, routesTxt={}, scenariosTxt={}, entries={}",
+                            file.absolutePath, file.length(),
+                            hasObject, hasTrain, hasRoute, hasRouteIndex, hasScenariosTxt, entries.size,
+                        )
+                    } else if (!canSwitch) {
+                        val reason = when {
+                            authorRestrictedSwitch -> "author-restricted (railway/route/routes.txt)"
+                            hasScenariosTxt -> "Hmmsim2 native (Scenarios.txt)"
+                            else -> "unknown"
+                        }
+                        log.info(
+                            "Pack {} is a valid BVE pack but train switch is disabled: {}",
+                            file.absolutePath, reason,
+                        )
+                    }
                     return ZipInspectResult.Inspected(
                         isValidHmmsimBvePack = isValid,
-                        canSwitchTrain = isValid && !authorRestrictedSwitch && !hasScenariosTxt,
+                        canSwitchTrain = canSwitch,
                         trainFolders = trainFolders.sorted(),
                         isValidHmmsim2NativePack = hasScenariosTxt,
                     )
                 }
-            } catch (e: IllegalArgumentException) {
+            } catch (_: IllegalArgumentException) {
+                log.warn(
+                    "Zip rejected: non-UTF8 entry names in {} ({} bytes)",
+                    file.absolutePath, file.length(),
+                )
                 return ZipInspectResult.NonUtf8EntryNames
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                log.warn(
+                    "Zip rejected: cannot open/read {} ({} bytes)",
+                    file.absolutePath, file.length(), e,
+                )
                 return ZipInspectResult.Inspected(
                     isValidHmmsimBvePack = false,
                     canSwitchTrain = false,
