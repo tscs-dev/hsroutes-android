@@ -174,29 +174,55 @@ class PackTransferExecutor @Inject constructor(
         platform: String,
         workerUuid: String,
     ): TransferResult = withContext(Dispatchers.IO) io@ {
-        val task = downloadRepo.getByKey(packId, platform)
-        if (task == null) {
-            log.warn("[{}] Task not found in database, aborting", packId)
-            return@io TransferResult.Failed("Task not found in database")
-        }
+        val attemptStartMs = SystemClock.elapsedRealtime()
+        val attemptTask = try {
+            val task = downloadRepo.getByKey(packId, platform)
+            if (task == null) {
+                log.warn("[{}] Task not found in database, aborting", packId)
+                return@io TransferResult.Failed("Task not found in database")
+            }
 
-        log.debug(
-            "[{}] Task loaded: status={}, version={}, installMode={}, downloaded={}/{}, url={}, etag={}",
-            packId, task.status, task.targetVersion, task.installMode,
-            task.downloadedBytes, task.totalBytes, task.entryDownloadUrl, task.etag ?: "null",
-        )
+            log.debug(
+                "[{}] Task loaded: status={}, version={}, installMode={}, downloaded={}/{}, url={}, etag={}",
+                packId, task.status, task.targetVersion, task.installMode,
+                task.downloadedBytes, task.totalBytes, task.entryDownloadUrl, task.etag ?: "null",
+            )
+
+            val claimed = downloadRepo.beginAttempt(
+                packId, platform, workerUuid, UUID.randomUUID().toString(),
+            )
+            if (claimed == null) {
+                log.debug("[{}] Attempt claim failed (task was paused/cancelled/not ready), exiting quietly", packId)
+                return@io TransferResult.Paused
+            }
+            currentCoroutineContext().ensureActive()
+            claimed
+        } catch (e: CancellationException) {
+            log.info("[{}] Cancelled during attempt claim", packId)
+            withContext(NonCancellable) {
+                try {
+                    val durMs = (SystemClock.elapsedRealtime() - attemptStartMs).coerceAtLeast(0L)
+                    downloadRepo.finishClaimCancelled(packId, platform, workerUuid, durMs)
+                } catch (cleanup: Exception) {
+                    log.warn("[{}] Claim cancellation cleanup failed", packId, cleanup)
+                }
+            }
+            throw e
+        } catch (e: Exception) {
+            log.error("[{}] Attempt claim failed", packId, e)
+            withContext(NonCancellable) {
+                try {
+                    val durMs = (SystemClock.elapsedRealtime() - attemptStartMs).coerceAtLeast(0L)
+                    downloadRepo.finishClaimCancelled(packId, platform, workerUuid, durMs)
+                } catch (cleanup: Exception) {
+                    log.warn("[{}] Claim failure cleanup failed", packId, cleanup)
+                }
+            }
+            return@io TransferResult.Failed(e.toUserFriendlyString(), retryable = true)
+        }
 
         val client = httpClient.newBuilder().cookieJar(RedirectCookieJar()).build()
         val notifId = notificationManager.notificationIdFor(packId, platform)
-        val attemptStartMs = SystemClock.elapsedRealtime()
-        val attemptTask = downloadRepo.beginAttempt(
-            packId, platform, workerUuid, UUID.randomUUID().toString(),
-        )
-        if (attemptTask == null) {
-            log.debug("[{}] Attempt claim failed (task was paused/cancelled/not ready), exiting quietly", packId)
-            return@io TransferResult.Paused
-        }
-
         val counter = ByteCounter()
         val partFile = File(attemptTask.tempFilePath)
 
@@ -259,6 +285,9 @@ class PackTransferExecutor @Inject constructor(
             streamDownload(attemptTask, partFile, notifId, client, counter)
             currentCoroutineContext().ensureActive()
 
+            // Streaming finished: verification/deployment is a non-cancellable commit
+            // section. Pause/cancel requests arriving here are intentionally deferred;
+            // completion wins.
             return@io withContext(NonCancellable) {
                 try {
                     if (!downloadRepo.markVerifying(attemptTask)) {
@@ -441,7 +470,7 @@ class PackTransferExecutor @Inject constructor(
             )
 
             if (respEtag != null) {
-                downloadRepo.updateEtag(task.packId, task.platform, respEtag)
+                downloadRepo.updateEtag(task, respEtag)
                 log.debug("[{}] Saved ETag: {}", task.packId, respEtag)
             }
 
@@ -510,7 +539,7 @@ class PackTransferExecutor @Inject constructor(
         retryResponse.use { retryResp ->
             validateResponseCode(retryResp)
             retryResp.header("ETag")?.let { etag ->
-                downloadRepo.updateEtag(task.packId, task.platform, etag)
+                downloadRepo.updateEtag(task, etag)
             }
             streamResponseToFile(task, retryResp, partFile, 0L, notifId, counter)
         }
@@ -575,8 +604,7 @@ class PackTransferExecutor @Inject constructor(
 
         if (totalBytes > 0) {
             downloadRepo.updateProgress(
-                task.packId,
-                task.platform,
+                task,
                 DownloadStatus.RUNNING,
                 existingBytes,
                 totalBytes,
@@ -629,8 +657,7 @@ class PackTransferExecutor @Inject constructor(
                         val speed = emaSpeed.roundToLong().coerceAtLeast(0L)
 
                         downloadRepo.updateProgress(
-                            task.packId,
-                            task.platform,
+                            task,
                             DownloadStatus.RUNNING,
                             downloaded,
                             totalBytes,
@@ -676,8 +703,7 @@ class PackTransferExecutor @Inject constructor(
         )
 
         downloadRepo.updateProgress(
-            task.packId,
-            task.platform,
+            task,
             DownloadStatus.RUNNING,
             downloaded,
             totalBytes,

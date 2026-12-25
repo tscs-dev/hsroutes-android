@@ -144,4 +144,16 @@ class TelemetryProtocolTest {
         assertEquals(120_000L, TelemetryProtocol.backoffDelay(3, 120_000L))
         assertEquals(300_000L, TelemetryProtocol.backoffDelay(3, 999_999L))
     }
+
+    @Test
+    fun `http retry classification retries server config and transient statuses`() {
+        val retryable = listOf(401, 403, 404, 408, 413, 425, 429, 500, 503, 599)
+        retryable.forEach { code ->
+            assertTrue("expected retryable: $code", TelemetryProtocol.isRetryableHttpStatus(code))
+        }
+        val dropped = listOf(200, 201, 301, 400, 405, 409, 422)
+        dropped.forEach { code ->
+            assertFalse("expected non-retryable: $code", TelemetryProtocol.isRetryableHttpStatus(code))
+        }
+    }
 }

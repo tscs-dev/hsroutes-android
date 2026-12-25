@@ -50,26 +50,38 @@ class DownloadRepository @Inject constructor(
     suspend fun deleteByKey(packId: String, platform: String) = dao.deleteByKey(packId, platform)
 
     suspend fun updateProgress(
-        packId: String,
-        platform: String,
+        attempt: DownloadTaskEntity,
         status: DownloadStatus,
         downloadedBytes: Long,
         totalBytes: Long,
         speed: Long,
         netBytes: Long,
-    ) = dao.updateProgress(
-        packId,
-        platform,
-        status,
-        downloadedBytes,
-        totalBytes,
-        speed,
-        netBytes.coerceAtLeast(0L),
-        System.currentTimeMillis(),
-    )
+    ) {
+        val workerUuid = attempt.workerUuid ?: return
+        dao.updateProgress(
+            attempt.packId,
+            attempt.platform,
+            workerUuid,
+            attempt.attNo,
+            status,
+            downloadedBytes,
+            totalBytes,
+            speed,
+            netBytes.coerceAtLeast(0L),
+            System.currentTimeMillis(),
+        )
+    }
 
-    suspend fun updateEtag(packId: String, platform: String, etag: String) =
-        dao.updateEtag(packId, platform, etag)
+    suspend fun updateEtag(attempt: DownloadTaskEntity, etag: String) {
+        val workerUuid = attempt.workerUuid ?: return
+        dao.updateEtag(
+            attempt.packId,
+            attempt.platform,
+            workerUuid,
+            attempt.attNo,
+            etag,
+        )
+    }
 
     // ── Attempt lifecycle ───────────────────────────────────────────
 
@@ -176,18 +188,32 @@ class DownloadRepository @Inject constructor(
             if (row.workerUuid != workerUuid || row.attNo != attempt.attNo) {
                 return@withTransaction CancelOutcome.STALE
             }
-            if (row.cancelRequested) {
-                dao.deleteByKey(attempt.packId, attempt.platform)
-                CancelOutcome.ABORTED
-            } else {
-                val updated = dao.markPausedAttempt(
-                    attempt.packId,
-                    attempt.platform,
-                    workerUuid,
-                    attempt.attNo,
-                    System.currentTimeMillis(),
-                )
-                if (updated > 0) CancelOutcome.PAUSED else CancelOutcome.STALE
+            when {
+                row.cancelRequested -> {
+                    if (row.status == DownloadStatus.RUNNING ||
+                        row.status == DownloadStatus.VERIFYING ||
+                        row.status == DownloadStatus.PAUSED
+                    ) {
+                        dao.deleteByKey(attempt.packId, attempt.platform)
+                        CancelOutcome.ABORTED
+                    } else {
+                        CancelOutcome.STALE
+                    }
+                }
+                row.status == DownloadStatus.RUNNING || row.status == DownloadStatus.VERIFYING -> {
+                    val updated = dao.markPausedAttempt(
+                        attempt.packId,
+                        attempt.platform,
+                        workerUuid,
+                        attempt.attNo,
+                        System.currentTimeMillis(),
+                    )
+                    if (updated > 0) CancelOutcome.PAUSED else CancelOutcome.STALE
+                }
+                row.status == DownloadStatus.PAUSED ||
+                    row.status == DownloadStatus.PENDING ||
+                    row.status == DownloadStatus.QUEUED -> CancelOutcome.PAUSED
+                else -> CancelOutcome.STALE
             }
         }
         when (outcome) {
@@ -198,6 +224,47 @@ class DownloadRepository @Inject constructor(
             CancelOutcome.STALE -> Unit
         }
         return outcome
+    }
+
+    /**
+     * Cancellation/failure while claiming or immediately after claim.
+     * If the claim committed on this worker, finish that attempt normally;
+     * otherwise release a still-queued row so the concurrency slot is not leaked.
+     */
+    suspend fun finishClaimCancelled(
+        packId: String,
+        platform: String,
+        workerUuid: String,
+        durMs: Long,
+    ) {
+        val attemptRow = database.withTransaction {
+            val row = dao.getByKey(packId, platform) ?: return@withTransaction null
+            if (row.workerUuid == workerUuid &&
+                row.attNo >= 1 &&
+                row.dlId.isNotEmpty() &&
+                (row.status == DownloadStatus.RUNNING ||
+                    row.status == DownloadStatus.VERIFYING ||
+                    row.status == DownloadStatus.PAUSED)
+            ) {
+                row
+            } else {
+                null
+            }
+        }
+        if (attemptRow != null) {
+            val outcome = finishCancelled(attemptRow, attemptRow.attNetBytes, durMs)
+            if (outcome == CancelOutcome.ABORTED) {
+                try {
+                    File(attemptRow.tempFilePath).delete()
+                } catch (e: Exception) {
+                    log.warn("Failed to delete temp file after claim abort: {}", attemptRow.tempFilePath, e)
+                }
+            }
+            return
+        }
+        database.withTransaction {
+            dao.markUnclaimedPaused(packId, platform, System.currentTimeMillis())
+        }
     }
 
     private fun recordAttemptEvent(
@@ -231,25 +298,35 @@ class DownloadRepository @Inject constructor(
     suspend fun reconcileZombieTasks() {
         if (!reconcileDone.compareAndSet(false, true)) return
 
-        val staleTasks = dao.getRunningOrPending()
-        if (staleTasks.isEmpty()) return
-
+        val staleTasks = mutableListOf<DownloadTaskEntity>()
         val results = mutableListOf<DownloadResultInfo>()
+        val filesToDelete = mutableListOf<File>()
         val count = database.withTransaction {
-            for (row in staleTasks) {
+            val stale = dao.getRunningOrPending()
+            staleTasks += stale
+            if (stale.isEmpty()) return@withTransaction 0
+            for (row in stale) {
                 val hasActiveAttempt = (row.status == DownloadStatus.RUNNING ||
                     row.status == DownloadStatus.VERIFYING) &&
                     row.attNo >= 1 && row.dlId.isNotEmpty()
                 if (!hasActiveAttempt) continue
                 if (row.cancelRequested) {
                     dao.deleteByKey(row.packId, row.platform)
-                    File(row.tempFilePath).delete()
+                    filesToDelete += File(row.tempFilePath)
                     results += row.toResultInfo(DownloadResultKind.ABORT, row.attNetBytes, null)
                 } else {
                     results += row.toResultInfo(DownloadResultKind.INTERRUPTED, row.attNetBytes, null)
                 }
             }
             dao.reconcileStaleRunning()
+        }
+        if (staleTasks.isEmpty()) return
+        for (file in filesToDelete) {
+            try {
+                file.delete()
+            } catch (e: Exception) {
+                log.warn("Failed to delete stale temp file: {}", file.absolutePath, e)
+            }
         }
         for (task in staleTasks) {
             scheduler.cancel(task.packId, task.platform)
@@ -290,9 +367,19 @@ class DownloadRepository @Inject constructor(
             scheduler.cancel(packId, platform)
             return
         }
-        var current = task
-        if (current.status == DownloadStatus.RUNNING || current.status == DownloadStatus.VERIFYING) {
-            val marked = dao.markCancelRequested(packId, platform, System.currentTimeMillis())
+        var current: DownloadTaskEntity = task
+        var attempts = 0
+        while (attempts < 3 &&
+            (current.status == DownloadStatus.RUNNING || current.status == DownloadStatus.VERIFYING)
+        ) {
+            attempts += 1
+            val marked = dao.markCancelRequested(
+                packId,
+                platform,
+                current.workerUuid,
+                current.attNo,
+                System.currentTimeMillis(),
+            )
             if (marked > 0) {
                 scheduler.cancel(packId, platform)
                 log.info("[{}] Cancel requested for active attempt, waiting for worker cleanup", packId)
@@ -302,6 +389,13 @@ class DownloadRepository @Inject constructor(
                 scheduler.cancel(packId, platform)
                 return
             }
+        }
+        if (current.status == DownloadStatus.RUNNING ||
+            current.status == DownloadStatus.VERIFYING
+        ) {
+            scheduler.cancel(packId, platform)
+            log.warn("[{}] Cancel ignored: active attempt ownership kept changing", packId)
+            return
         }
         scheduler.cancel(packId, platform)
         val tempFile = File(current.tempFilePath)

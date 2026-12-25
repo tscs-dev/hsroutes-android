@@ -56,7 +56,7 @@ class Telemetry @Inject constructor(
                     .map { it.endpoints.telemetryServer?.trim()?.trimEnd('/')?.takeIf(String::isNotEmpty) }
                     .distinctUntilChanged()
                     .collect { current ->
-                        if (previousEndpoint == null && current != null) {
+                        if (current != null && current != previousEndpoint) {
                             flushSignal.trySend(Unit)
                         }
                         previousEndpoint = current
@@ -253,7 +253,7 @@ class Telemetry @Inject constructor(
                 when {
                     code == 200 -> {
                         val body = try {
-                            resp.body.string()
+                            resp.peekBody(TelemetryProtocol.MAX_ACK_RESPONSE_BYTES.toLong()).string()
                         } catch (e: Exception) {
                             log.warn("Telemetry ack read failed", e)
                             failureCount += 1
@@ -303,10 +303,16 @@ class Telemetry @Inject constructor(
                             failureCount = 0
                             null
                         } else {
+                            failureCount += 1
+                            log.warn(
+                                "Telemetry ack made no progress batch={} eids={}",
+                                batchId,
+                                selection.events.joinToString(",") { it.eid },
+                            )
                             FlushTick(
                                 wait = false,
-                                delayMs = TelemetryProtocol.RETRY_BASE_DELAY_MS,
-                                failureCount = 0,
+                                delayMs = TelemetryProtocol.backoffDelay(failureCount),
+                                failureCount = failureCount,
                             )
                         }
                     }
@@ -320,7 +326,7 @@ class Telemetry @Inject constructor(
                             failureCount = failureCount,
                         )
                     }
-                    code == 408 || code == 425 || code in 500..599 -> {
+                    TelemetryProtocol.isRetryableHttpStatus(code) -> {
                         log.warn(
                             "Telemetry upload failed HTTP {} body={}",
                             code,

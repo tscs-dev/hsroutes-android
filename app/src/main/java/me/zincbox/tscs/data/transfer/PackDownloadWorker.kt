@@ -47,18 +47,20 @@ class PackDownloadWorker @AssistedInject constructor(
             log.warn("[{}] setForeground failed", packId, e)
         }
 
-        val result = executor.execute(packId, platform, id.toString())
-
-        // Drain the scheduler queue so the next PENDING task can start.
-        // Must use NonCancellable: when this Worker was cancelled (user pause / system stop),
-        // the coroutine context is already cancelled, and Room suspend calls would
-        // immediately throw CancellationException, leaving PENDING tasks stuck.
-        try {
-            withContext(NonCancellable) {
-                scheduler.drainQueue()
+        val result = try {
+            executor.execute(packId, platform, id.toString())
+        } finally {
+            // Drain the scheduler queue so the next PENDING task can start, even if
+            // this Worker was cancelled while claiming/running. Must use NonCancellable:
+            // the coroutine context is already cancelled, and Room suspend calls would
+            // immediately throw CancellationException, leaving PENDING tasks stuck.
+            try {
+                withContext(NonCancellable) {
+                    scheduler.drainQueue()
+                }
+            } catch (e: Exception) {
+                log.warn("[{}] drainQueue failed (non-fatal)", packId, e)
             }
-        } catch (e: Exception) {
-            log.warn("[{}] drainQueue failed (non-fatal)", packId, e)
         }
 
         return when (result) {

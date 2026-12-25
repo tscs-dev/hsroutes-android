@@ -1,5 +1,6 @@
 package me.zincbox.tscs.core.storage
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,7 +36,15 @@ class HmmsimInventoryManager @Inject constructor(
      * a new [LocalInventory] snapshot.
      */
     suspend fun refresh() = withContext(Dispatchers.IO) {
-        workspace.ensureDirectories()
+        try {
+            workspace.ensureDirectories()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            lastScanSucceeded = false
+            log.warn("Inventory scan failed: ensureDirectories threw", e)
+            return@withContext
+        }
         val h2Dir = workspace.getHmmsimDir()
         val hlDir = workspace.getLegacyDownloadDir()
         val h2Files = scanDirectory(h2Dir, GamePlatform.HMMSIM)

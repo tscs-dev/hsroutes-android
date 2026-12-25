@@ -2,6 +2,7 @@ package me.zincbox.tscs.data.diagnostics
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -61,5 +62,22 @@ class DiagnosticLogUploaderTest {
         assertEquals(LogUploadOutcome.FAILED, logUploadOutcomeForCode(500))
         assertEquals(LogUploadOutcome.FAILED, logUploadOutcomeForCode(400))
         assertTrue(LogUploadOutcome.entries.none { it.name == "NO_ENDPOINT" })
+    }
+
+    @Test
+    fun `cleanupOrphanLogZips deletes only leftover temp zip files`() {
+        val orphan1 = tempFolder.newFile("diagnostic-logs-abc.zip")
+        val orphan2 = tempFolder.newFile("diagnostic-logs-def.zip")
+        val otherZip = tempFolder.newFile("backup.zip")
+        val otherFile = tempFolder.newFile("diagnostic-logs-notes.txt")
+        val subDir = tempFolder.newFolder("diagnostic-logs-dir.zip")
+
+        cleanupOrphanLogZips(tempFolder.root)
+
+        assertFalse(orphan1.exists())
+        assertFalse(orphan2.exists())
+        assertTrue(otherZip.exists())
+        assertTrue(otherFile.exists())
+        assertTrue(subDir.exists())
     }
 }

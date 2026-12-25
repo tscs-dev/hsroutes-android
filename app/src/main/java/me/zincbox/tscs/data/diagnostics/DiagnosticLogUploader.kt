@@ -4,6 +4,9 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.data.repository.CatalogRepository
@@ -36,6 +39,8 @@ class DiagnosticLogUploader @Inject constructor(
     private val log = AppLog.logger<DiagnosticLogUploader>()
 
     suspend fun upload(token: String): LogUploadOutcome = withContext(Dispatchers.IO) {
+        cleanupOrphanLogZips(context.cacheDir)
+
         val endpoint = catalogRepository.state.value.endpoints.telemetryServer
             ?.trim()
             ?.trimEnd('/')
@@ -49,7 +54,7 @@ class DiagnosticLogUploader @Inject constructor(
         val files = AppLog.sessionFilesForUpload()
         if (files.isEmpty()) return@withContext LogUploadOutcome.NO_LOGS
 
-        val tempZip = File(context.cacheDir, "diagnostic-logs-${UUID.randomUUID()}.zip")
+        val tempZip = File(context.cacheDir, "$TEMP_LOG_ZIP_PREFIX${UUID.randomUUID()}.zip")
         try {
             buildLogZip(files, tempZip)
             val request = buildLogUploadRequest(endpoint, token, tempZip)
@@ -57,7 +62,11 @@ class DiagnosticLogUploader @Inject constructor(
                 .readTimeout(120, TimeUnit.SECONDS)
                 .writeTimeout(120, TimeUnit.SECONDS)
                 .build()
-            uploadClient.newCall(request).execute().use { response ->
+            val call = uploadClient.newCall(request)
+            currentCoroutineContext().job.invokeOnCompletion { cause ->
+                if (cause != null) call.cancel()
+            }
+            call.execute().use { response ->
                 val outcome = logUploadOutcomeForCode(response.code)
                 if (outcome == LogUploadOutcome.FAILED) {
                     val snippet = try {
@@ -72,10 +81,32 @@ class DiagnosticLogUploader @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
             log.warn("Diagnostic log upload failed", e)
             LogUploadOutcome.FAILED
         } finally {
             tempZip.delete()
+        }
+    }
+}
+
+private const val TEMP_LOG_ZIP_PREFIX = "diagnostic-logs-"
+
+internal fun cleanupOrphanLogZips(cacheDir: File) {
+    val files = try {
+        cacheDir.listFiles()
+    } catch (_: Exception) {
+        null
+    } ?: return
+    for (file in files) {
+        if (file.isFile &&
+            file.name.startsWith(TEMP_LOG_ZIP_PREFIX) &&
+            file.name.endsWith(".zip")
+        ) {
+            try {
+                file.delete()
+            } catch (_: Exception) {
+            }
         }
     }
 }

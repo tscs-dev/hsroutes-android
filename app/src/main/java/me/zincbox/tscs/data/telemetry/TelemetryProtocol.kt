@@ -18,6 +18,7 @@ internal object TelemetryProtocol {
     const val RETRY_BASE_DELAY_MS = 5_000L
     const val RETRY_MAX_DELAY_MS = 5 * 60 * 1000L
     const val MAX_ERROR_LOG_BODY_CHARS = 1024
+    const val MAX_ACK_RESPONSE_BYTES = 64 * 1024
 
     fun buildBatchJson(
         events: List<TelemetryOutboxEntity>,
@@ -115,6 +116,10 @@ internal object TelemetryProtocol {
         val cappedSeconds = seconds.coerceIn(1L, RETRY_MAX_DELAY_MS / 1000L)
         return cappedSeconds * 1000L
     }
+
+    fun isRetryableHttpStatus(code: Int): Boolean =
+        code == 401 || code == 403 || code == 404 || code == 408 || code == 413 ||
+            code == 425 || code == 429 || code in 500..599
 }
 
 internal data class GzipResult(

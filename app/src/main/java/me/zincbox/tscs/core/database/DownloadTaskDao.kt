@@ -39,16 +39,24 @@ interface DownloadTaskDao {
         "UPDATE download_tasks SET status = :status, downloadedBytes = :downloadedBytes, " +
                 "totalBytes = :totalBytes, speedBytesPerSec = :speed, attNetBytes = :attNetBytes, " +
                 "updatedAtMillis = :now " +
-                "WHERE packId = :packId AND platform = :platform"
+                "WHERE packId = :packId AND platform = :platform " +
+                "AND workerUuid = :workerUuid AND attNo = :attNo AND status = 'RUNNING'"
     )
     suspend fun updateProgress(
-        packId: String, platform: String,
+        packId: String, platform: String, workerUuid: String, attNo: Int,
         status: DownloadStatus, downloadedBytes: Long, totalBytes: Long, speed: Long,
         attNetBytes: Long, now: Long,
     )
 
-    @Query("UPDATE download_tasks SET etag = :etag, updatedAtMillis = :now WHERE packId = :packId AND platform = :platform")
-    suspend fun updateEtag(packId: String, platform: String, etag: String, now: Long = System.currentTimeMillis())
+    @Query(
+        "UPDATE download_tasks SET etag = :etag, updatedAtMillis = :now " +
+                "WHERE packId = :packId AND platform = :platform " +
+                "AND workerUuid = :workerUuid AND attNo = :attNo AND status = 'RUNNING'"
+    )
+    suspend fun updateEtag(
+        packId: String, platform: String, workerUuid: String, attNo: Int,
+        etag: String, now: Long = System.currentTimeMillis(),
+    )
 
     @Query("UPDATE download_tasks SET status = :status, errorMessage = :errorMessage, updatedAtMillis = :now WHERE packId = :packId AND platform = :platform")
     suspend fun updateStatus(packId: String, platform: String, status: DownloadStatus, errorMessage: String? = null, now: Long = System.currentTimeMillis())
@@ -82,7 +90,8 @@ interface DownloadTaskDao {
         "UPDATE download_tasks SET status = 'PAUSED', speedBytesPerSec = 0, cancelRequested = 0, " +
                 "updatedAtMillis = :now " +
                 "WHERE packId = :packId AND platform = :platform " +
-                "AND workerUuid = :workerUuid AND attNo = :attNo"
+                "AND workerUuid = :workerUuid AND attNo = :attNo " +
+                "AND status IN ('RUNNING', 'VERIFYING')"
     )
     suspend fun markPausedAttempt(
         packId: String, platform: String, workerUuid: String, attNo: Int,
@@ -93,7 +102,8 @@ interface DownloadTaskDao {
         "UPDATE download_tasks SET status = 'FAILED', errorMessage = :errorMessage, retryable = :retryable, " +
                 "speedBytesPerSec = 0, cancelRequested = 0, updatedAtMillis = :now " +
                 "WHERE packId = :packId AND platform = :platform " +
-                "AND workerUuid = :workerUuid AND attNo = :attNo"
+                "AND workerUuid = :workerUuid AND attNo = :attNo " +
+                "AND status IN ('RUNNING', 'VERIFYING')"
     )
     suspend fun markFailedAttempt(
         packId: String, platform: String, workerUuid: String, attNo: Int,
@@ -104,9 +114,22 @@ interface DownloadTaskDao {
     @Query(
         "UPDATE download_tasks SET cancelRequested = 1, updatedAtMillis = :now " +
                 "WHERE packId = :packId AND platform = :platform " +
-                "AND status IN ('RUNNING', 'VERIFYING')"
+                "AND status IN ('RUNNING', 'VERIFYING') " +
+                "AND (:workerUuid IS NULL OR workerUuid = :workerUuid) " +
+                "AND (:attNo IS NULL OR attNo = :attNo)"
     )
     suspend fun markCancelRequested(
+        packId: String, platform: String, workerUuid: String?, attNo: Int?,
+        now: Long = System.currentTimeMillis(),
+    ): Int
+
+    @Query(
+        "UPDATE download_tasks SET status = 'PAUSED', speedBytesPerSec = 0, cancelRequested = 0, " +
+                "updatedAtMillis = :now " +
+                "WHERE packId = :packId AND platform = :platform " +
+                "AND status IN ('PENDING', 'QUEUED')"
+    )
+    suspend fun markUnclaimedPaused(
         packId: String, platform: String,
         now: Long = System.currentTimeMillis(),
     ): Int
