@@ -44,7 +44,7 @@ class DiagnosticLogUploaderTest {
             zipFile = zip,
         )
 
-        assertEquals("https://telemetry.example.com/v2/logs", request.url.toString())
+        assertEquals("https://telemetry.example.com/v2/logs/", request.url.toString())
         assertEquals("POST", request.method)
         assertEquals("Bearer header.payload.signature", request.header("Authorization"))
         val contentType = request.body?.contentType()

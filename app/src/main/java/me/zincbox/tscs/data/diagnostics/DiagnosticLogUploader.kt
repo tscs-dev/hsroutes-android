@@ -125,7 +125,7 @@ internal fun buildLogZip(files: List<File>, output: File) {
 
 internal fun buildLogUploadRequest(endpoint: String, token: String, zipFile: File): Request =
     Request.Builder()
-        .url("${endpoint.trimEnd('/')}/v2/logs")
+        .url("${endpoint.trimEnd('/')}/v2/logs/")
         .post(zipFile.asRequestBody("application/zip".toMediaType()))
         .header("Authorization", "Bearer ${token.trim()}")
         .build()
