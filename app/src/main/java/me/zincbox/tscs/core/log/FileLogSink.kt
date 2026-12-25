@@ -146,6 +146,9 @@ internal class FileLogSink(
 /** Renders a [LogRecord] as a logback-style single-line entry plus stack trace lines. */
 internal object LogFormatter {
 
+    private const val APP_PACKAGE_PREFIX = "me.zincbox.tscs"
+    private const val SHORT_APP_PACKAGE_PREFIX = "m.z.t"
+
     private val timestampFormat =
         DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSxxx", Locale.ROOT)
 
@@ -155,13 +158,20 @@ internal object LogFormatter {
         append(' ')
         append(record.level.name.padEnd(5))
         append(" [").append(record.threadName).append("] ")
-        append(record.loggerName)
+        append(formatLoggerName(record.loggerName))
         append(" - ")
         append(escapeNewlines(record.message))
         record.throwable?.let { throwable ->
             append('\n')
             append(throwable.stackTraceToString().trimEnd())
         }
+    }
+
+    internal fun formatLoggerName(name: String): String = when {
+        name == APP_PACKAGE_PREFIX -> SHORT_APP_PACKAGE_PREFIX
+        name.startsWith("$APP_PACKAGE_PREFIX.") ->
+            SHORT_APP_PACKAGE_PREFIX + name.removePrefix(APP_PACKAGE_PREFIX)
+        else -> name
     }
 
     private fun escapeNewlines(message: String): String {

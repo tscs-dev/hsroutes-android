@@ -52,14 +52,20 @@ class Telemetry @Inject constructor(
         appScope.launch(Dispatchers.IO) {
             try {
                 var previousEndpoint: String? = null
+                var endpointLogged = false
                 catalogRepository.state
                     .map { it.endpoints.telemetryServer?.trim()?.trimEnd('/')?.takeIf(String::isNotEmpty) }
                     .distinctUntilChanged()
                     .collect { current ->
-                        if (current != null && current != previousEndpoint) {
+                        if (!endpointLogged || current != previousEndpoint) {
+                            log.debug("Telemetry endpoint: {}", current ?: "none")
+                            endpointLogged = true
+                        }
+                        val changed = current != previousEndpoint
+                        previousEndpoint = current
+                        if (current != null && changed) {
                             flushSignal.trySend(Unit)
                         }
-                        previousEndpoint = current
                     }
             } catch (e: CancellationException) {
                 throw e
@@ -163,6 +169,7 @@ class Telemetry @Inject constructor(
             outboxDao.deleteExpired(now - TelemetryProtocol.OUTBOX_RETENTION_MS)
             outboxDao.trimToNewest(TelemetryProtocol.OUTBOX_MAX_EVENTS)
         }
+        log.debug("Telemetry enqueued {} event(s)", events.size)
         flushSignal.trySend(Unit)
     }
 
@@ -175,10 +182,11 @@ class Telemetry @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 failureCount += 1
-                log.warn("Telemetry flush failed", e)
+                val delayMs = TelemetryProtocol.backoffDelay(failureCount)
+                log.warn("Telemetry flush failed; retrying in {}ms", delayMs, e)
                 FlushTick(
                     wait = false,
-                    delayMs = TelemetryProtocol.backoffDelay(failureCount),
+                    delayMs = delayMs,
                     failureCount = failureCount,
                 )
             }
@@ -227,8 +235,17 @@ class Telemetry @Inject constructor(
 
             val json = TelemetryProtocol.buildBatchJson(selection.events, batchId, sentMs)
             val compressed = TelemetryProtocol.gzipIfNeeded(json)
+            val url = "$endpoint/v2/"
+            log.debug(
+                "Telemetry POST {} batch={} events={} bytes={} gzip={}",
+                url,
+                batchId,
+                selection.events.size,
+                compressed.bytes.size,
+                compressed.gzipped,
+            )
             val requestBuilder = Request.Builder()
-                .url("$endpoint/v2/")
+                .url(url)
                 .post(compressed.bytes.toRequestBody("application/json; charset=utf-8".toMediaType()))
             if (compressed.gzipped) {
                 requestBuilder.header("Content-Encoding", "gzip")
@@ -239,11 +256,12 @@ class Telemetry @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                log.warn("Telemetry upload failed", e)
                 failureCount += 1
+                val delayMs = TelemetryProtocol.backoffDelay(failureCount)
+                log.warn("Telemetry upload failed; retrying in {}ms", delayMs, e)
                 return FlushTick(
                     wait = false,
-                    delayMs = TelemetryProtocol.backoffDelay(failureCount),
+                    delayMs = delayMs,
                     failureCount = failureCount,
                 )
             }
@@ -255,41 +273,46 @@ class Telemetry @Inject constructor(
                         val body = try {
                             resp.peekBody(TelemetryProtocol.MAX_ACK_RESPONSE_BYTES.toLong()).string()
                         } catch (e: Exception) {
-                            log.warn("Telemetry ack read failed", e)
                             failureCount += 1
+                            val delayMs = TelemetryProtocol.backoffDelay(failureCount)
+                            log.warn("Telemetry ack read failed; retrying in {}ms", delayMs, e)
                             return@use FlushTick(
                                 wait = false,
-                                delayMs = TelemetryProtocol.backoffDelay(failureCount),
+                                delayMs = delayMs,
                                 failureCount = failureCount,
                             )
                         }
                         val ack = TelemetryProtocol.parseAckResponse(body)
                         if (ack == null) {
+                            failureCount += 1
+                            val delayMs = TelemetryProtocol.backoffDelay(failureCount)
                             log.warn(
-                                "Telemetry ack parse failed body={}",
+                                "Telemetry ack parse failed; retrying in {}ms body={}",
+                                delayMs,
                                 body.take(TelemetryProtocol.MAX_ERROR_LOG_BODY_CHARS),
                             )
-                            failureCount += 1
                             return@use FlushTick(
                                 wait = false,
-                                delayMs = TelemetryProtocol.backoffDelay(failureCount),
+                                delayMs = delayMs,
                                 failureCount = failureCount,
                             )
                         }
                         val batchEids = selection.events.map { it.eid }.toSet()
-                        val toDelete = mutableSetOf<String>()
-                        for (eid in ack.ack) {
-                            if (eid in batchEids) toDelete += eid
-                        }
+                        val acknowledged = ack.ack.filterTo(mutableSetOf<String>()) { it in batchEids }
+                        val toDelete = acknowledged.toMutableSet()
+                        var rejectedCount = 0
+                        var retryableCount = 0
                         for (rejected in ack.rejected) {
                             if (rejected.eid !in batchEids) continue
                             if (rejected.retry) {
+                                retryableCount += 1
                                 log.debug(
                                     "Telemetry retryable rejection eid={} code={}",
                                     rejected.eid,
                                     rejected.code,
                                 )
                             } else {
+                                rejectedCount += 1
                                 toDelete += rejected.eid
                                 log.warn(
                                     "Telemetry rejected eid={} code={}",
@@ -298,44 +321,60 @@ class Telemetry @Inject constructor(
                                 )
                             }
                         }
+                        log.debug(
+                            "Telemetry batch {} acked={} rejected={} retryable={}",
+                            batchId,
+                            acknowledged.size,
+                            rejectedCount,
+                            retryableCount,
+                        )
                         if (toDelete.isNotEmpty()) {
                             outboxDao.deleteByEids(toDelete.toList())
                             failureCount = 0
                             null
                         } else {
                             failureCount += 1
+                            val delayMs = TelemetryProtocol.backoffDelay(failureCount)
                             log.warn(
-                                "Telemetry ack made no progress batch={} eids={}",
+                                "Telemetry ack made no progress batch={} eids={}; retrying in {}ms",
                                 batchId,
                                 selection.events.joinToString(",") { it.eid },
+                                delayMs,
                             )
                             FlushTick(
                                 wait = false,
-                                delayMs = TelemetryProtocol.backoffDelay(failureCount),
+                                delayMs = delayMs,
                                 failureCount = failureCount,
                             )
                         }
                     }
                     code == 429 -> {
                         val retryAfterMs = TelemetryProtocol.parseRetryAfterMs(resp.header("Retry-After"))
-                        log.warn("Telemetry rate limited HTTP 429 retryAfter={}", resp.header("Retry-After"))
                         failureCount += 1
+                        val delayMs = TelemetryProtocol.backoffDelay(failureCount, retryAfterMs)
+                        log.warn(
+                            "Telemetry rate limited HTTP 429 retryAfter={} retryingIn={}ms",
+                            resp.header("Retry-After"),
+                            delayMs,
+                        )
                         FlushTick(
                             wait = false,
-                            delayMs = TelemetryProtocol.backoffDelay(failureCount, retryAfterMs),
+                            delayMs = delayMs,
                             failureCount = failureCount,
                         )
                     }
                     TelemetryProtocol.isRetryableHttpStatus(code) -> {
+                        failureCount += 1
+                        val delayMs = TelemetryProtocol.backoffDelay(failureCount)
                         log.warn(
-                            "Telemetry upload failed HTTP {} body={}",
+                            "Telemetry upload failed HTTP {} body={}; retrying in {}ms",
                             code,
                             errorBodySnippet(resp),
+                            delayMs,
                         )
-                        failureCount += 1
                         FlushTick(
                             wait = false,
-                            delayMs = TelemetryProtocol.backoffDelay(failureCount),
+                            delayMs = delayMs,
                             failureCount = failureCount,
                         )
                     }

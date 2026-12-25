@@ -80,6 +80,23 @@ class FileLogSinkTest {
     }
 
     @Test
+    fun `abbreviates app package prefix in formatted logger names`() {
+        assertEquals(
+            "m.z.t.data.telemetry.Telemetry",
+            LogFormatter.formatLoggerName("me.zincbox.tscs.data.telemetry.Telemetry"),
+        )
+        assertEquals("m.z.t", LogFormatter.formatLoggerName("me.zincbox.tscs"))
+        assertEquals(
+            "com.example.Other",
+            LogFormatter.formatLoggerName("com.example.Other"),
+        )
+        assertEquals(
+            "me.zincbox.tscsx.Other",
+            LogFormatter.formatLoggerName("me.zincbox.tscsx.Other"),
+        )
+    }
+
+    @Test
     fun `clearActiveFile deletes current session and allows subsequent writes`() {
         val dir = tempFolder.newFolder("logs")
         val store = LogSessionStore(dir)

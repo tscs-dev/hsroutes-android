@@ -57,6 +57,11 @@ class DiagnosticLogUploader @Inject constructor(
         val tempZip = File(context.cacheDir, "$TEMP_LOG_ZIP_PREFIX${UUID.randomUUID()}.zip")
         try {
             buildLogZip(files, tempZip)
+            log.debug(
+                "Diagnostic log upload starting: files={} zipBytes={}",
+                files.size,
+                tempZip.length(),
+            )
             val request = buildLogUploadRequest(endpoint, token, tempZip)
             val uploadClient = httpClient.newBuilder()
                 .readTimeout(120, TimeUnit.SECONDS)
@@ -68,7 +73,9 @@ class DiagnosticLogUploader @Inject constructor(
             }
             call.execute().use { response ->
                 val outcome = logUploadOutcomeForCode(response.code)
-                if (outcome == LogUploadOutcome.FAILED) {
+                if (outcome == LogUploadOutcome.SUCCESS) {
+                    log.debug("Diagnostic log upload succeeded: HTTP {}", response.code)
+                } else if (outcome == LogUploadOutcome.FAILED) {
                     val snippet = try {
                         response.peekBody(4096).string().take(1024)
                     } catch (_: Exception) {
