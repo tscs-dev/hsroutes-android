@@ -45,6 +45,7 @@ data class ServiceEndpoints(
     val homepage: String? = null,
     val ugcServer: String? = null,
     val telemetryServer: String? = null,
+    val updateServer: String? = null,
 )
 
 // ── Signature policy per server type ───────────────────────────────
@@ -94,6 +95,7 @@ class SourceDiscoveryService @Inject constructor(
         var homepage: String? = null
         var ugcServer: String? = null
         var telemetryServer: String? = null
+        var updateServer: String? = null
         var protocolVersion: String? = null
         var protocolTooNew = false
         var updateV2: UpdateV2Info? = null
@@ -191,6 +193,7 @@ class SourceDiscoveryService @Inject constructor(
                             logger.debug(TAG, "  Source → $apiUrl (overwrites previous)")
                         }
                         "UpdateV2Android" -> {
+                            updateServer = apiUrl
                             val parsed = parseUpdateV2(obj, httpClient)
                             if (parsed != null) updateV2 = parsed
                             logger.debug(TAG, "  UpdateV2Android → $apiUrl")
@@ -226,7 +229,12 @@ class SourceDiscoveryService @Inject constructor(
 
         return SourceDiscoveryResult(
             activeSource = activeSource,
-            endpoints = ServiceEndpoints(homepage, ugcServer, telemetryServer),
+            endpoints = ServiceEndpoints(
+                homepage = homepage,
+                ugcServer = ugcServer,
+                telemetryServer = telemetryServer,
+                updateServer = updateServer,
+            ),
             protocolVersion = protocolVersion,
             error = aggregatedError,
             protocolTooNew = protocolTooNew,

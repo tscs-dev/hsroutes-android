@@ -119,6 +119,7 @@ object FilenameCodec {
                     parts.size, name,
                 )
             } else {
+                val packId = parts[2]
                 val versionStr = try {
                     decodeInvisibleString(parts[1])
                 } catch (e: Exception) {

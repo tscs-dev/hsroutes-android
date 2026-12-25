@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
 import me.zincbox.tscs.core.storage.StoragePermissionHelper
+import me.zincbox.tscs.data.diagnostics.RequestContextLogger
 import me.zincbox.tscs.data.repository.CatalogRepository
 import me.zincbox.tscs.data.repository.NonCriticalWarning
 import me.zincbox.tscs.data.repository.TelemetryRepository
@@ -43,6 +44,7 @@ class SplashChecklistViewModel @Inject constructor(
     private val catalogRepository: CatalogRepository,
     private val telemetryRepository: TelemetryRepository,
     private val inventoryManager: HmmsimInventoryManager,
+    private val requestContextLogger: RequestContextLogger,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(StartupChecklistState())
@@ -87,6 +89,7 @@ class SplashChecklistViewModel @Inject constructor(
     fun onEnterOffline() {
         viewModelScope.launch {
             catalogRepository.loadOfflineSnapshot()
+            requestContextLogger.logSnapshot("offline")
             publishNonCriticalWarnings()
             _navigationEvent.emit(NavigationTarget.Main)
         }
@@ -99,6 +102,7 @@ class SplashChecklistViewModel @Inject constructor(
     fun onUpdateDismissed() {
         viewModelScope.launch {
             runChecklist.resumeAfterUpdateDismissed(_state)
+            logChecklistSnapshot()
 
             if (_state.value.phase == ChecklistPhase.DONE) {
                 publishNonCriticalWarnings()
@@ -125,6 +129,15 @@ class SplashChecklistViewModel @Inject constructor(
         catalogRepository.setNonCriticalWarnings(warnings)
     }
 
+    private suspend fun logChecklistSnapshot() {
+        when (_state.value.phase) {
+            ChecklistPhase.DONE,
+            ChecklistPhase.FAILED,
+            ChecklistPhase.UPDATE_AVAILABLE -> requestContextLogger.logSnapshot("startup-${_state.value.phase.name.lowercase()}")
+            else -> Unit
+        }
+    }
+
     private fun hasNotificationPermission(): Boolean {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || ContextCompat.checkSelfPermission(
             appContext, Manifest.permission.POST_NOTIFICATIONS,
@@ -139,6 +152,7 @@ class SplashChecklistViewModel @Inject constructor(
     ) {
         viewModelScope.launch {
             runChecklist.run(_state, skipPermissionPhase = skipPermission, notificationResult = notificationResult)
+            logChecklistSnapshot()
 
             if (_state.value.phase == ChecklistPhase.DONE) {
                 // Brief delay so user can see all green checks

@@ -16,6 +16,7 @@ import me.zincbox.tscs.R
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.identity.DeviceIdentityManager
 import me.zincbox.tscs.core.storage.GameEnvironmentDetector
+import me.zincbox.tscs.data.diagnostics.RequestContextLogger
 import javax.inject.Inject
 
 data class SettingsUiState(
@@ -35,6 +36,7 @@ class SettingsViewModel @Inject constructor(
     private val prefs: AppPreferencesDataSource,
     identityManager: DeviceIdentityManager,
     gameDetector: GameEnvironmentDetector,
+    private val requestContextLogger: RequestContextLogger,
 ) : ViewModel() {
 
     @Suppress("UNCHECKED_CAST")
@@ -77,9 +79,22 @@ class SettingsViewModel @Inject constructor(
 
     // ── Preference setters ──────────────────────────────────────
 
-    fun setPreferEnglish(v: Boolean) = viewModelScope.launch { prefs.setPreferEnglish(v) }
+    fun setPreferEnglish(v: Boolean) = viewModelScope.launch {
+        prefs.setPreferEnglish(v)
+        requestContextLogger.logSnapshot("setting:preferEnglish=$v")
+    }
+
     fun setPopSort(v: Boolean) = viewModelScope.launch { prefs.setPopSort(v) }
-    fun setUseUgcSource(v: Boolean) = viewModelScope.launch { prefs.setUseUgcSource(v) }
-    fun setIndexServers(v: String) = viewModelScope.launch { prefs.setIndexServers(v) }
+
+    fun setUseUgcSource(v: Boolean) = viewModelScope.launch {
+        prefs.setUseUgcSource(v)
+        requestContextLogger.logSnapshot("setting:useUgcSource=$v")
+    }
+
+    fun setIndexServers(v: String) = viewModelScope.launch {
+        prefs.setIndexServers(v)
+        requestContextLogger.logSnapshot("setting:indexServers")
+    }
+
     fun setCloseAfterLaunch(v: Boolean) = viewModelScope.launch { prefs.setCloseAfterLaunch(v) }
 }
