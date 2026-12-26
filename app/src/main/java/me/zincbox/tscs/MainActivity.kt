@@ -112,7 +112,7 @@ class MainActivity : ComponentActivity() {
      * Resolve an [Intent] into a [PendingAction] if it matches supported patterns.
      *
      * Supported patterns:
-     * - `hsroutes://packages/{packId}` → [PendingAction.OpenPack]
+     * - `hsroutes:///packages/{packId}` → [PendingAction.OpenPack]
      * - `ACTION_VIEW` with `content://` or `file://` URI → [PendingAction.ImportZip]
      * - `ACTION_SEND` with `EXTRA_STREAM` URI → [PendingAction.ImportZip]
      */
@@ -154,7 +154,7 @@ class MainActivity : ComponentActivity() {
         val rest = segments.drop(1)
         return when (type) {
             "packages" -> {
-                val packId = rest.firstOrNull()?.takeIf { it.isNotBlank() } ?: return null
+                val packId = rest.joinToString("/").takeIf { it.isNotBlank() } ?: return null
                 PendingAction.OpenPack(packId)
             }
             else -> null

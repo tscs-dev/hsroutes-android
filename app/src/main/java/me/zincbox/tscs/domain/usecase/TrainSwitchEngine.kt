@@ -20,6 +20,26 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import javax.inject.Inject
 
+private const val ROUTE_PREFIX = "railway/route/"
+
+internal fun normalizeEntryPath(entryName: String): String =
+    entryName.trim(' ', '/', '\\').replace('\\', '/')
+
+/** Returns the path after `railway/route/` (possibly empty); non-route entries return null. */
+internal fun routePathOf(entryName: String): String? {
+    val normalized = normalizeEntryPath(entryName)
+    if (normalized.lowercase().startsWith(ROUTE_PREFIX)) {
+        return normalized.substring(ROUTE_PREFIX.length)
+    }
+    val leadingTrimmed = entryName.trimStart(' ', '/', '\\').replace('\\', '/')
+    if (leadingTrimmed.startsWith(ROUTE_PREFIX, ignoreCase = true) &&
+        leadingTrimmed.substring(ROUTE_PREFIX.length).isBlank()
+    ) {
+        return ""
+    }
+    return null
+}
+
 /**
  * Streaming train-switch engine: merges a route pack with selected train
  * folders from a train source pack into a new ZIP without extracting to disk.
@@ -119,12 +139,12 @@ class TrainSwitchEngine @Inject constructor(
                     val railwayNonRouteEntries = mutableListOf<ZipEntry>()
                     val routeFileEntries = mutableListOf<ZipEntry>()
                     for (entry in routeEntries) {
-                        val name = entry.name.trim(' ', '/', '\\').replace('\\', '/')
+                        val name = normalizeEntryPath(entry.name)
                         val nameLc = name.lowercase()
                         when {
                             nameLc == "routes.txt" && !nameLc.contains('/') -> { /* skip root routes.txt */ }
                             nameLc.startsWith("train/") -> { /* skip train/ from route pack */ }
-                            nameLc.startsWith("railway/route/") -> routeFileEntries.add(entry)
+                            routePathOf(entry.name) != null -> routeFileEntries.add(entry)
                             nameLc.startsWith("railway/") -> railwayNonRouteEntries.add(entry)
                             else -> railwayNonRouteEntries.add(entry) // other root entries
                         }
@@ -133,7 +153,7 @@ class TrainSwitchEngine @Inject constructor(
                     // Classify train entries for selected trains
                     val selectedTrainEntries = mutableListOf<ZipEntry>()
                     for (entry in trainEntries) {
-                        val name = entry.name.trim(' ', '/', '\\').replace('\\', '/')
+                        val name = normalizeEntryPath(entry.name)
                         for (trainName in selectedTrains) {
                             if (name.startsWith("train/$trainName/", ignoreCase = true)) {
                                 selectedTrainEntries.add(entry)
@@ -199,9 +219,7 @@ class TrainSwitchEngine @Inject constructor(
                             // ── Phase 3: Rewrite route files for each selected train ──
                             val generatedRouteNames = mutableListOf<String>()
                             for (routeEntry in routeFileEntries) {
-                                val routeName = routeEntry.name
-                                    .trim(' ', '/', '\\').replace('\\', '/')
-                                    .substringAfter("railway/route/", "")
+                                val routeName = routePathOf(routeEntry.name) ?: continue
                                 if (routeName.isBlank()) {
                                     processed += selectedTrains.size
                                     continue

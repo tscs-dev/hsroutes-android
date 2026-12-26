@@ -2,6 +2,7 @@ package me.zincbox.tscs.domain.usecase
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -104,6 +105,24 @@ class TrainSwitchEngineTest {
         val result = TrainSwitchEngine.rewriteRouteContent(input, "X")
         assertTrue(result.contains("train.folder (X)"))
         assertTrue(result.contains("something"))
+    }
+
+    // ── Pure entry path helpers ─────────────────────────────────
+
+    @Test
+    fun `normalizeEntryPath normalizes separators and trims edges`() {
+        assertEquals("railway/route/Test.csv", normalizeEntryPath("  /railway\\route\\Test.csv  "))
+        assertEquals("train/default/train.dat", normalizeEntryPath("\\train/default/train.dat\\"))
+    }
+
+    @Test
+    fun `routePathOf is case insensitive and preserves relative path case`() {
+        assertEquals("Test.csv", routePathOf("Railway/Route/Test.csv"))
+        assertEquals("Test.csv", routePathOf("railway\\route\\Test.csv"))
+        assertEquals("Sub/Line.csv", routePathOf("RAILWAY/ROUTE/Sub/Line.csv"))
+        assertEquals("", routePathOf("Railway/Route/"))
+        assertNull(routePathOf("railway/other/Test.csv"))
+        assertNull(routePathOf("routes.txt"))
     }
 
     // ── Streaming ZIP merge: entry set verification ────────────

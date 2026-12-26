@@ -45,12 +45,15 @@ class TrainSwitchViewModel @Inject constructor(
     val state: StateFlow<TrainSwitchUiState> = _state.asStateFlow()
 
     private var switchJob: Job? = null
+    private var initialized = false
 
     /**
      * Loads H2 packs with ZIP inspection data. Called once when the screen appears.
      * If [preSelectedRoutePackId] is non-null, auto-selects and jumps to step 2.
      */
     fun initialize(preSelectedRoutePackId: String?) {
+        if (initialized) return
+        initialized = true
         viewModelScope.launch {
             _state.update { it.copy(isLoadingPacks = true) }
 
@@ -156,10 +159,12 @@ class TrainSwitchViewModel @Inject constructor(
     }
 
     fun goToStep(step: Int) {
+        if (_state.value.isRunning) return
         _state.update { it.copy(step = step) }
     }
 
     fun startSwitch() {
+        if (switchJob?.isActive == true || _state.value.isRunning) return
         val current = _state.value
         val routePack = current.selectedRoutePack ?: return
         val trainPack = current.selectedTrainPack ?: return
@@ -189,29 +194,30 @@ class TrainSwitchViewModel @Inject constructor(
         _state.update { it.copy(step = 4, isRunning = true, progress = null, result = null) }
 
         switchJob = viewModelScope.launch {
-            val result = engine.execute(
-                routePackFile = routePack.file,
-                trainPackFile = trainPack.file,
-                selectedTrains = trains,
-                routePackId = routePack.packId,
-                onProgress = { progress ->
-                    _state.update { it.copy(progress = progress) }
-                },
-            )
+            try {
+                val result = engine.execute(
+                    routePackFile = routePack.file,
+                    trainPackFile = trainPack.file,
+                    selectedTrains = trains,
+                    routePackId = routePack.packId,
+                    onProgress = { progress ->
+                        _state.update { it.copy(progress = progress) }
+                    },
+                )
 
-            result.fold(
-                onSuccess = { file ->
-                    _state.update { it.copy(isRunning = false, result = SwitchResult.Success(file)) }
-                },
-                onFailure = { e ->
-                    _state.update {
-                        it.copy(
-                            isRunning = false,
-                            result = SwitchResult.Error(e.toUserFriendlyString()),
-                        )
-                    }
-                },
-            )
+                result.fold(
+                    onSuccess = { file ->
+                        _state.update { it.copy(result = SwitchResult.Success(file)) }
+                    },
+                    onFailure = { e ->
+                        _state.update {
+                            it.copy(result = SwitchResult.Error(e.toUserFriendlyString()))
+                        }
+                    },
+                )
+            } finally {
+                _state.update { it.copy(isRunning = false) }
+            }
         }
     }
 
