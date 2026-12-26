@@ -47,7 +47,7 @@ sealed interface OtherLocalItem {
     val lastModifiedMillis: Long
 
     data class Delisted(val info: DelistedPackInfo) : OtherLocalItem {
-        override val key: String get() = "d_${info.packId}_${info.platform}"
+        override val key: String get() = "d_${info.file.absolutePath}"
         override val sortName: String get() = info.packId
         override val sizeBytes: Long get() = info.sizeBytes
         override val lastModifiedMillis: Long get() = info.lastModifiedMillis

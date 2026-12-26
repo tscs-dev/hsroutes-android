@@ -16,6 +16,7 @@ import me.zincbox.tscs.data.dto.UploaderDto
 import me.zincbox.tscs.data.repository.CatalogRepository
 import me.zincbox.tscs.data.repository.NonCriticalWarning
 import me.zincbox.tscs.domain.model.RichPack
+import me.zincbox.tscs.domain.model.matchesSearchQuery
 import me.zincbox.tscs.domain.usecase.ObserveRichCatalogUseCase
 import javax.inject.Inject
 
@@ -78,7 +79,7 @@ class ExploreViewModel @Inject constructor(
         val warnings = args[10] as List<NonCriticalWarning>
 
         val filtered = packs
-            .filter { matchesSearch(it, query, catalog.uploaders) }
+            .filter { it.matchesSearchQuery(query) }
             .filter { matchesPlatform(it, pf) }
             .filter { matchesInstall(it, inf) }
             .filter { uf == null || it.catalog.uploader == uf }
@@ -119,26 +120,6 @@ class ExploreViewModel @Inject constructor(
             isRefreshing.value = true
             try { catalogRepo.syncCatalog() } finally { isRefreshing.value = false }
         }
-    }
-
-    private fun matchesSearch(
-        pack: RichPack, query: String,
-        uploaders: Map<String, UploaderDto>,
-    ): Boolean {
-        if (query.isBlank()) return true
-        val q = query.lowercase()
-        val c = pack.catalog
-        val u = uploaders[c.uploader]
-        return c.nameLo.lowercase().contains(q) ||
-            c.nameEn.lowercase().contains(q) ||
-            c.nameSa.lowercase().contains(q) ||
-            c.identifier.lowercase().contains(q) ||
-            c.originLo.lowercase().contains(q) ||
-            c.originEn.lowercase().contains(q) ||
-            c.originSa.lowercase().contains(q) ||
-            (u?.nameLo?.lowercase()?.contains(q) == true) ||
-            (u?.nameEn?.lowercase()?.contains(q) == true) ||
-            (u?.nameSa?.lowercase()?.contains(q) == true)
     }
 
     private fun matchesPlatform(pack: RichPack, filter: GamePlatform?): Boolean {

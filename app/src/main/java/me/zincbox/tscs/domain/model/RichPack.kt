@@ -38,6 +38,7 @@ data class PlatformLocalState(
     val downloadTask: DownloadTaskState?,
     val localFiles: List<ParsedLocalFile.ManagedBcs>,
     val switchedRoutes: List<ParsedLocalFile.SwitchedRoute>,
+    val isDelisted: Boolean = false,
 )
 
 /**

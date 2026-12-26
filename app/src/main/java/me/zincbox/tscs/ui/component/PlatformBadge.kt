@@ -18,8 +18,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.GamePlatform
 
 enum class BadgeStatus {
@@ -27,6 +29,7 @@ enum class BadgeStatus {
     INSTALLED_LATEST,
     HAS_UPDATE,
     DOWNLOADING,
+    DELISTED,
 }
 
 /**
@@ -63,6 +66,11 @@ fun PlatformBadge(
 //            Icons.Default.CheckCircleOutline,
             null, // This seems to look better
         )
+        BadgeStatus.DELISTED -> Triple(
+            colors.errorContainer.copy(alpha = 0.55f),
+            colors.error,
+            null,
+        )
         else -> Triple(Color.Transparent, colors.onSurfaceVariant, null)
     }
 
@@ -86,6 +94,15 @@ fun PlatformBadge(
             fontWeight = FontWeight.Bold,
             color = if (status == BadgeStatus.NOT_INSTALLED) colors.onSurfaceVariant else textColor,
         )
+        if (status == BadgeStatus.DELISTED) {
+            Text(
+                text = stringResource(R.string.library_badge_delisted),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                color = textColor,
+                maxLines = 1,
+            )
+        }
         if (suffix != null) {
             Icon(suffix, status.name,
                     modifier = Modifier.size(10.dp))

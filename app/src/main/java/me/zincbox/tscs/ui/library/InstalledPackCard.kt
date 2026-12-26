@@ -98,6 +98,7 @@ fun InstalledPackCard(
                     val (platform, pState) = platformsToShow.entries.first()
                     val hasBaseFiles = pState.localFiles.isNotEmpty()
                     val badgeStatus = when {
+                        pState.isDelisted -> BadgeStatus.DELISTED
                         pState.hasUpdate -> BadgeStatus.HAS_UPDATE
                         hasBaseFiles -> BadgeStatus.INSTALLED_LATEST
                         else -> BadgeStatus.NOT_INSTALLED
@@ -169,6 +170,7 @@ fun InstalledPackCard(
                     for ((platform, pState) in platformsToShow) {
                         val hasBaseFiles = pState.localFiles.isNotEmpty()
                         val badgeStatus = when {
+                            pState.isDelisted -> BadgeStatus.DELISTED
                             pState.hasUpdate -> BadgeStatus.HAS_UPDATE
                             hasBaseFiles -> BadgeStatus.INSTALLED_LATEST
                             else -> BadgeStatus.NOT_INSTALLED

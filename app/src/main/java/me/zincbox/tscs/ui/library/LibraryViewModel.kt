@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.zincbox.tscs.core.common.GamePlatform
-import me.zincbox.tscs.core.common.chooseBilingual
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.storage.FilenameCodec
@@ -34,6 +33,7 @@ import me.zincbox.tscs.domain.model.DownloadTaskState
 import me.zincbox.tscs.domain.model.PackPlatformKey
 import me.zincbox.tscs.domain.model.PlatformLocalState
 import me.zincbox.tscs.domain.model.RichPack
+import me.zincbox.tscs.domain.model.matchesSearchQuery
 import me.zincbox.tscs.domain.model.toDomainState
 import me.zincbox.tscs.domain.usecase.ObserveRichCatalogUseCase
 import java.io.File
@@ -99,30 +99,40 @@ class LibraryViewModel @Inject constructor(
 
         val catalogIds = catalogRepo.state.value.packages.keys
 
-        // Enrich richPacks for Library: attach switched routes whose platform
+        // Enrich richPacks for Library: attach local platforms whose platform
         // isn't in catalog latestFiles but whose parent IS in the catalog.
         val enrichedPacks = richPacks.map { rp ->
+            val packId = rp.catalog.identifier
             val attachedPlatforms = rp.platformStates.keys
-            val unattachedSwitched = inventory.switchedRoutes.filter {
-                it.parentPackId == rp.catalog.identifier && it.platform !in attachedPlatforms
+            val missingPlatforms = buildSet {
+                inventory.bcsGrouped.keys
+                    .filter { it.packId == packId && it.platform !in attachedPlatforms }
+                    .forEach { add(it.platform) }
+                inventory.switchedRoutes
+                    .filter { it.parentPackId == packId && it.platform !in attachedPlatforms }
+                    .forEach { add(it.platform) }
             }
-            if (unattachedSwitched.isEmpty()) rp
+            if (missingPlatforms.isEmpty()) rp
             else {
-                val extraStates = unattachedSwitched
-                    .groupBy { it.platform }
-                    .mapValues { (platform, routes) ->
-                        PlatformLocalState(
-                            installedVersion = null,
-                            latestRemoteVersion = null,
-                            remoteSize = null,
-                            hasUpdate = false,
-                            downloadTask = taskStates.firstOrNull {
-                                it.packId == rp.catalog.identifier && it.platform == platform
-                            },
-                            localFiles = emptyList(),
-                            switchedRoutes = routes,
-                        )
+                val extraStates = missingPlatforms.associateWith { platform ->
+                    val key = PackPlatformKey(packId, platform)
+                    val files = inventory.bcsGrouped[key].orEmpty()
+                    val routes = inventory.switchedRoutes.filter {
+                        it.parentPackId == packId && it.platform == platform
                     }
+                    PlatformLocalState(
+                        installedVersion = inventory.activeVersions[key]?.version,
+                        latestRemoteVersion = null,
+                        remoteSize = null,
+                        hasUpdate = false,
+                        downloadTask = taskStates.firstOrNull {
+                            it.packId == packId && it.platform == platform
+                        },
+                        localFiles = files,
+                        switchedRoutes = routes,
+                        isDelisted = files.isNotEmpty(),
+                    )
+                }
                 rp.copy(platformStates = rp.platformStates + extraStates)
             }
         }
@@ -179,27 +189,25 @@ class LibraryViewModel @Inject constructor(
         val pfTasks = if (pf == null) activeTasks else activeTasks.filter { t -> t.platform == pf }
 
         // Apply search filter
-        val q = query.lowercase().trim()
-        val searchedMatched = if (q.isBlank()) pfMatched else pfMatched.filter { rp ->
-            val name = chooseBilingual(rp.catalog.nameLo, rp.catalog.nameEn, english)
-            name.lowercase().contains(q) || rp.catalog.identifier.lowercase().contains(q) ||
-                rp.catalog.nameSa.lowercase().contains(q)
-        }
+        val q = query.trim()
+        val searchedMatched = pfMatched.filter { it.matchesSearchQuery(q) }
         val filteredMatched = searchedMatched.sortedWith(
             compareByDescending<RichPack> { it.hasAnyUpdate }
                 .thenByDescending { it.catalog.timestamp }
         )
         val filteredDelisted = if (q.isBlank()) pfDelisted else pfDelisted.filter { d ->
-            d.packId.lowercase().contains(q)
+            d.packId.contains(q, ignoreCase = true)
         }
         val filteredOrphaned = if (q.isBlank()) pfOrphaned else pfOrphaned.filter { sr ->
-            sr.trainSummary.lowercase().contains(q) || sr.parentPackId.lowercase().contains(q)
+            sr.trainSummary.contains(q, ignoreCase = true) || sr.parentPackId.contains(q, ignoreCase = true)
         }
         val filteredUnmanaged = if (q.isBlank()) pfUnmanaged else pfUnmanaged.filter { uf ->
-            uf.displayName.lowercase().contains(q)
+            uf.displayName.contains(q, ignoreCase = true)
         }
         val filteredTasks = if (q.isBlank()) pfTasks else pfTasks.filter { t ->
-            t.titleLo.lowercase().contains(q) || t.packId.lowercase().contains(q)
+            t.titleLo.contains(q, ignoreCase = true) ||
+                t.titleEn.contains(q, ignoreCase = true) ||
+                t.packId.contains(q, ignoreCase = true)
         }
 
         LibraryUiState(
