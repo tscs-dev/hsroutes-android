@@ -7,7 +7,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -25,6 +29,7 @@ import me.zincbox.tscs.core.storage.HmmsimInventoryManager
 import me.zincbox.tscs.core.storage.LegacyInstaller
 import me.zincbox.tscs.core.storage.ParsedLocalFile
 import me.zincbox.tscs.core.storage.PlatformInstaller
+import me.zincbox.tscs.core.storage.StoragePermissionHelper
 import me.zincbox.tscs.core.storage.ZipInspectResult
 import me.zincbox.tscs.core.storage.ZipInspectionCache
 import me.zincbox.tscs.data.dto.CatalogPackageDto
@@ -78,6 +83,12 @@ data class PackDetailUiState(
     val isOffline: Boolean = false,
 )
 
+private data class ActiveSwitchTarget(
+    val packId: String,
+    val file: File?,
+    val comparisonKey: Triple<String?, Long?, Long?>?,
+)
+
 @HiltViewModel
 class PackDetailViewModel @Inject constructor(
     private val catalogRepo: CatalogRepository,
@@ -90,6 +101,7 @@ class PackDetailViewModel @Inject constructor(
     private val prefs: AppPreferencesDataSource,
     private val resolveAction: ResolveDownloadActionUseCase,
     private val workspace: ExternalWorkspace,
+    private val permissionHelper: StoragePermissionHelper,
     private val telemetry: Telemetry,
     private val zipInspectionCache: ZipInspectionCache,
     @HmmsimInstaller private val hmmsimInstaller: PlatformInstaller,
@@ -117,6 +129,42 @@ class PackDetailViewModel @Inject constructor(
     val uninstallConfirm: StateFlow<Pair<String, GamePlatform>?> = _uninstallConfirm
     private val _versionChangeConfirm = MutableStateFlow<PreDownloadAction.ConfirmVersionChange?>(null)
     val versionChangeConfirm: StateFlow<PreDownloadAction.ConfirmVersionChange?> = _versionChangeConfirm
+    private val _storagePermissionPrompt = MutableStateFlow(false)
+    val storagePermissionPrompt: StateFlow<Boolean> = _storagePermissionPrompt.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            combine(_identifier, inventoryManager.inventory) { identifier, inventory ->
+                if (identifier.isBlank()) {
+                    null
+                } else {
+                    val file = inventory.activeVersions[PackPlatformKey(identifier, GamePlatform.HMMSIM)]?.file
+                    ActiveSwitchTarget(
+                        packId = identifier,
+                        file = file,
+                        comparisonKey = file?.let {
+                            Triple(it.absolutePath, it.lastModified(), it.length())
+                        },
+                    )
+                }
+            }
+                .filterNotNull()
+                .distinctUntilChanged { old, new ->
+                    old.packId == new.packId && old.comparisonKey == new.comparisonKey
+                }
+                .collectLatest { target ->
+                    val canSwitch = if (target.file != null && target.file.exists()) {
+                        val result = zipInspectionCache.getOrInspect(target.file)
+                        result is ZipInspectResult.Inspected && result.canSwitchTrain
+                    } else {
+                        false
+                    }
+                    if (_identifier.value == target.packId) {
+                        _preciseCanSwitchTrain.value = mapOf(GamePlatform.HMMSIM to canSwitch)
+                    }
+                }
+        }
+    }
 
     @Suppress("UNCHECKED_CAST")
     val state: StateFlow<PackDetailUiState> = combine(
@@ -177,10 +225,12 @@ class PackDetailViewModel @Inject constructor(
 
     fun loadPack(identifier: String) {
         if (_identifier.value == identifier && _detailResponse.value != null) return
+        if (_identifier.value != identifier) {
+            _preciseCanSwitchTrain.value = emptyMap()
+        }
         _identifier.value = identifier
         _isDetailLoading.value = true
         _detailError.value = null
-        refreshCanSwitchTrain(identifier)
 
         viewModelScope.launch {
             val ugcEnabled = try {
@@ -216,6 +266,20 @@ class PackDetailViewModel @Inject constructor(
             .onFailure { _detailError.value = it.toUserFriendlyString() }
     }
 
+    fun retryDetail() {
+        val identifier = _identifier.value
+        if (identifier.isBlank() || _isDetailLoading.value) return
+        _detailError.value = null
+        _isDetailLoading.value = true
+        viewModelScope.launch {
+            try {
+                fetchPackDetail(identifier)
+            } finally {
+                _isDetailLoading.value = false
+            }
+        }
+    }
+
     private suspend fun reportView(identifier: String) {
         val pack = catalogRepo.state.value.packages[identifier] ?: return
         val version = pack.latestFiles.values.firstOrNull()?.version ?: return
@@ -249,6 +313,7 @@ class PackDetailViewModel @Inject constructor(
                 }
             } catch (_: me.zincbox.tscs.domain.usecase.StorageNotGrantedException) {
                 log.warn("Storage permission not granted for download: {} ({})", pack.identifier, platform.apiName)
+                promptStoragePermission()
             }
         }
     }
@@ -264,6 +329,12 @@ class PackDetailViewModel @Inject constructor(
     }
 
     fun enqueueDownload(params: EnqueueParams) {
+        if (!permissionHelper.hasPermission()) {
+            log.warn("Storage permission missing; cannot enqueue download: {}", params.packId)
+            _webSheetAction.value = null
+            promptStoragePermission()
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             val tempPath = File(
                 workspace.getDownloadsDir(),
@@ -301,6 +372,12 @@ class PackDetailViewModel @Inject constructor(
         referer: String?,
         userAgent: String?,
     ) {
+        if (!permissionHelper.hasPermission()) {
+            log.warn("Storage permission missing; cannot enqueue intercepted download: {}", params.packId)
+            _webSheetAction.value = null
+            promptStoragePermission()
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             val tempPath = File(
                 workspace.getDownloadsDir(),
@@ -390,20 +467,12 @@ class PackDetailViewModel @Inject constructor(
         _browseOnlyUrl.value = null
     }
 
-    /** Triggers precise canSwitchTrain check via [ZipInspectionCache]. */
-    private fun refreshCanSwitchTrain(packId: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val inventory = inventoryManager.inventory.value
-            val key = PackPlatformKey(packId, GamePlatform.HMMSIM)
-            val bcsFile = inventory.activeVersions[key]?.file
-            if (bcsFile != null && bcsFile.exists()) {
-                val result = zipInspectionCache.getOrInspect(bcsFile)
-                val canSwitch = result is ZipInspectResult.Inspected && result.canSwitchTrain
-                _preciseCanSwitchTrain.value = mapOf(GamePlatform.HMMSIM to canSwitch)
-            } else {
-                _preciseCanSwitchTrain.value = mapOf(GamePlatform.HMMSIM to false)
-            }
-        }
+    fun consumeStoragePermissionPrompt() {
+        _storagePermissionPrompt.value = false
+    }
+
+    private fun promptStoragePermission() {
+        _storagePermissionPrompt.value = true
     }
 
     private fun buildPlatformStates(

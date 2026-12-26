@@ -313,6 +313,8 @@
     <string name="common_btn_back">上一步</string>
     <string name="common_btn_done">完成</string>
     <string name="common_btn_retry">重试</string>
+    <string name="common_btn_open_settings">打开设置</string>
+    <string name="common_image_load_failed">图片加载失败</string>
 
     <!-- Import ZIP Dialog -->
     <string name="import_zip_title">导入 ZIP 文件</string>

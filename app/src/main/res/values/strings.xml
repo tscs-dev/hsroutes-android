@@ -318,6 +318,8 @@
     <string name="common_btn_back">Back</string>
     <string name="common_btn_done">Done</string>
     <string name="common_btn_retry">Retry</string>
+    <string name="common_btn_open_settings">Open settings</string>
+    <string name="common_image_load_failed">Failed to load image</string>
 
     <!-- Import ZIP Dialog -->
     <string name="import_zip_title">Import ZIP file</string>

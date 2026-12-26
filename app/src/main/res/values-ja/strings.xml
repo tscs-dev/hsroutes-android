@@ -313,6 +313,8 @@
     <string name="common_btn_back">戻る</string>
     <string name="common_btn_done">完了</string>
     <string name="common_btn_retry">再試行</string>
+    <string name="common_btn_open_settings">設定を開く</string>
+    <string name="common_image_load_failed">画像の読み込みに失敗しました</string>
 
     <!-- Import ZIP Dialog -->
     <string name="import_zip_title">ZIP ファイルをインポート</string>

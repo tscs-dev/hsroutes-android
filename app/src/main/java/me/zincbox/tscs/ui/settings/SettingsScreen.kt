@@ -50,6 +50,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,7 +83,7 @@ fun SettingsScreen(
     val clipboardManager = LocalClipboard.current
 
     // Source server edit dialog
-    var showSourceDialog by remember { mutableStateOf(false) }
+    var showSourceDialog by rememberSaveable { mutableStateOf(false) }
     if (showSourceDialog) {
         IndexServerDialog(
             indexServers = state.indexServers,
@@ -308,7 +309,7 @@ private fun IndexServerDialog(
     onIndexServersChanged: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var localIndexServers by remember { mutableStateOf(indexServers) }
+    var localIndexServers by rememberSaveable { mutableStateOf(indexServers) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(

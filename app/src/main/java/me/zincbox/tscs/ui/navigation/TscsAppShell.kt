@@ -82,6 +82,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import kotlinx.coroutines.launch
 import me.zincbox.tscs.R
+import me.zincbox.tscs.core.common.normalizeExternalUrl
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.storage.DetectedGame
@@ -816,10 +817,10 @@ private fun ConsumePendingAction(
 private val shellLog = AppLog.logger("TscsAppShell")
 
 private fun openExternalUrl(context: Context, url: String) {
+    val normalized = normalizeExternalUrl(url) ?: return
     try {
-        val intent = Intent(Intent.ACTION_VIEW, url.toUri())
-        context.startActivity(intent)
+        context.startActivity(Intent(Intent.ACTION_VIEW, normalized.toUri()))
     } catch (e: Exception) {
-        shellLog.warn("Failed to open external URL: {}", url, e)
+        shellLog.warn("Failed to open external URL: {}", normalized, e)
     }
 }

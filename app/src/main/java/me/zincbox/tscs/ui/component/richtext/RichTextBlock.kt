@@ -191,7 +191,6 @@ private fun RenderImage(block: RichBlock.Image, onImageClick: ((String) -> Unit)
     var bitmapWidth by remember(block.src) { mutableIntStateOf(0) }
     var bitmapHeight by remember(block.src) { mutableIntStateOf(0) }
 
-    val hasDimensions = block.width != null && block.height != null && block.width > 0 && block.height > 0
     val hasBitmapSize = bitmapWidth > 0 && bitmapHeight > 0
 
     val density = LocalDensity.current
@@ -199,6 +198,11 @@ private fun RenderImage(block: RichBlock.Image, onImageClick: ((String) -> Unit)
     val maxHeightPx = with(density) { (screenHeightDp / 2).roundToPx().coerceAtLeast(1) }
     val maxHeightDp = with(density) { maxHeightPx.toDp() }
     val screenWidthPx = LocalWindowInfo.current.containerSize.width
+
+    val htmlWidthPx = block.width?.let { with(density) { it.dp.roundToPx() } }
+    val htmlHeightPx = block.height?.let { with(density) { it.dp.roundToPx() } }
+    val hasHtmlDimensions = htmlWidthPx != null && htmlHeightPx != null &&
+        htmlWidthPx > 0 && htmlHeightPx > 0
 
     // Precise layout modifier for images with known dimensions (HTML attrs or bitmap intrinsic)
     fun aspectFitModifier(imgW: Int, imgH: Int): Modifier = Modifier.layout { measurable, constraints ->
@@ -220,8 +224,8 @@ private fun RenderImage(block: RichBlock.Image, onImageClick: ((String) -> Unit)
         }
     }
 
-    val sizeModifier = if (hasDimensions) {
-        aspectFitModifier(block.width, block.height)
+    val sizeModifier = if (hasHtmlDimensions) {
+        aspectFitModifier(htmlWidthPx, htmlHeightPx)
     } else {
         when (loadState) {
             ImageLoadState.LOADING -> Modifier.fillMaxWidth().height(160.dp.coerceAtMost(maxHeightDp))
@@ -235,7 +239,7 @@ private fun RenderImage(block: RichBlock.Image, onImageClick: ((String) -> Unit)
     }
 
     // When we have precise sizing (either from HTML or from bitmap), use Fit + fillMaxSize
-    val hasPreciseSizing = hasDimensions || (loadState == ImageLoadState.SUCCESS && hasBitmapSize)
+    val hasPreciseSizing = hasHtmlDimensions || (loadState == ImageLoadState.SUCCESS && hasBitmapSize)
 
     val clickModifier = if (onImageClick != null) {
         Modifier.clickable { onImageClick(block.src) }

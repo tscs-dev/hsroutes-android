@@ -2,19 +2,15 @@ package me.zincbox.tscs.ui.detail
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Comment
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.WifiOff
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LeadingIconTab
 import androidx.compose.material3.MaterialTheme
@@ -23,13 +19,13 @@ import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.zincbox.tscs.R
+import me.zincbox.tscs.ui.component.MessageBanner
 
 private const val TAB_DOWNLOAD = 0
 internal val DownloadSectionTopSpacer = 8.dp
@@ -66,37 +62,20 @@ internal fun PackDetailDownloadSection(
         Spacer(Modifier.height(12.dp))
 
         if (isOffline) {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(12.dp),
-                ) {
-                    Icon(
-                        Icons.Default.WifiOff,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onErrorContainer,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        stringResource(R.string.detail_hint_offline_no_download),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (onRequestFullReload != null) {
+            MessageBanner(
+                icon = Icons.Default.WifiOff,
+                message = stringResource(R.string.detail_hint_offline_no_download),
+                modifier = Modifier.padding(horizontal = 16.dp),
+                action = if (onRequestFullReload != null) {
+                    {
                         TextButton(onClick = onRequestFullReload) {
                             Text(stringResource(R.string.common_btn_refresh_data))
                         }
                     }
-                }
-            }
+                } else {
+                    null
+                },
+            )
             Spacer(Modifier.height(8.dp))
         }
 

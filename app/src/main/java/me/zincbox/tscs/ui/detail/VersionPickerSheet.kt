@@ -56,7 +56,9 @@ fun VersionPickerSheet(
     val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Expanded, SheetValue.Hidden))
     val colors = MaterialTheme.colorScheme
-    val latestVersion = files.maxOfOrNull { Version(it.version) }
+    val latestVersion = files.mapNotNull {
+        runCatching { Version(it.version) }.getOrNull()
+    }.maxOrNull()
     val platformName = when (platform) {
         GamePlatform.HMMSIM -> "Hmmsim 2"
         GamePlatform.HMMSIM_LEGACY -> "Hmmsim Legacy"
@@ -101,9 +103,9 @@ fun VersionPickerSheet(
                     items = files,
                     key = { index, file -> "${file.platform}_${file.version}_$index" },
                 ) { index, file ->
-                    val fileVersion = Version(file.version)
-                    val isInstalled = installedVersion != null && fileVersion == installedVersion
-                    val isLatest = latestVersion != null && fileVersion == latestVersion
+                    val fileVersion = runCatching { Version(file.version) }.getOrNull()
+                    val isInstalled = fileVersion != null && installedVersion != null && fileVersion == installedVersion
+                    val isLatest = fileVersion != null && latestVersion != null && fileVersion == latestVersion
 
                     VersionListItem(
                         file = file,

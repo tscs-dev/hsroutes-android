@@ -20,8 +20,6 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WifiOff
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -39,13 +37,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.GamePlatform
+import me.zincbox.tscs.ui.component.MessageBanner
 import me.zincbox.tscs.ui.component.PackCard
 
 @Composable
@@ -121,7 +118,7 @@ fun ExploreScreen(
                 // Offline banner
                 if (state.isOffline) {
                     item(key = "offline", contentType = "banner") {
-                        ExploreBanner(
+                        MessageBanner(
                             icon = Icons.Default.WifiOff,
                             message = stringResource(R.string.explore_banner_offline),
                             action = {
@@ -136,7 +133,7 @@ fun ExploreScreen(
                 // Non-critical warnings banner
                 if (state.nonCriticalWarnings.isNotEmpty()) {
                     item(key = "warnings", contentType = "banner") {
-                        ExploreBanner(
+                        MessageBanner(
                             icon = Icons.Default.Warning,
                             messages = state.nonCriticalWarnings.map { stringResource(it.messageResId) },
                             action = {
@@ -152,7 +149,7 @@ fun ExploreScreen(
                 val devNotice = state.devNotice
                 if (!devNotice.isNullOrBlank()) {
                     item(key = "notice", contentType = "banner") {
-                        ExploreBanner(
+                        MessageBanner(
                             icon = Icons.Default.Info,
                             message = devNotice,
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -176,6 +173,10 @@ fun ExploreScreen(
                 }
 
                 if (state.filteredPacks.isEmpty()) {
+                    val hasActiveQueryOrFilter = state.searchQuery.isNotBlank() ||
+                        state.platformFilter != null ||
+                        state.installFilter != InstallFilter.ALL ||
+                        state.uploaderFilter != null
                     item(key = "empty", contentType = "empty") {
                         Column(
                             modifier = Modifier
@@ -184,7 +185,10 @@ fun ExploreScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
-                                text = stringResource(if (state.searchQuery.isNotBlank()) R.string.common_empty_no_match else R.string.explore_empty_no_data),
+                                text = stringResource(
+                                    if (hasActiveQueryOrFilter) R.string.common_empty_no_match
+                                    else R.string.explore_empty_no_data,
+                                ),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -266,66 +270,6 @@ private fun InstallStatusDropdownChip(
                     text = { Text(text) },
                     onClick = { onSelected(f); expanded = false },
                 )
-            }
-        }
-    }
-}
-
-// ── Banner ──────────────────────────────────────────────────────────
-
-@Composable
-private fun ExploreBanner(
-    icon: ImageVector,
-    message: String,
-    modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.errorContainer,
-    contentColor: Color = MaterialTheme.colorScheme.onErrorContainer,
-    action: (@Composable () -> Unit)? = null,
-) {
-    ExploreBanner(
-        icon = icon,
-        messages = listOf(message),
-        modifier = modifier,
-        containerColor = containerColor,
-        contentColor = contentColor,
-        action = action,
-    )
-}
-
-@Composable
-private fun ExploreBanner(
-    icon: ImageVector,
-    messages: List<String>,
-    modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.errorContainer,
-    contentColor: Color = MaterialTheme.colorScheme.onErrorContainer,
-    action: (@Composable () -> Unit)? = null,
-) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(12.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = contentColor,
-            )
-            Spacer(Modifier.width(8.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                messages.forEach { message ->
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentColor,
-                    )
-                }
-            }
-            if (action != null) {
-                action()
             }
         }
     }

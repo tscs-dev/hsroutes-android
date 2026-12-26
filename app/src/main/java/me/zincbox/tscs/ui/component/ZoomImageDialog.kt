@@ -16,6 +16,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -40,6 +42,8 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import me.zincbox.tscs.R
 
+private enum class ZoomImageLoadState { LOADING, LOADED, ERROR }
+
 /**
  * Full-screen lightbox dialog for viewing images with pinch-to-zoom.
  *
@@ -54,7 +58,7 @@ fun ZoomImageDialog(
 ) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
-    var isLoaded by remember { mutableStateOf(false) }
+    var loadState by remember(url) { mutableStateOf(ZoomImageLoadState.LOADING) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -92,7 +96,7 @@ fun ZoomImageDialog(
             ) {
                 // White backing for transparent images — fades in with the image
                 AnimatedVisibility(
-                    visible = isLoaded,
+                    visible = loadState == ZoomImageLoadState.LOADED,
                     enter = fadeIn(),
                     exit = fadeOut(),
                 ) {
@@ -107,7 +111,11 @@ fun ZoomImageDialog(
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
                     onState = { state ->
-                        isLoaded = state is AsyncImagePainter.State.Success
+                        loadState = when (state) {
+                            is AsyncImagePainter.State.Success -> ZoomImageLoadState.LOADED
+                            is AsyncImagePainter.State.Error -> ZoomImageLoadState.ERROR
+                            else -> ZoomImageLoadState.LOADING
+                        }
                     },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -115,11 +123,20 @@ fun ZoomImageDialog(
 
             // Loading spinner
             AnimatedVisibility(
-                visible = !isLoaded,
+                visible = loadState == ZoomImageLoadState.LOADING,
                 enter = fadeIn(),
                 exit = fadeOut(),
             ) {
                 CircularProgressIndicator(color = Color.White)
+            }
+
+            if (loadState == ZoomImageLoadState.ERROR) {
+                Text(
+                    text = stringResource(R.string.common_image_load_failed),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
             }
 
             // Close button — always visible with dark scrim

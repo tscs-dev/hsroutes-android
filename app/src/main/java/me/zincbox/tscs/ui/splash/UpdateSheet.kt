@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import me.zincbox.tscs.R
+import me.zincbox.tscs.core.common.normalizeExternalUrl
 import me.zincbox.tscs.data.dto.UpdateV2Info
 import me.zincbox.tscs.ui.component.richtext.MarkdownText
 
@@ -159,8 +160,9 @@ fun UpdateSheetContent(
 }
 
 private fun openInBrowser(context: Context, url: String) {
+    val normalized = normalizeExternalUrl(url) ?: return
     try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+        context.startActivity(Intent(Intent.ACTION_VIEW, normalized.toUri()))
     } catch (_: Exception) {
     }
 }

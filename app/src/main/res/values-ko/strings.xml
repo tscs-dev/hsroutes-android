@@ -313,6 +313,8 @@
     <string name="common_btn_back">이전</string>
     <string name="common_btn_done">완료</string>
     <string name="common_btn_retry">다시 시도</string>
+    <string name="common_btn_open_settings">설정 열기</string>
+    <string name="common_image_load_failed">이미지를 불러오지 못했습니다</string>
 
     <!-- Import ZIP Dialog -->
     <string name="import_zip_title">ZIP 파일 가져오기</string>

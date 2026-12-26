@@ -11,6 +11,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import me.zincbox.tscs.core.common.normalizeExternalUrl
 import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.webview.BulletinJsBridgeCallbacks
 import me.zincbox.tscs.core.webview.WebViewConfigurator
@@ -132,14 +133,17 @@ class BulletinWebViewHolder @Inject constructor(
                 webView = this,
                 scenario = WebViewScenario.BULLETIN,
                 onExternalUrl = { url ->
-                    val ctx = contextWrapper ?: appContext
-                    try {
-                        val intent = Intent(Intent.ACTION_VIEW, url.toUri()).apply {
-                            if (ctx === appContext) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    val normalized = normalizeExternalUrl(url)
+                    if (normalized != null) {
+                        val ctx = contextWrapper ?: appContext
+                        try {
+                            val intent = Intent(Intent.ACTION_VIEW, normalized.toUri()).apply {
+                                if (ctx === appContext) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            ctx.startActivity(intent)
+                        } catch (e: Exception) {
+                            log.warn("Failed to open external URL: {}", normalized, e)
                         }
-                        ctx.startActivity(intent)
-                    } catch (e: Exception) {
-                        log.warn("Failed to open external URL: {}", url, e)
                     }
                 },
                 onPageFinished = {

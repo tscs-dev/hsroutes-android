@@ -1,6 +1,10 @@
 package me.zincbox.tscs.ui.detail
 
+import android.content.Context
+import android.content.Intent
+import android.os.Build
 import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
@@ -17,10 +21,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -47,6 +57,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import kotlinx.coroutines.launch
 import me.zincbox.tscs.R
@@ -54,8 +65,10 @@ import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.chooseBilingual
 import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.core.database.InstallMode
+import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.webview.WebViewConfigurator
 import me.zincbox.tscs.ui.component.BadgeStatus
+import me.zincbox.tscs.ui.component.MessageBanner
 import me.zincbox.tscs.ui.component.ZoomImageDialog
 import me.zincbox.tscs.ui.component.richtext.HtmlRichText
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -80,16 +93,35 @@ fun PackDetailScreen(
     val browseOnlyUrl by viewModel.browseOnlyUrl.collectAsState()
     val uninstallConfirm by viewModel.uninstallConfirm.collectAsState()
     val versionChangeConfirm by viewModel.versionChangeConfirm.collectAsState()
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val storagePermissionPrompt by viewModel.storagePermissionPrompt.collectAsState()
+    val storagePermissionMessage = stringResource(R.string.splash_permission_storage_desc)
+    val openSettingsLabel = stringResource(R.string.common_btn_open_settings)
+
+    LaunchedEffect(storagePermissionPrompt) {
+        if (!storagePermissionPrompt) return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = storagePermissionMessage,
+            actionLabel = openSettingsLabel,
+            withDismissAction = true,
+            duration = SnackbarDuration.Long,
+        )
+        viewModel.consumeStoragePermissionPrompt()
+        if (result == SnackbarResult.ActionPerformed) {
+            openStoragePermissionSettings(context)
+        }
+    }
 
     val currentState = state
+    val detailError = currentState.detailError
     var versionPickerPlatform by remember { mutableStateOf<GamePlatform?>(null) }
     var zoomMediaUrl by remember { mutableStateOf<String?>(null) }
     var showComments by rememberSaveable { mutableStateOf(false) }
 
-    val batteryContext = LocalContext.current
-    val isBatteryRestricted = remember(batteryContext) {
-        val pm = batteryContext.getSystemService(PowerManager::class.java)
-        pm != null && !pm.isIgnoringBatteryOptimizations(batteryContext.packageName)
+    val isBatteryRestricted = remember(context) {
+        val pm = context.getSystemService(PowerManager::class.java)
+        pm != null && !pm.isIgnoringBatteryOptimizations(context.packageName)
     }
 
     // Zoom image dialog (lightbox)
@@ -276,6 +308,7 @@ fun PackDetailScreen(
                 onNavigateBack = onNavigateBack,
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         var viewportHeightPx by remember { mutableIntStateOf(0) }
         var downloadContentTopY by remember { mutableIntStateOf(-1) }
@@ -367,6 +400,16 @@ fun PackDetailScreen(
                         ) {
                             CircularProgressIndicator()
                         }
+                    } else if (detailError != null) {
+                        MessageBanner(
+                            icon = Icons.Outlined.ErrorOutline,
+                            message = detailError,
+                            action = {
+                                TextButton(onClick = { viewModel.retryDetail() }) {
+                                    Text(stringResource(R.string.common_btn_retry))
+                                }
+                            },
+                        )
                     } else if (!currentState.descriptionHtml.isNullOrBlank()) {
                         SelectionContainer {
                             HtmlRichText(
@@ -447,6 +490,27 @@ fun PackDetailScreen(
                         },
                     )
                 }
+            }
+        }
+    }
+}
+
+private fun openStoragePermissionSettings(context: Context) {
+    val packageUri = "package:${context.packageName}".toUri()
+    val primaryIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, packageUri)
+    } else {
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
+    }
+    try {
+        context.startActivity(primaryIntent)
+    } catch (e: Exception) {
+        AppLog.logger("PackDetailScreen").warn("Failed to open storage settings", e)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri))
+            } catch (fallback: Exception) {
+                AppLog.logger("PackDetailScreen").warn("Failed to open app details settings", fallback)
             }
         }
     }
