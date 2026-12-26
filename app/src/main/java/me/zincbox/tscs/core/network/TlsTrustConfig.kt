@@ -4,24 +4,21 @@ import android.annotation.SuppressLint
 import android.content.Context
 import me.zincbox.tscs.R
 import java.io.InputStream
-import java.net.Socket
 import java.security.KeyStore
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import javax.net.ssl.HostnameVerifier
-import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLSession
 import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.TrustManagerFactory
-import javax.net.ssl.X509ExtendedTrustManager
 import javax.net.ssl.X509TrustManager
 
 /**
  * TLS trust configuration for the two OkHttpClients:
  *
- * - **Catalog client**: 100% strict (system + bundled LE roots).
- * - **Download client**: strict for domain names; relaxed for pure-IP-literal
- *   hosts that appear after multi-hop 302 redirects from CDN dispatch.
+ * Both clients perform strict certificate-chain validation against system +
+ * bundled ISRG roots. The download client additionally relaxes hostname
+ * matching for pure-IP-literal hosts that appear after multi-hop 302 redirects.
  */
 object TlsTrustConfig {
 
@@ -38,10 +35,9 @@ object TlsTrustConfig {
 
     fun createDownloadSslConfig(context: Context): SslConfig {
         val composite = CompositeX509TrustManager(context)
-        val ipAware = IpAwareExtendedTrustManager(composite)
         val sslContext = javax.net.ssl.SSLContext.getInstance("TLS")
-        sslContext.init(null, arrayOf(ipAware), null)
-        return SslConfig(sslContext.socketFactory, ipAware)
+        sslContext.init(null, arrayOf(composite), null)
+        return SslConfig(sslContext.socketFactory, composite)
     }
 
     // ── CompositeX509TrustManager ──────────────────────────────────────
@@ -85,60 +81,6 @@ object TlsTrustConfig {
 
         override fun getAcceptedIssuers(): Array<X509Certificate> =
             systemTm.acceptedIssuers + bundledTm.acceptedIssuers
-    }
-
-    // ── IpAwareExtendedTrustManager (for @DownloadHttpClient) ──────────
-
-    /**
-     * Extends strict TLS validation with a single exception: when the remote
-     * host is a **pure IP literal** (detected without DNS), certificate errors
-     * are suppressed. This covers the `domain → 302 domain → 302 IP:port`
-     * download chain used by some CDN dispatch systems.
-     */
-    @SuppressLint("CustomX509TrustManager")
-    class IpAwareExtendedTrustManager(
-        private val delegate: CompositeX509TrustManager,
-    ) : X509ExtendedTrustManager() {
-
-        override fun checkClientTrusted(chain: Array<out X509Certificate>, authType: String, socket: Socket?) {
-            delegate.checkClientTrusted(chain, authType)
-        }
-
-        override fun checkClientTrusted(chain: Array<out X509Certificate>, authType: String, engine: SSLEngine?) {
-            delegate.checkClientTrusted(chain, authType)
-        }
-
-        override fun checkClientTrusted(chain: Array<out X509Certificate>, authType: String) {
-            delegate.checkClientTrusted(chain, authType)
-        }
-
-        override fun checkServerTrusted(chain: Array<out X509Certificate>, authType: String, socket: Socket?) {
-            val host = (socket?.inetAddress?.hostAddress) ?: ""
-            checkServerTrustedInternal(chain, authType, host)
-        }
-
-        override fun checkServerTrusted(chain: Array<out X509Certificate>, authType: String, engine: SSLEngine?) {
-            val host = engine?.peerHost ?: ""
-            checkServerTrustedInternal(chain, authType, host)
-        }
-
-        override fun checkServerTrusted(chain: Array<out X509Certificate>, authType: String) {
-            delegate.checkServerTrusted(chain, authType)
-        }
-
-        private fun checkServerTrustedInternal(
-            chain: Array<out X509Certificate>,
-            authType: String,
-            host: String,
-        ) {
-            try {
-                delegate.checkServerTrusted(chain, authType)
-            } catch (e: Exception) {
-                if (!IpLiteralUtils.isIpLiteral(host)) throw e
-            }
-        }
-
-        override fun getAcceptedIssuers(): Array<X509Certificate> = delegate.acceptedIssuers
     }
 
     // ── IpAwareHostnameVerifier (for @DownloadHttpClient) ──────────────

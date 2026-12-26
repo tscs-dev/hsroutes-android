@@ -56,7 +56,6 @@ private val SIGNATURE_POLICIES: Map<String, SignaturePolicy> = mapOf(
     "UpdateV2Android" to SignaturePolicy.REQUIRED,
     "Protocol" to SignaturePolicy.NONE,
     "Source" to SignaturePolicy.NONE,
-    "Index" to SignaturePolicy.NONE,
     "UGC" to SignaturePolicy.NONE,
     "Telemetry" to SignaturePolicy.NONE,
 )
@@ -65,8 +64,9 @@ private val SIGNATURE_POLICIES: Map<String, SignaturePolicy> = mapOf(
 
 /**
  * Resolves the single active source from `sources.json`, following the
- * "last Source wins" rule and supporting recursive `Type=Index` traversal
- * with cycle detection (max depth 5).
+ * "last Source wins" rule within each mirror and trying mirrors in order
+ * until one provides a Source. A mirror without a Source contributes
+ * nothing to the result.
  */
 @Singleton
 class SourceDiscoveryService @Inject constructor(
@@ -101,19 +101,9 @@ class SourceDiscoveryService @Inject constructor(
         var updateV2: UpdateV2Info? = null
 
         val mirrorErrors = mutableListOf<Throwable>()
-        val visitedUrls = mutableSetOf<String>()
-        val queue = ArrayDeque<Pair<String, Int>>() // (url, depth)
 
         for (mirror in initialMirrors) {
-            queue.addLast(mirror to 0)
-        }
-
-        while (queue.isNotEmpty()) {
-            val (baseUrl, depth) = queue.removeFirst()
-            if (depth > MAX_INDEX_DEPTH) continue
-            val sourcesUrl = "$baseUrl/sources.json"
-            if (!visitedUrls.add(sourcesUrl)) continue
-
+            val sourcesUrl = "$mirror/sources.json"
             log.info("Fetching {}", sourcesUrl)
 
             val body = try {
@@ -126,7 +116,14 @@ class SourceDiscoveryService @Inject constructor(
 
             try {
                 val root = json.parseToJsonElement(body).jsonObject
-                homepage = root.stringOrNull("Homepage") ?: homepage
+                var candidateHomepage = root.stringOrNull("Homepage")
+                var candidateUgcServer: String? = null
+                var candidateTelemetryServer: String? = null
+                var candidateUpdateServer: String? = null
+                var candidateProtocolVersion: String? = null
+                var candidateProtocolTooNew = false
+                var candidateUpdateV2: UpdateV2Info? = null
+                var candidateSource: ActiveSource? = null
 
                 val servers = root["Servers"]?.jsonArray ?: continue
                 val signatures = root["Signatures"]?.jsonObject
@@ -170,21 +167,15 @@ class SourceDiscoveryService @Inject constructor(
                     when (type) {
                         "Protocol" -> {
                             val ver = obj.stringOrNull("Version") ?: continue
-                            protocolVersion = ver
+                            candidateProtocolVersion = ver
                             log.debug("Protocol: {}", ver)
                             if (isProtocolTooNew(ver)) {
-                                protocolTooNew = true
+                                candidateProtocolTooNew = true
                                 log.error("Protocol {} exceeds client support ({})", ver, CLIENT_PROTOCOL_VERSION)
                             }
                         }
-                        "Index" -> {
-                            if (apiUrl.isNotBlank() && apiUrl !in visitedUrls && depth + 1 <= MAX_INDEX_DEPTH) {
-                                queue.addLast(apiUrl to depth + 1)
-                                log.debug("Index -> {} (depth {})", apiUrl, depth + 1)
-                            }
-                        }
                         "Source" -> {
-                            activeSource = ActiveSource(
+                            candidateSource = ActiveSource(
                                 apiUrl = apiUrl,
                                 nameLo = obj.stringOrNull("Name_LO") ?: "",
                                 nameEn = obj.stringOrNull("Name_EN") ?: "",
@@ -193,23 +184,33 @@ class SourceDiscoveryService @Inject constructor(
                             log.debug("Source -> {} (overwrites previous)", apiUrl)
                         }
                         "UpdateV2Android" -> {
-                            updateServer = apiUrl
+                            candidateUpdateServer = apiUrl
                             val parsed = parseUpdateV2(obj, httpClient)
-                            if (parsed != null) updateV2 = parsed
+                            if (parsed != null) candidateUpdateV2 = parsed
                             log.debug("UpdateV2Android -> {}", apiUrl)
                         }
                         "UGC" -> {
-                            ugcServer = apiUrl
+                            candidateUgcServer = apiUrl
                             log.debug("UGC -> {}", apiUrl)
                         }
                         "Telemetry" -> {
-                            telemetryServer = apiUrl
+                            candidateTelemetryServer = apiUrl
                             log.debug("Telemetry -> {}", apiUrl)
                         }
                     }
                 }
-                // First successful mirror wins; stop trying other mirrors at same depth
-                if (depth == 0) break
+
+                if (candidateSource != null) {
+                    activeSource = candidateSource
+                    homepage = candidateHomepage
+                    ugcServer = candidateUgcServer
+                    telemetryServer = candidateTelemetryServer
+                    updateServer = candidateUpdateServer
+                    protocolVersion = candidateProtocolVersion
+                    protocolTooNew = candidateProtocolTooNew
+                    updateV2 = candidateUpdateV2
+                    break
+                }
             } catch (e: Exception) {
                 log.error("Parse error {}", sourcesUrl, e)
                 mirrorErrors.add(RuntimeException("Parse $sourcesUrl", e))
@@ -217,12 +218,16 @@ class SourceDiscoveryService @Inject constructor(
         }
 
         // Build aggregated error when no source was found
-        val aggregatedError: Throwable? = if (activeSource == null && mirrorErrors.isNotEmpty()) {
-            val primary = RuntimeException(
-                "Failed to fetch from index"
-            )
-            for (me in mirrorErrors) primary.addSuppressed(me)
-            primary
+        val aggregatedError: Throwable? = if (activeSource == null) {
+            if (mirrorErrors.isNotEmpty()) {
+                val primary = RuntimeException(
+                    "Failed to fetch from index"
+                )
+                for (me in mirrorErrors) primary.addSuppressed(me)
+                primary
+            } else {
+                IllegalStateException("No Source server found")
+            }
         } else {
             null
         }
@@ -361,9 +366,8 @@ class SourceDiscoveryService @Inject constructor(
 
     companion object {
         const val CLIENT_PROTOCOL_VERSION = "2.2"
-        private const val MAX_INDEX_DEPTH = 5
 
         const val DEFAULT_INDEX_SERVERS =
-            "https://api.zbx1425.cn/bcs-index,http://api.zbx1425.cn/bcs-index"
+            "https://api.zbx1425.cn/bcs-index"
     }
 }

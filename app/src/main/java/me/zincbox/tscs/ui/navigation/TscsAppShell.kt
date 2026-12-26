@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Explore
@@ -448,7 +449,10 @@ private fun HomeScaffold(
         topBar = { HomeTopBar(state) },
         floatingActionButton = {
             if (state.selectedDestination == TopDestination.EXPLORE) {
-                FloatingActionButton(onClick = state.launchGame) {
+                FloatingActionButton(
+                    onClick = state.launchGame,
+                    shape = CircleShape
+                ) {
                     Icon(Icons.Default.Train, contentDescription = state.fabContentDesc)
                 }
             }

@@ -365,7 +365,13 @@ class WebViewConfigurator @Inject constructor(
             @SuppressLint("WebViewClientOnReceivedSslError")
             override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
                 val host = error.url?.toUri()?.host ?: ""
-                if (IpLiteralUtils.isIpLiteral(host)) {
+                val onlyHostnameMismatch = error.hasError(SslError.SSL_IDMISMATCH) &&
+                    !error.hasError(SslError.SSL_UNTRUSTED) &&
+                    !error.hasError(SslError.SSL_EXPIRED) &&
+                    !error.hasError(SslError.SSL_NOTYETVALID) &&
+                    !error.hasError(SslError.SSL_DATE_INVALID) &&
+                    !error.hasError(SslError.SSL_INVALID)
+                if (IpLiteralUtils.isIpLiteral(host) && onlyHostnameMismatch) {
                     handler.proceed()
                 } else {
                     handler.cancel()
