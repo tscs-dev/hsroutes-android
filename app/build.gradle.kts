@@ -21,8 +21,8 @@ android {
         applicationId = "me.zincbox.tscs"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "2.0.0"
+        versionCode = 20100
+        versionName = "2.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
