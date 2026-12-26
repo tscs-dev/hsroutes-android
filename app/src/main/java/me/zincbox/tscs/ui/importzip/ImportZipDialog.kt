@@ -1,6 +1,5 @@
 package me.zincbox.tscs.ui.importzip
 
-import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,30 +12,19 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import me.zincbox.tscs.R
 import java.util.Locale
 
 @Composable
 fun ImportZipDialog(
-    uri: Uri,
-    onDismiss: () -> Unit,
-    viewModel: ImportZipViewModel = hiltViewModel(),
+    viewModel: ImportZipViewModel,
 ) {
     val state by viewModel.state.collectAsState()
-    val context = LocalContext.current
-    val contentResolver = context.contentResolver
-
-    LaunchedEffect(uri) {
-        viewModel.initialize(uri, contentResolver)
-    }
 
     val dismissible = state.phase in setOf(
         ImportDialogPhase.READY,
@@ -46,7 +34,7 @@ fun ImportZipDialog(
     )
 
     AlertDialog(
-        onDismissRequest = { if (dismissible) { viewModel.cancel(); onDismiss() } },
+        onDismissRequest = { if (dismissible) { viewModel.dismiss() } },
         title = { Text(stringResource(R.string.import_zip_title)) },
         text = {
             Column {
@@ -116,7 +104,7 @@ fun ImportZipDialog(
         confirmButton = {
             when (state.phase) {
                 ImportDialogPhase.READY -> {
-                    Button(onClick = { viewModel.startImport(uri, contentResolver) }) {
+                    Button(onClick = { viewModel.startImport() }) {
                         Text(stringResource(R.string.import_zip_btn_import))
                     }
                 }
@@ -129,7 +117,7 @@ fun ImportZipDialog(
                     }
                 }
                 ImportDialogPhase.SUCCESS, ImportDialogPhase.ERROR -> {
-                    TextButton(onClick = { viewModel.cancel(); onDismiss() }) {
+                    TextButton(onClick = { viewModel.dismiss() }) {
                         Text(stringResource(android.R.string.ok))
                     }
                 }
@@ -138,17 +126,17 @@ fun ImportZipDialog(
         dismissButton = {
             when (state.phase) {
                 ImportDialogPhase.READY -> {
-                    OutlinedButton(onClick = { viewModel.cancel(); onDismiss() }) {
+                    OutlinedButton(onClick = { viewModel.dismiss() }) {
                         Text(stringResource(R.string.common_btn_cancel))
                     }
                 }
                 ImportDialogPhase.COPYING -> {
-                    OutlinedButton(onClick = { viewModel.cancel(); onDismiss() }) {
+                    OutlinedButton(onClick = { viewModel.dismiss() }) {
                         Text(stringResource(R.string.common_btn_cancel))
                     }
                 }
                 ImportDialogPhase.OVERWRITE_CONFIRM -> {
-                    OutlinedButton(onClick = { viewModel.cancel(); onDismiss() }) {
+                    OutlinedButton(onClick = { viewModel.dismiss() }) {
                         Text(stringResource(R.string.common_btn_cancel))
                     }
                 }

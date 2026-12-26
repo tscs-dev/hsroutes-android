@@ -9,6 +9,8 @@ import me.zincbox.tscs.core.database.DownloadTaskDao
 import me.zincbox.tscs.core.database.DownloadTaskEntity
 import me.zincbox.tscs.core.database.TscsDatabase
 import me.zincbox.tscs.core.log.AppLog
+import me.zincbox.tscs.core.storage.ExternalWorkspace
+import me.zincbox.tscs.core.storage.deleteDownloadTempFile
 import me.zincbox.tscs.data.telemetry.DownloadFailure
 import me.zincbox.tscs.data.telemetry.DownloadResultInfo
 import me.zincbox.tscs.data.telemetry.DownloadResultKind
@@ -16,7 +18,6 @@ import me.zincbox.tscs.data.telemetry.Telemetry
 import me.zincbox.tscs.data.transfer.DownloadScheduler
 import me.zincbox.tscs.domain.model.LocalInventory
 import me.zincbox.tscs.domain.model.PackPlatformKey
-import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -30,6 +31,7 @@ class DownloadRepository @Inject constructor(
     private val scheduler: DownloadScheduler,
     private val database: TscsDatabase,
     private val telemetry: Telemetry,
+    private val workspace: ExternalWorkspace,
 ) {
     private val log = AppLog.logger<DownloadRepository>()
     private val reconcileDone = AtomicBoolean(false)
@@ -80,6 +82,16 @@ class DownloadRepository @Inject constructor(
             workerUuid,
             attempt.attNo,
             etag,
+        )
+    }
+
+    suspend fun clearEtag(attempt: DownloadTaskEntity) {
+        val workerUuid = attempt.workerUuid ?: return
+        dao.clearEtag(
+            attempt.packId,
+            attempt.platform,
+            workerUuid,
+            attempt.attNo,
         )
     }
 
@@ -254,11 +266,7 @@ class DownloadRepository @Inject constructor(
         if (attemptRow != null) {
             val outcome = finishCancelled(attemptRow, attemptRow.attNetBytes, durMs)
             if (outcome == CancelOutcome.ABORTED) {
-                try {
-                    File(attemptRow.tempFilePath).delete()
-                } catch (e: Exception) {
-                    log.warn("Failed to delete temp file after claim abort: {}", attemptRow.tempFilePath, e)
-                }
+                deleteDownloadTempFile(attemptRow.tempFilePath, workspace.getDownloadsDir())
             }
             return
         }
@@ -300,7 +308,7 @@ class DownloadRepository @Inject constructor(
 
         val staleTasks = mutableListOf<DownloadTaskEntity>()
         val results = mutableListOf<DownloadResultInfo>()
-        val filesToDelete = mutableListOf<File>()
+        val filesToDelete = mutableListOf<String>()
         val count = database.withTransaction {
             val stale = dao.getRunningOrPending()
             staleTasks += stale
@@ -312,7 +320,7 @@ class DownloadRepository @Inject constructor(
                 if (!hasActiveAttempt) continue
                 if (row.cancelRequested) {
                     dao.deleteByKey(row.packId, row.platform)
-                    filesToDelete += File(row.tempFilePath)
+                    filesToDelete += row.tempFilePath
                     results += row.toResultInfo(DownloadResultKind.ABORT, row.attNetBytes, null)
                 } else {
                     results += row.toResultInfo(DownloadResultKind.INTERRUPTED, row.attNetBytes, null)
@@ -321,12 +329,8 @@ class DownloadRepository @Inject constructor(
             dao.reconcileStaleRunning()
         }
         if (staleTasks.isEmpty()) return
-        for (file in filesToDelete) {
-            try {
-                file.delete()
-            } catch (e: Exception) {
-                log.warn("Failed to delete stale temp file: {}", file.absolutePath, e)
-            }
+        for (path in filesToDelete) {
+            deleteDownloadTempFile(path, workspace.getDownloadsDir())
         }
         for (task in staleTasks) {
             scheduler.cancel(task.packId, task.platform)
@@ -398,8 +402,7 @@ class DownloadRepository @Inject constructor(
             return
         }
         scheduler.cancel(packId, platform)
-        val tempFile = File(current.tempFilePath)
-        val deleted = tempFile.exists() && tempFile.delete()
+        val deleted = deleteDownloadTempFile(current.tempFilePath, workspace.getDownloadsDir())
         dao.deleteByKey(packId, platform)
         log.info(
             "[{}] Task cancelled and cleaned up (was {}, tempDeleted={})",

@@ -8,6 +8,7 @@ import androidx.work.workDataOf
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import me.zincbox.tscs.core.common.AppSessionState
 import me.zincbox.tscs.core.database.DownloadTaskDao
 import me.zincbox.tscs.core.log.AppLog
 import javax.inject.Inject
@@ -24,6 +25,7 @@ import javax.inject.Singleton
 class DownloadScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
     private val dao: DownloadTaskDao,
+    private val appSessionState: AppSessionState,
 ) {
     private val log = AppLog.logger<DownloadScheduler>()
     private val drainMutex = Mutex()
@@ -74,6 +76,7 @@ class DownloadScheduler @Inject constructor(
                 KEY_PACK_ID to task.packId,
                 KEY_PLATFORM to task.platform,
                 KEY_TITLE to task.titleLo.ifBlank { task.titleEn }.ifBlank { task.packId },
+                KEY_SESSION_TOKEN to appSessionState.sessionToken,
             ))
             .build()
 
@@ -92,5 +95,6 @@ class DownloadScheduler @Inject constructor(
         const val KEY_PACK_ID = "packId"
         const val KEY_PLATFORM = "platform"
         const val KEY_TITLE = "title"
+        const val KEY_SESSION_TOKEN = "sessionToken"
     }
 }

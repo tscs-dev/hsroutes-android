@@ -3,6 +3,7 @@ package me.zincbox.tscs.core.common
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -15,6 +16,9 @@ import javax.inject.Singleton
  */
 @Singleton
 class AppSessionState @Inject constructor() {
+
+    /** Unique process-lifetime token used to reject stale WorkManager work after process death. */
+    val sessionToken: String = UUID.randomUUID().toString()
 
     private val _isInitialized = MutableStateFlow(false)
     val isInitialized: StateFlow<Boolean> = _isInitialized.asStateFlow()

@@ -3,7 +3,10 @@ package me.zincbox.tscs.domain.usecase
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import me.zincbox.tscs.core.common.GamePlatform
@@ -29,7 +32,7 @@ import javax.inject.Inject
  *
  * Two-phase design supports overwrite confirmation:
  * 1. [copyAndValidate] — streams to temp, validates ZIP structure + Hmmsim pack.
- * 2. [commitImport] — atomically moves to target directory.
+ * 2. [commitImport] — atomically moves the session's pending temp file to target.
  */
 class ImportExternalZipUseCase @Inject constructor(
     private val workspace: ExternalWorkspace,
@@ -39,19 +42,20 @@ class ImportExternalZipUseCase @Inject constructor(
 ) {
     private val log = AppLog.logger<ImportExternalZipUseCase>()
 
+    data class PendingImport(val partFile: File, val fileName: String)
+
     sealed class ImportResult {
         data class Success(@Suppress("unused") val targetFile: File) : ImportResult()
-        data class NeedOverwriteConfirm(val existingFileName: String) : ImportResult()
+        data class NeedOverwriteConfirm(
+            val existingFileName: String,
+            val pending: PendingImport,
+        ) : ImportResult()
         data class InvalidZip(val reason: String) : ImportResult()
         data class Error(val message: String) : ImportResult()
     }
 
     /** File metadata resolved from the ContentResolver. */
     data class FileInfo(val displayName: String, val sizeBytes: Long)
-
-    // Internal state between phases
-    private var tempFile: File? = null
-    private var resolvedFileName: String? = null
 
     /**
      * Resolves file metadata (name, size) from the URI.
@@ -73,6 +77,8 @@ class ImportExternalZipUseCase @Inject constructor(
                 name = name.substringAfterLast('/').substringAfterLast('\\')
                 if (!name.endsWith(".zip", ignoreCase = true)) name += ".zip"
                 FileInfo(name, size)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 log.warn("Cannot resolve import file info for uri={}", uri, e)
                 null
@@ -80,7 +86,7 @@ class ImportExternalZipUseCase @Inject constructor(
         }
 
     /**
-     * Phase 1: Stream-copy from URI to temp, then validate.
+     * Phase 1: Stream-copy from URI to a session-local temp file, then validate.
      * Returns [ImportResult.NeedOverwriteConfirm] if the target file already exists.
      */
     suspend fun copyAndValidate(
@@ -88,8 +94,6 @@ class ImportExternalZipUseCase @Inject constructor(
         contentResolver: ContentResolver,
         onProgress: (copied: Long, total: Long) -> Unit,
     ): ImportResult = withContext(Dispatchers.IO) {
-        cleanup() // discard any previous temp
-
         val info = resolveFileInfo(uri, contentResolver)
         if (info == null) {
             log.warn("Import rejected: cannot read file info for uri={}", uri)
@@ -100,8 +104,7 @@ class ImportExternalZipUseCase @Inject constructor(
 
         workspace.ensureDirectories()
         val partFile = File(workspace.getTempDir(), "import_${UUID.randomUUID()}.zip.part")
-        tempFile = partFile
-        resolvedFileName = info.displayName
+        var keepPart = false
 
         try {
             // Stream copy with PK magic check on first 4 bytes
@@ -133,8 +136,6 @@ class ImportExternalZipUseCase @Inject constructor(
                                     "Import rejected: PK header mismatch for {} ({}): declaredSize={}, firstBytes={}",
                                     info.displayName, uri, totalBytes, firstBytes,
                                 )
-                                partFile.delete()
-                                tempFile = null
                                 return@withContext ImportResult.InvalidZip("Not a valid ZIP file (PK header missing)")
                             }
                             headerChecked = true
@@ -147,6 +148,7 @@ class ImportExternalZipUseCase @Inject constructor(
                     fos.fd.sync()
                 }
             }
+            ensureActive()
 
             // Binary EOCD verification
             if (!verifyEocd(partFile)) {
@@ -154,10 +156,9 @@ class ImportExternalZipUseCase @Inject constructor(
                     "Import rejected: EOCD not found for {} ({}), copiedBytes={}",
                     info.displayName, uri, partFile.length(),
                 )
-                partFile.delete()
-                tempFile = null
                 return@withContext ImportResult.InvalidZip("ZIP end-of-central-directory not found")
             }
+            ensureActive()
 
             // Hmmsim pack validation via ZipInspectionCache
             when (val inspectResult = inspectionCache.getOrInspect(partFile)) {
@@ -166,8 +167,6 @@ class ImportExternalZipUseCase @Inject constructor(
                         "Import rejected: non-UTF8 entry names in {} ({}), size={}",
                         info.displayName, uri, partFile.length(),
                     )
-                    partFile.delete()
-                    tempFile = null
                     return@withContext ImportResult.InvalidZip("non_utf8")
                 }
                 is ZipInspectResult.Inspected -> {
@@ -177,81 +176,88 @@ class ImportExternalZipUseCase @Inject constructor(
                             info.displayName, uri, partFile.length(),
                             inspectResult.isValidHmmsimBvePack, inspectResult.isValidHmmsim2NativePack,
                         )
-                        partFile.delete()
-                        tempFile = null
                         return@withContext ImportResult.InvalidZip("not_hmmsim_pack")
                     }
                 }
             }
+            ensureActive()
 
             // Check if target file already exists
+            val pending = PendingImport(partFile, info.displayName)
             val targetFile = File(workspace.getHmmsimDir(), info.displayName)
             if (targetFile.exists()) {
                 log.info("Import needs overwrite confirm: {}", info.displayName)
-                return@withContext ImportResult.NeedOverwriteConfirm(info.displayName)
+                keepPart = true
+                return@withContext ImportResult.NeedOverwriteConfirm(info.displayName, pending)
             }
 
             // No conflict — commit immediately
-            commitInternal(overwrite = false)
+            val result = commitPending(pending, overwrite = false)
+            if (result is ImportResult.NeedOverwriteConfirm) {
+                keepPart = true
+                return@withContext result
+            }
+            return@withContext result
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             log.error("Import failed for {} ({})", info.displayName, uri, e)
-            partFile.delete()
-            tempFile = null
             return@withContext ImportResult.Error(e.message ?: e.javaClass.simpleName)
+        } finally {
+            if (!keepPart) partFile.delete()
         }
     }
 
     /**
      * Phase 2: Commit the import (atomic move to hmmsimDir).
-     * @param overwrite If true, delete existing target file first.
      */
-    suspend fun commitImport(overwrite: Boolean): ImportResult = withContext(Dispatchers.IO) {
-        commitInternal(overwrite)
-    }
-
-    private suspend fun commitInternal(overwrite: Boolean): ImportResult {
-        val partFile = tempFile
-        val fileName = resolvedFileName
-        if (partFile == null || fileName == null) {
-            log.warn("Import commit failed: no pending import")
-            return ImportResult.Error("No pending import")
+    suspend fun commitImport(pending: PendingImport, overwrite: Boolean): ImportResult =
+        withContext(Dispatchers.IO) {
+            ensureActive()
+            commitPending(pending, overwrite)
         }
 
+    private suspend fun commitPending(pending: PendingImport, overwrite: Boolean): ImportResult {
+        val partFile = pending.partFile
+        val fileName = pending.fileName
         if (!partFile.exists()) {
             log.warn("Import commit failed: temp file missing for {}", fileName)
             return ImportResult.Error("Temp file missing")
         }
 
         val targetFile = File(workspace.getHmmsimDir(), fileName)
-        if (overwrite && targetFile.exists()) {
-            val previouslyParsed = FilenameCodec.parse(targetFile, GamePlatform.HMMSIM)
-            val deleted = targetFile.delete()
-            if (deleted) {
-                telemetry.recordFilesRemoved(listOf(previouslyParsed), RemovalReason.OTHER)
-            }
+        val targetExists = targetFile.exists()
+        if (targetExists && !overwrite) {
+            return ImportResult.NeedOverwriteConfirm(fileName, pending)
         }
-        if (targetFile.exists()) {
-            return ImportResult.NeedOverwriteConfirm(fileName)
+        val previouslyParsed = if (targetExists) {
+            FilenameCodec.parse(targetFile, GamePlatform.HMMSIM)
+        } else {
+            null
         }
 
+        currentCoroutineContext().ensureActive()
         return try {
-            workspace.moveAtomically(partFile, targetFile)
-            tempFile = null
-            resolvedFileName = null
-            inventoryManager.refresh()
+            withContext(NonCancellable) {
+                workspace.moveAtomically(partFile, targetFile)
+                inventoryManager.refresh()
+                if (previouslyParsed != null) {
+                    telemetry.recordFilesRemoved(listOf(previouslyParsed), RemovalReason.OTHER)
+                }
+            }
             log.info("Import committed -> {} ({} bytes)", targetFile.absolutePath, targetFile.length())
             ImportResult.Success(targetFile)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             log.error("Import commit failed: {} -> {}", fileName, targetFile.absolutePath, e)
             ImportResult.Error(e.message ?: "Move failed")
         }
     }
 
-    /** Discard any in-flight temp file. */
-    fun cleanup() {
-        tempFile?.delete()
-        tempFile = null
-        resolvedFileName = null
+    /** Discard a session's temp file if present. */
+    fun cleanup(pending: PendingImport?) {
+        pending?.partFile?.delete()
     }
 
     private fun verifyEocd(file: File): Boolean {

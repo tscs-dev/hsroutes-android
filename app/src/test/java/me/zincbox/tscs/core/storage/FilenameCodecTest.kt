@@ -190,4 +190,33 @@ class FilenameCodecTest {
     fun `trimEncryptedName on empty string`() {
         assertEquals("", FilenameCodec.trimEncryptedName(""))
     }
+
+    // ── Path safety validation ─────────────────────────────────────
+
+    @Test
+    fun `isSafePathSegment rejects unsafe path segments`() {
+        listOf("../x", "a/b", "a\\b", "", "   ", ".", "..", "a\u0000b").forEach { value ->
+            org.junit.Assert.assertFalse("Should reject '$value'", FilenameCodec.isSafePathSegment(value))
+        }
+        assertTrue(FilenameCodec.isSafePathSegment("测试_pack-1"))
+    }
+
+    @Test
+    fun `version validation accepts valid suffixes and rejects separators`() {
+        assertTrue(FilenameCodec.isValidVersionForFile("1.0-beta"))
+        assertTrue(FilenameCodec.isValidVersionForFile("2.3.4"))
+        org.junit.Assert.assertFalse(FilenameCodec.isValidVersionForFile("1.0-../../x"))
+        org.junit.Assert.assertFalse(FilenameCodec.isValidVersionForFile("abc"))
+        org.junit.Assert.assertFalse(FilenameCodec.isValidVersionForFile("../1.0"))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `encodeBcsPack rejects invalid packId`() {
+        FilenameCodec.encodeBcsPack("../evil", "1.0")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `encodeBcsPack rejects invalid version`() {
+        FilenameCodec.encodeBcsPack("pack", "1.0-x/y")
+    }
 }

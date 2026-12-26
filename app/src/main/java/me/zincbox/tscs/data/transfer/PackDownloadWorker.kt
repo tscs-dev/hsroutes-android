@@ -11,6 +11,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import me.zincbox.tscs.core.common.AppSessionState
 import me.zincbox.tscs.core.database.DownloadTaskEntity
 import me.zincbox.tscs.core.database.InstallMode
 import me.zincbox.tscs.core.log.AppLog
@@ -30,6 +31,7 @@ class PackDownloadWorker @AssistedInject constructor(
     private val executor: PackTransferExecutor,
     private val scheduler: DownloadScheduler,
     private val notificationManager: DownloadNotificationManager,
+    private val appSessionState: AppSessionState,
 ) : CoroutineWorker(appContext, params) {
     private val log = AppLog.logger<PackDownloadWorker>()
 
@@ -37,6 +39,11 @@ class PackDownloadWorker @AssistedInject constructor(
         val packId = inputData.getString(DownloadScheduler.KEY_PACK_ID) ?: return Result.failure()
         val platform = inputData.getString(DownloadScheduler.KEY_PLATFORM) ?: return Result.failure()
         val title = inputData.getString(DownloadScheduler.KEY_TITLE) ?: packId
+        val sessionToken = inputData.getString(DownloadScheduler.KEY_SESSION_TOKEN)
+        if (sessionToken != appSessionState.sessionToken) {
+            log.info("[{}] doWork skipped: stale work from previous process", packId)
+            return Result.success()
+        }
 
         log.info("doWork: {} ({}), runAttemptCount={}, id={}", packId, platform, runAttemptCount, id)
 

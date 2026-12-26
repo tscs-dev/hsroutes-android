@@ -45,6 +45,8 @@ import me.zincbox.tscs.domain.model.PackPlatformKey
 import me.zincbox.tscs.domain.model.PreDownloadAction
 import me.zincbox.tscs.domain.model.toDomainState
 import me.zincbox.tscs.domain.usecase.ResolveDownloadActionUseCase
+import java.io.File
+import java.util.UUID
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -263,8 +265,10 @@ class PackDetailViewModel @Inject constructor(
 
     fun enqueueDownload(params: EnqueueParams) {
         viewModelScope.launch(Dispatchers.IO) {
-            val tempPath = "${workspace.getDownloadsDir().absolutePath}/" +
-                "${params.packId}_${params.platform.apiName}_${params.targetVersion}.part"
+            val tempPath = File(
+                workspace.getDownloadsDir(),
+                "download_${UUID.randomUUID()}.part",
+            ).absolutePath
 
             val entity = DownloadTaskEntity(
                 packId = params.packId,
@@ -298,8 +302,10 @@ class PackDetailViewModel @Inject constructor(
         userAgent: String?,
     ) {
         viewModelScope.launch(Dispatchers.IO) {
-            val tempPath = "${workspace.getDownloadsDir().absolutePath}/" +
-                "${params.packId}_${params.platform.apiName}_${params.targetVersion}.part"
+            val tempPath = File(
+                workspace.getDownloadsDir(),
+                "download_${UUID.randomUUID()}.part",
+            ).absolutePath
 
             val entity = DownloadTaskEntity(
                 packId = params.packId,

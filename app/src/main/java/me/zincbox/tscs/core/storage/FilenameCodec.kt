@@ -80,10 +80,27 @@ object FilenameCodec {
      * Generates a standard BCS download-pack filename:
      * `.{enc("bcs")}\u202C{enc(version)}\u202C{packId}\u202C.zip`
      */
-    fun encodeBcsPack(packId: String, version: String): String =
-        BCS_SUFFIX + BCS_DELIMITER +
+    fun encodeBcsPack(packId: String, version: String): String {
+        require(isValidPackId(packId)) { "Invalid packId for filename" }
+        require(isValidVersionForFile(version)) { "Invalid version for filename" }
+        return BCS_SUFFIX + BCS_DELIMITER +
             encodeInvisibleString(version) + BCS_DELIMITER +
             packId + BCS_DELIMITER + ".zip"
+    }
+
+    /** Non-blank single path segment without separators, NUL, or dot segments. */
+    fun isSafePathSegment(value: String): Boolean =
+        value.isNotBlank() &&
+            value != "." &&
+            value != ".." &&
+            '/' !in value &&
+            '\\' !in value &&
+            '\u0000' !in value
+
+    fun isValidPackId(packId: String): Boolean = isSafePathSegment(packId)
+
+    fun isValidVersionForFile(version: String): Boolean =
+        isSafePathSegment(version) && runCatching { Version(version) }.isSuccess
 
     /**
      * Generates a train-switch pack filename:

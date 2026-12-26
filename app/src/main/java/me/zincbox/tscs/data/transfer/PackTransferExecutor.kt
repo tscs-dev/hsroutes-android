@@ -5,6 +5,7 @@ import android.os.SystemClock
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -30,6 +31,8 @@ import me.zincbox.tscs.core.storage.HmmsimInventoryManager
 import me.zincbox.tscs.core.storage.LegacyInstaller
 import me.zincbox.tscs.core.storage.ParsedLocalFile
 import me.zincbox.tscs.core.storage.PlatformInstaller
+import me.zincbox.tscs.core.storage.deleteDownloadTempFile
+import me.zincbox.tscs.core.storage.isPathInsideDownloadsDir
 import me.zincbox.tscs.data.repository.CancelOutcome
 import me.zincbox.tscs.data.repository.DownloadRepository
 import me.zincbox.tscs.data.repository.UgcRepository
@@ -114,6 +117,31 @@ internal fun mapDownloadError(e: Throwable): DownloadFailure = when (e) {
         userMessage = e.toUserFriendlyString(),
         retryable = true,
     )
+}
+
+internal fun isStrongEtag(etag: String?): Boolean {
+    val value = etag?.trim() ?: return false
+    return value.isNotEmpty() && !value.startsWith("W/")
+}
+
+internal fun canResumeFromPartial(existingBytes: Long, etag: String?): Boolean =
+    existingBytes > 0L && isStrongEtag(etag)
+
+internal data class ParsedContentRange(val start: Long, val end: Long, val total: Long?)
+
+private val CONTENT_RANGE_REGEX =
+    Regex("""bytes\s+(\d+)-(\d+)/(\d+|\*)""", RegexOption.IGNORE_CASE)
+
+internal fun parseContentRange(header: String?): ParsedContentRange? {
+    val value = header?.trim() ?: return null
+    val match = CONTENT_RANGE_REGEX.matchEntire(value) ?: return null
+    val start = match.groupValues[1].toLongOrNull() ?: return null
+    val end = match.groupValues[2].toLongOrNull() ?: return null
+    val totalText = match.groupValues[3]
+    val total = if (totalText == "*") null else totalText.toLongOrNull() ?: return null
+    if (start < 0L || end < start) return null
+    if (total != null && end >= total) return null
+    return ParsedContentRange(start, end, total)
 }
 
 /**
@@ -225,8 +253,52 @@ class PackTransferExecutor @Inject constructor(
         val notifId = notificationManager.notificationIdFor(packId, platform)
         val counter = ByteCounter()
         val partFile = File(attemptTask.tempFilePath)
+        val downloadsDir = workspace.getDownloadsDir()
 
         try {
+            if (!isPathInsideDownloadsDir(attemptTask.tempFilePath, downloadsDir)) {
+                log.error(
+                    "[{}] Refusing unsafe temp path outside downloads dir: {}",
+                    packId, attemptTask.tempFilePath,
+                )
+                return@io failAttempt(
+                    attemptTask,
+                    attemptStartMs,
+                    counter,
+                    DownloadFailure(
+                        kind = DownloadErrorKind.UNKNOWN,
+                        http = null,
+                        detail = "Temp path outside downloads dir: ${attemptTask.tempFilePath}",
+                        userMessage = "Invalid download task",
+                        retryable = false,
+                    ),
+                    partFile,
+                    deletePart = false,
+                )
+            }
+            if (!FilenameCodec.isValidPackId(packId) ||
+                !FilenameCodec.isValidVersionForFile(attemptTask.targetVersion)
+            ) {
+                log.error(
+                    "[{}] Refusing invalid pack metadata: packId='{}', version='{}'",
+                    packId, packId, attemptTask.targetVersion,
+                )
+                return@io failAttempt(
+                    attemptTask,
+                    attemptStartMs,
+                    counter,
+                    DownloadFailure(
+                        kind = DownloadErrorKind.UNKNOWN,
+                        http = null,
+                        detail = "Invalid packId/version metadata",
+                        userMessage = "Invalid package metadata",
+                        retryable = false,
+                    ),
+                    partFile,
+                    deletePart = false,
+                )
+            }
+
             if (attemptTask.throttleValue < 0) {
                 log.debug("[{}] Throttle={}", packId, attemptTask.throttleValue)
                 notificationManager.notify(notifId, notificationManager.buildProgressNotification(attemptTask))
@@ -298,7 +370,7 @@ class PackTransferExecutor @Inject constructor(
                     val fileSize = partFile.length()
                     if (!verifyZipSignature(partFile)) {
                         log.error("[{}] ZIP signature verification failed after reading {} bytes", packId, fileSize)
-                        partFile.delete()
+                        deleteDownloadTempFile(partFile.absolutePath, downloadsDir)
                         return@withContext failAttempt(
                             attemptTask,
                             attemptStartMs,
@@ -317,8 +389,13 @@ class PackTransferExecutor @Inject constructor(
                     val gamePlatform = GamePlatform.fromApiName(platform) ?: GamePlatform.HMMSIM
                     val installer = installerFor(gamePlatform)
                     val targetFileName = FilenameCodec.encodeBcsPack(packId, attemptTask.targetVersion)
-
-                    cleanupOldVersions(packId, gamePlatform)
+                    val targetPath = File(targetDirFor(gamePlatform), targetFileName)
+                    val overwrittenExisting = if (targetPath.exists()) {
+                        (FilenameCodec.parse(targetPath, gamePlatform) as? ParsedLocalFile.ManagedBcs)
+                            ?.takeIf { it.packId == packId }
+                    } else {
+                        null
+                    }
 
                     val installedFile = try {
                         installer.install(partFile, targetFileName)
@@ -332,6 +409,12 @@ class PackTransferExecutor @Inject constructor(
                         "[{}] Installed target={} exists=true size={}",
                         packId, installedFile.absolutePath, formatBytes(installedFile.length()),
                     )
+
+                    try {
+                        cleanupOldVersions(packId, gamePlatform, installedFile.absolutePath, overwrittenExisting)
+                    } catch (e: Exception) {
+                        log.warn("[{}] Post-install cleanup failed (non-fatal)", packId, e)
+                    }
 
                     try {
                         inventoryManager.refresh()
@@ -376,7 +459,7 @@ class PackTransferExecutor @Inject constructor(
                     val durMs = (SystemClock.elapsedRealtime() - attemptStartMs).coerceAtLeast(0L)
                     when (downloadRepo.finishCancelled(attemptTask, counter.bytes, durMs)) {
                         CancelOutcome.ABORTED -> {
-                            partFile.delete()
+                            deleteDownloadTempFile(partFile.absolutePath, downloadsDir)
                             notificationManager.cancel(notifId)
                             TransferResult.Paused
                         }
@@ -426,6 +509,7 @@ class PackTransferExecutor @Inject constructor(
 
     // ── HTTP streaming with breakpoint resume ─────────────────────
 
+    @OptIn(InternalCoroutinesApi::class)
     private suspend fun streamDownload(
         task: DownloadTaskEntity,
         partFile: File,
@@ -436,6 +520,15 @@ class PackTransferExecutor @Inject constructor(
         partFile.parentFile?.mkdirs()
 
         var existingBytes = if (partFile.exists()) partFile.length() else 0L
+        val resumeEtag = task.etag?.trim()?.takeIf { isStrongEtag(it) }
+        if (existingBytes > 0L && !canResumeFromPartial(existingBytes, resumeEtag)) {
+            log.warn(
+                "[{}] Discarding {} without strong ETag; restarting from 0",
+                task.packId, formatBytes(existingBytes),
+            )
+            partFile.delete()
+            existingBytes = 0L
+        }
 
         val request = buildDownloadRequest(task, existingBytes)
         log.debug(
@@ -447,7 +540,7 @@ class PackTransferExecutor @Inject constructor(
         )
 
         val call = client.newCall(request)
-        currentCoroutineContext().job.invokeOnCompletion { cause ->
+        currentCoroutineContext().job.invokeOnCompletion(onCancelling = true) { cause ->
             if (cause != null) call.cancel()
         }
 
@@ -469,28 +562,30 @@ class PackTransferExecutor @Inject constructor(
                 acceptRanges, respEtag, resp.request.url,
             )
 
-            if (respEtag != null) {
-                downloadRepo.updateEtag(task, respEtag)
-                log.debug("[{}] Saved ETag: {}", task.packId, respEtag)
-            }
-
             when (resp.code) {
                 206 -> {
-                    val rangeStart = contentRange?.let {
-                        Regex("""bytes (\d+)-""").find(it)?.groupValues?.get(1)?.toLongOrNull()
-                    }
-                    if (rangeStart != null && rangeStart != existingBytes) {
+                    val parsedRange = parseContentRange(contentRange)
+                    val invalid206 = existingBytes <= 0L ||
+                        resumeEtag == null ||
+                        parsedRange == null ||
+                        parsedRange.start != existingBytes ||
+                        respEtag == null ||
+                        !isStrongEtag(respEtag) ||
+                        respEtag.trim() != resumeEtag
+                    if (invalid206) {
                         log.warn(
-                            "[{}] Content-Range start {} != existingBytes {}, discarding and retrying from scratch",
-                            task.packId, rangeStart, existingBytes,
+                            "[{}] Invalid 206 response (existing={}, contentRange={}, etag={}, resumeEtag={}), discarding and retrying from scratch",
+                            task.packId, existingBytes, contentRange, respEtag, resumeEtag,
                         )
                         partFile.delete()
                         retryFromScratch(task, partFile, notifId, client, counter)
                         return
                     }
+                    saveResponseEtag(task, respEtag)
                     log.debug("[{}] 206 Partial Content: resuming from {}", task.packId, formatBytes(existingBytes))
                 }
                 200 -> {
+                    saveResponseEtag(task, respEtag)
                     if (existingBytes > 0L) {
                         log.debug(
                             "[{}] 200 OK: server ignored Range, discarding {} existing data",
@@ -520,8 +615,9 @@ class PackTransferExecutor @Inject constructor(
 
     /**
      * Discards the `.part` file and re-requests the download from byte 0.
-     * Used by both the 416 handler and the Content-Range mismatch handler.
+     * Used by both the 416 handler and the invalid/Content-Range 206 handler.
      */
+    @OptIn(InternalCoroutinesApi::class)
     private suspend fun retryFromScratch(
         task: DownloadTaskEntity,
         partFile: File,
@@ -531,23 +627,32 @@ class PackTransferExecutor @Inject constructor(
     ) {
         val retryRequest = buildDownloadRequest(task, 0L)
         val retryCall = client.newCall(retryRequest)
-        currentCoroutineContext().job.invokeOnCompletion { cause ->
+        currentCoroutineContext().job.invokeOnCompletion(onCancelling = true) { cause ->
             if (cause != null) retryCall.cancel()
         }
         val retryResponse = retryCall.execute()
         log.debug("[{}] Retry response: HTTP {}", task.packId, retryResponse.code)
         retryResponse.use { retryResp ->
             validateResponseCode(retryResp)
-            retryResp.header("ETag")?.let { etag ->
-                downloadRepo.updateEtag(task, etag)
-            }
+            saveResponseEtag(task, retryResp.header("ETag"))
             streamResponseToFile(task, retryResp, partFile, 0L, notifId, counter)
+        }
+    }
+
+    private suspend fun saveResponseEtag(task: DownloadTaskEntity, respEtag: String?) {
+        if (isStrongEtag(respEtag)) {
+            val etag = respEtag!!.trim()
+            downloadRepo.updateEtag(task, etag)
+            log.debug("[{}] Saved ETag: {}", task.packId, etag)
+        } else {
+            downloadRepo.clearEtag(task)
+            log.debug("[{}] Cleared ETag (response had no strong ETag)", task.packId)
         }
     }
 
     private fun validateResponseCode(resp: Response) {
         when (resp.code) {
-            200, 206 -> Unit
+            200 -> Unit
             else -> throw buildHttpStatusException(resp)
         }
     }
@@ -732,11 +837,9 @@ class PackTransferExecutor @Inject constructor(
         if (task.throttleValue > 0) {
             builder.header("X-BCS-Throttle", task.throttleValue.toString())
         }
-        if (existingBytes > 0) {
+        if (canResumeFromPartial(existingBytes, task.etag)) {
             builder.header("Range", "bytes=$existingBytes-")
-            if (!task.etag.isNullOrBlank()) {
-                builder.header("If-Range", task.etag)
-            }
+            builder.header("If-Range", task.etag!!.trim())
         }
 
         return builder.build()
@@ -792,18 +895,23 @@ class PackTransferExecutor @Inject constructor(
 
     // ── Old version cleanup ───────────────────────────────────────
 
-    private fun cleanupOldVersions(packId: String, platform: GamePlatform) {
+    private fun cleanupOldVersions(
+        packId: String,
+        platform: GamePlatform,
+        excludeInstalledPath: String,
+        overwrittenExisting: ParsedLocalFile.ManagedBcs?,
+    ) {
         val dir = targetDirFor(platform)
         val files = dir.listFiles()
         if (files == null) {
-            log.debug("[{}] Pre-install cleanup: listFiles()=null for {}", packId, dir.absolutePath)
-            return
+            log.debug("[{}] Post-install cleanup: listFiles()=null for {}", packId, dir.absolutePath)
         }
 
         val deletedFiles = mutableListOf<ParsedLocalFile>()
-        for (file in files) {
-            if (!file.isFile) continue
-            if (!file.name.endsWith(".zip", ignoreCase = true)) continue
+        files?.forEach { file ->
+            if (!file.isFile) return@forEach
+            if (!file.name.endsWith(".zip", ignoreCase = true)) return@forEach
+            if (file.absolutePath == excludeInstalledPath) return@forEach
             val parsed = FilenameCodec.parse(file, platform)
             if (parsed is ParsedLocalFile.ManagedBcs && parsed.packId == packId) {
                 val escaped = escapeInvisible(file.name)
@@ -813,12 +921,15 @@ class PackTransferExecutor @Inject constructor(
                         log.debug("[{}] Removed old {} v{}", packId, escaped, parsed.version)
                         deletedFiles += parsed
                     } else {
-                        log.warn("[{}] Pre-install cleanup failed to delete {} v{}", packId, escaped, parsed.version)
+                        log.warn("[{}] Post-install cleanup failed to delete {} v{}", packId, escaped, parsed.version)
                     }
                 } catch (e: Exception) {
-                    log.warn("[{}] Pre-install cleanup failed: {}", packId, escaped, e)
+                    log.warn("[{}] Post-install cleanup failed: {}", packId, escaped, e)
                 }
             }
+        }
+        if (overwrittenExisting != null) {
+            deletedFiles += overwrittenExisting
         }
         if (deletedFiles.isNotEmpty()) {
             telemetry.recordFilesRemoved(deletedFiles, RemovalReason.UPGRADE_REPLACE)
@@ -847,7 +958,7 @@ class PackTransferExecutor @Inject constructor(
     ): TransferResult.Failed {
         val durMs = (SystemClock.elapsedRealtime() - startMs).coerceAtLeast(0L)
         if ((!failure.retryable || deletePart) && partFile.exists()) {
-            if (partFile.delete()) {
+            if (deleteDownloadTempFile(partFile.absolutePath, workspace.getDownloadsDir())) {
                 log.debug(
                     "[{}] Deleted .part file (retryable={}, deletePart={})",
                     attempt.packId, failure.retryable, deletePart,

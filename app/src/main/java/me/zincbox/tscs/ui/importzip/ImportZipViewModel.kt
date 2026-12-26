@@ -1,10 +1,11 @@
 package me.zincbox.tscs.ui.importzip
 
-import android.content.ContentResolver
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +25,7 @@ enum class ImportDialogPhase {
 }
 
 data class ImportZipUiState(
+    val uri: Uri? = null, // null 表示无活动会话，对话框不显示
     val phase: ImportDialogPhase = ImportDialogPhase.READY,
     val fileName: String = "",
     val fileSize: Long = -1,
@@ -35,25 +37,47 @@ data class ImportZipUiState(
 
 @HiltViewModel
 class ImportZipViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val importUseCase: ImportExternalZipUseCase,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ImportZipUiState())
     val state: StateFlow<ImportZipUiState> = _state.asStateFlow()
 
+    @Volatile
+    private var sessionSeq = 0L
+    private var prepareJob: Job? = null
     private var importJob: Job? = null
+    private var pendingImport: ImportExternalZipUseCase.PendingImport? = null
 
-    fun initialize(uri: Uri, contentResolver: ContentResolver) {
-        viewModelScope.launch {
-            val info = importUseCase.resolveFileInfo(uri, contentResolver)
-            if (info != null) {
-                _state.value = ImportZipUiState(
+    private fun discardPending() {
+        importUseCase.cleanup(pendingImport)
+        pendingImport = null
+    }
+
+    fun submit(uri: Uri) {
+        if (_state.value.uri == uri) return
+        sessionSeq++
+        val seq = sessionSeq
+        prepareJob?.cancel()
+        prepareJob = null
+        importJob?.cancel()
+        importJob = null
+        discardPending()
+        _state.value = ImportZipUiState(uri = uri)
+        prepareJob = viewModelScope.launch {
+            val info = importUseCase.resolveFileInfo(uri, appContext.contentResolver)
+            if (seq != sessionSeq || _state.value.phase != ImportDialogPhase.READY) return@launch
+            _state.value = if (info != null) {
+                ImportZipUiState(
+                    uri = uri,
                     phase = ImportDialogPhase.READY,
                     fileName = info.displayName,
                     fileSize = info.sizeBytes,
                 )
             } else {
-                _state.value = ImportZipUiState(
+                ImportZipUiState(
+                    uri = uri,
                     phase = ImportDialogPhase.ERROR,
                     errorMessage = "Cannot read file",
                 )
@@ -61,22 +85,55 @@ class ImportZipViewModel @Inject constructor(
         }
     }
 
-    fun startImport(uri: Uri, contentResolver: ContentResolver) {
+    fun startImport() {
+        val uri = _state.value.uri ?: return
+        if (_state.value.phase != ImportDialogPhase.READY) return
+        prepareJob?.cancel()
+        prepareJob = null
+        val seq = sessionSeq
+        _state.update { it.copy(phase = ImportDialogPhase.COPYING, copiedBytes = 0) }
         importJob = viewModelScope.launch {
-            _state.update { it.copy(phase = ImportDialogPhase.COPYING, copiedBytes = 0) }
-
-            val result = importUseCase.copyAndValidate(uri, contentResolver) { copied, total ->
-                _state.update { it.copy(copiedBytes = copied, fileSize = if (total > 0) total else it.fileSize) }
+            val result = importUseCase.copyAndValidate(uri, appContext.contentResolver) { copied, total ->
+                if (seq == sessionSeq) {
+                    _state.update {
+                        it.copy(
+                            copiedBytes = copied,
+                            fileSize = if (total > 0) total else it.fileSize,
+                        )
+                    }
+                }
             }
-
+            if (seq != sessionSeq) {
+                if (result is ImportExternalZipUseCase.ImportResult.NeedOverwriteConfirm) {
+                    importUseCase.cleanup(result.pending)
+                }
+                return@launch
+            }
+            if (result is ImportExternalZipUseCase.ImportResult.NeedOverwriteConfirm) {
+                pendingImport = result.pending
+            }
             handleResult(result)
         }
     }
 
     fun confirmOverwrite() {
+        val pending = pendingImport ?: return
+        if (_state.value.phase != ImportDialogPhase.OVERWRITE_CONFIRM) return
+        val seq = sessionSeq
+        _state.update { it.copy(phase = ImportDialogPhase.VALIDATING) }
         importJob = viewModelScope.launch {
-            _state.update { it.copy(phase = ImportDialogPhase.VALIDATING) }
-            val result = importUseCase.commitImport(overwrite = true)
+            val result = importUseCase.commitImport(pending, overwrite = true)
+            if (seq != sessionSeq) {
+                importUseCase.cleanup(pending)
+                return@launch
+            }
+            if (result is ImportExternalZipUseCase.ImportResult.NeedOverwriteConfirm) {
+                pendingImport = result.pending
+                handleResult(result)
+                return@launch
+            }
+            pendingImport = null
+            importUseCase.cleanup(pending)
             handleResult(result)
         }
     }
@@ -103,13 +160,19 @@ class ImportZipViewModel @Inject constructor(
         }
     }
 
-    fun cancel() {
+    fun dismiss() {
+        sessionSeq++
+        prepareJob?.cancel()
+        prepareJob = null
         importJob?.cancel()
-        importUseCase.cleanup()
+        importJob = null
+        discardPending()
+        _state.value = ImportZipUiState()
     }
 
     override fun onCleared() {
+        prepareJob?.cancel()
         importJob?.cancel()
-        importUseCase.cleanup()
+        discardPending()
     }
 }

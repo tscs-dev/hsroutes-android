@@ -58,6 +58,16 @@ interface DownloadTaskDao {
         etag: String, now: Long = System.currentTimeMillis(),
     )
 
+    @Query(
+        "UPDATE download_tasks SET etag = NULL, updatedAtMillis = :now " +
+                "WHERE packId = :packId AND platform = :platform " +
+                "AND workerUuid = :workerUuid AND attNo = :attNo AND status = 'RUNNING'"
+    )
+    suspend fun clearEtag(
+        packId: String, platform: String, workerUuid: String, attNo: Int,
+        now: Long = System.currentTimeMillis(),
+    )
+
     @Query("UPDATE download_tasks SET status = :status, errorMessage = :errorMessage, updatedAtMillis = :now WHERE packId = :packId AND platform = :platform")
     suspend fun updateStatus(packId: String, platform: String, status: DownloadStatus, errorMessage: String? = null, now: Long = System.currentTimeMillis())
 

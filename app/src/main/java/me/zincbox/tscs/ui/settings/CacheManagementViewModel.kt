@@ -212,14 +212,24 @@ class CacheManagementViewModel @Inject constructor(
 
     /**
      * Deletes `.part` files in the downloads directory that do NOT
-     * correspond to an active (RUNNING/PENDING/PAUSED) Room task.
+     * correspond to a Room task in an active/pending/retained status
+     * (including VERIFYING tasks still completing deployment).
      */
     private suspend fun clearOrphanPartFiles() {
         val dlDir = workspace.getDownloadsDir()
         if (!dlDir.exists()) return
 
         val activeTasks = downloadRepository.getAll()
-            .filter { it.status in setOf(DownloadStatus.RUNNING, DownloadStatus.QUEUED, DownloadStatus.PENDING, DownloadStatus.PAUSED, DownloadStatus.FAILED) }
+            .filter {
+                it.status in setOf(
+                    DownloadStatus.RUNNING,
+                    DownloadStatus.QUEUED,
+                    DownloadStatus.PENDING,
+                    DownloadStatus.PAUSED,
+                    DownloadStatus.FAILED,
+                    DownloadStatus.VERIFYING,
+                )
+            }
             .map { it.tempFilePath }
             .toSet()
 

@@ -71,6 +71,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -95,6 +96,7 @@ import me.zincbox.tscs.ui.component.TscsTopAppBar
 import me.zincbox.tscs.ui.detail.PackDetailScreen
 import me.zincbox.tscs.ui.explore.ExploreScreen
 import me.zincbox.tscs.ui.importzip.ImportZipDialog
+import me.zincbox.tscs.ui.importzip.ImportZipViewModel
 import me.zincbox.tscs.ui.library.LibraryScreen
 import me.zincbox.tscs.ui.settings.CacheManagementScreen
 import me.zincbox.tscs.ui.settings.OpenSourceLicensesScreen
@@ -234,10 +236,8 @@ fun TscsAppShell(
     }
 
     // ── Import ZIP ────────────────────────────────────────────────
-    var importZipUri by remember { mutableStateOf<Uri?>(null) }
-    importZipUri?.let { uri ->
-        ImportZipDialog(uri = uri, onDismiss = { importZipUri = null })
-    }
+    val importZipViewModel: ImportZipViewModel = hiltViewModel()
+    val importZipState by importZipViewModel.state.collectAsState()
 
     val noGameMsg = stringResource(R.string.shell_toast_no_game_installed)
     val fabContentDesc = when (detectedGame) {
@@ -286,7 +286,9 @@ fun TscsAppShell(
         }
     }
     val onTrainSwitchBusyChanged: (Boolean) -> Unit = remember { { isTrainSwitchBusy.value = it } }
-    val onImportZip: (Uri) -> Unit = remember { { importZipUri = it } }
+    val onImportZip: (Uri) -> Unit = remember(importZipViewModel) {
+        { uri -> importZipViewModel.submit(uri) }
+    }
 
     val shellState = ShellState(
         selectedDestination = selectedDestination,
@@ -312,6 +314,10 @@ fun TscsAppShell(
         CompactShell(shellState)
     } else {
         WideShell(shellState)
+    }
+
+    if (importZipState.uri != null) {
+        ImportZipDialog(viewModel = importZipViewModel)
     }
 }
 

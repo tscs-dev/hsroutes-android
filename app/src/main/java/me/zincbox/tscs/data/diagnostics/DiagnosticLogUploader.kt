@@ -4,6 +4,7 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
@@ -38,6 +39,7 @@ class DiagnosticLogUploader @Inject constructor(
 ) {
     private val log = AppLog.logger<DiagnosticLogUploader>()
 
+    @OptIn(InternalCoroutinesApi::class)
     suspend fun upload(token: String): LogUploadOutcome = withContext(Dispatchers.IO) {
         cleanupOrphanLogZips(context.cacheDir)
 
@@ -68,7 +70,7 @@ class DiagnosticLogUploader @Inject constructor(
                 .writeTimeout(120, TimeUnit.SECONDS)
                 .build()
             val call = uploadClient.newCall(request)
-            currentCoroutineContext().job.invokeOnCompletion { cause ->
+            currentCoroutineContext().job.invokeOnCompletion(onCancelling = true) { cause ->
                 if (cause != null) call.cancel()
             }
             call.execute().use { response ->
