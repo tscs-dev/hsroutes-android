@@ -51,11 +51,13 @@ internal fun SplashActionBottomSheet(
     phase: ChecklistPhase,
     hasOfflineSnapshot: Boolean,
     notificationDeniedPermanently: Boolean = false,
+    storageDeniedPermanently: Boolean = false,
     pendingUpdate: UpdateV2Info? = null,
     updateNonDismissable: Boolean = false,
     onGrantPermission: () -> Unit,
     onGrantNotificationPermission: () -> Unit = {},
     onOpenNotificationSettings: () -> Unit = {},
+    onOpenStorageSettings: () -> Unit = {},
     onSkipNotificationPermission: () -> Unit = {},
     onRetryFailed: () -> Unit,
     onEnterOffline: () -> Unit,
@@ -99,7 +101,11 @@ internal fun SplashActionBottomSheet(
             ) { currentPhase ->
                 when (currentPhase) {
                     ChecklistPhase.PERMISSION_STORAGE -> {
-                        PermissionStorageContent(onGrantPermission)
+                        PermissionStorageContent(
+                            deniedPermanently = storageDeniedPermanently,
+                            onGrant = onGrantPermission,
+                            onOpenSettings = onOpenStorageSettings,
+                        )
                     }
                     ChecklistPhase.PERMISSION_NOTIFICATION -> {
                         PermissionNotificationContent(
@@ -134,7 +140,11 @@ internal fun SplashActionBottomSheet(
 }
 
 @Composable
-private fun PermissionStorageContent(onGrant: () -> Unit) {
+private fun PermissionStorageContent(
+    deniedPermanently: Boolean,
+    onGrant: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
     Column(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.fillMaxWidth(),
@@ -145,17 +155,32 @@ private fun PermissionStorageContent(onGrant: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(6.dp))
-        Button(
-            onClick = onGrant,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.splash_btn_grant_storage),
-                style = MaterialTheme.typography.titleSmall,
-            )
+        if (deniedPermanently) {
+            Button(
+                onClick = onOpenSettings,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.splash_btn_open_storage_settings),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+        } else {
+            Button(
+                onClick = onGrant,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.splash_btn_grant_storage),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
         }
     }
 }

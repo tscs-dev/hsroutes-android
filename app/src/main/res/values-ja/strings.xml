@@ -241,6 +241,7 @@
     <string name="splash_permission_notification_desc">ダウンロード完了時にお知らせするため、HSRoutes に通知権限を許可してください。</string>
     <string name="splash_btn_grant_notification">通知権限を許可</string>
     <string name="splash_btn_open_notification_settings">設定を開いて通知を有効にする</string>
+    <string name="splash_btn_open_storage_settings">アプリの設定を開く</string>
     <string name="splash_btn_skip_notification">スキップ（非推奨）</string>
 
     <!-- Settings: Refresh & Cache Management -->

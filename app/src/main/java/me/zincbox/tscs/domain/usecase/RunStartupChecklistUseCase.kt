@@ -5,7 +5,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.supervisorScope
-import me.zincbox.tscs.core.common.Version
 import me.zincbox.tscs.core.common.toUserFriendlyString
 import me.zincbox.tscs.core.datastore.AppPreferencesDataSource
 import me.zincbox.tscs.core.identity.DeviceIdentityManager
@@ -250,7 +249,6 @@ class RunStartupChecklistUseCase @Inject constructor(
                             val devSpec = catalogRepository.resolveClientRules(result.response.clientRules, uuid)
                             catalogRepository.updateDevSpec(devSpec)
                             log.debug("Catalog loaded ({} packages)", result.response.packages.size)
-                            checkCatalogProtocolVersion(result.response.protocolVersion)
                         }
                         is CatalogRepository.SyncResult.NotModified -> {
                             val cachedRules = result.cachedResponse?.clientRules ?: emptyList()
@@ -258,6 +256,11 @@ class RunStartupChecklistUseCase @Inject constructor(
                             catalogRepository.updateDevSpec(devSpec)
                             log.debug("Catalog cache hit ({} packages)", result.cachedResponse?.packages?.size ?: 0)
                         }
+                        is CatalogRepository.SyncResult.ProtocolTooNew ->
+                            throw ProtocolVersionException(
+                                result.protocolVersion,
+                                SourceDiscoveryService.CLIENT_PROTOCOL_VERSION,
+                            )
                         is CatalogRepository.SyncResult.Error ->
                             throw RuntimeException(result.message, result.cause)
                     }
@@ -290,23 +293,6 @@ class RunStartupChecklistUseCase @Inject constructor(
             state.update { it.copy(phase = ChecklistPhase.FAILED, hasOfflineSnapshot = hasSnapshot) }
         } else {
             state.update { it.copy(phase = ChecklistPhase.DONE, canProceed = true) }
-        }
-    }
-
-    // ── CatalogResponse protocol version guard ──────────────────────
-
-    private fun checkCatalogProtocolVersion(catalogProtocolVersion: String) {
-        try {
-            if (Version(catalogProtocolVersion) > Version(SourceDiscoveryService.CLIENT_PROTOCOL_VERSION)) {
-                throw ProtocolVersionException(
-                    remoteVersion = catalogProtocolVersion,
-                    clientVersion = SourceDiscoveryService.CLIENT_PROTOCOL_VERSION,
-                )
-            }
-        } catch (e: ProtocolVersionException) {
-            throw e
-        } catch (_: Exception) {
-            // Version parse failure — ignore
         }
     }
 

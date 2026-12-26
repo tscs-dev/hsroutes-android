@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import me.zincbox.tscs.core.common.Version
 import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.data.cache.CatalogSnapshotCache
 import me.zincbox.tscs.data.dto.CatalogPackageDto
@@ -49,6 +50,15 @@ data class DevSpec(
     val throttleValue: Int = 0,
     val noticeRaw: String? = null,
 )
+
+internal fun isCatalogProtocolTooNew(version: String?): Boolean {
+    if (version.isNullOrBlank()) return false
+    return try {
+        Version(version) > Version(SourceDiscoveryService.CLIENT_PROTOCOL_VERSION)
+    } catch (_: Exception) {
+        false // 保持现有行为：无法解析的版本不拦截
+    }
+}
 
 @Singleton
 class CatalogRepository @Inject constructor(
@@ -128,6 +138,7 @@ class CatalogRepository @Inject constructor(
     sealed class SyncResult {
         data class Fresh(val response: CatalogResponse) : SyncResult()
         data class NotModified(val cachedResponse: CatalogResponse?) : SyncResult()
+        data class ProtocolTooNew(val protocolVersion: String) : SyncResult()
         data class Error(val message: String, val cause: Throwable? = null) : SyncResult()
     }
 
@@ -155,23 +166,45 @@ class CatalogRepository @Inject constructor(
                 when (response.code) {
                     304 -> {
                         val cached = snapshotCache.readSnapshot()
-                        if (cached != null) {
-                            updateCatalog(cached, isOffline = false)
-                            log.debug("Cache hit: {} packages, {} uploaders", cached.packages.size, cached.uploaders.size)
+                        when {
+                            cached == null -> {
+                                val msg = "HTTP 304 with no cached catalog"
+                                log.error("Sync failed: {}", msg)
+                                SyncResult.Error(msg)
+                            }
+                            isCatalogProtocolTooNew(cached.protocolVersion) -> {
+                                log.error(
+                                    "Cached catalog protocol {} exceeds client support ({})",
+                                    cached.protocolVersion, SourceDiscoveryService.CLIENT_PROTOCOL_VERSION,
+                                )
+                                SyncResult.ProtocolTooNew(cached.protocolVersion)
+                            }
+                            else -> {
+                                updateCatalog(cached, isOffline = false)
+                                log.debug("Cache hit: {} packages, {} uploaders", cached.packages.size, cached.uploaders.size)
+                                SyncResult.NotModified(cached)
+                            }
                         }
-                        SyncResult.NotModified(cached)
                     }
                     200 -> {
                         val body = response.body.string()
                         val catalog = json.decodeFromString<CatalogResponse>(body)
-                        val etag = response.header("ETag")
-                        updateCatalog(catalog, isOffline = false)
-                        snapshotCache.writeSnapshot(catalog, etag)
-                        log.debug(
-                            "New catalog: {} packages, {} uploaders, ETag={}",
-                            catalog.packages.size, catalog.uploaders.size, etag,
-                        )
-                        SyncResult.Fresh(catalog)
+                        if (isCatalogProtocolTooNew(catalog.protocolVersion)) {
+                            log.error(
+                                "Catalog protocol {} exceeds client support ({})",
+                                catalog.protocolVersion, SourceDiscoveryService.CLIENT_PROTOCOL_VERSION,
+                            )
+                            SyncResult.ProtocolTooNew(catalog.protocolVersion)
+                        } else {
+                            val etag = response.header("ETag")
+                            updateCatalog(catalog, isOffline = false)
+                            snapshotCache.writeSnapshot(catalog, etag)
+                            log.debug(
+                                "New catalog: {} packages, {} uploaders, ETag={}",
+                                catalog.packages.size, catalog.uploaders.size, etag,
+                            )
+                            SyncResult.Fresh(catalog)
+                        }
                     }
                     else -> {
                         val msg = "HTTP ${response.code}: ${response.message}"
@@ -193,6 +226,13 @@ class CatalogRepository @Inject constructor(
         val cached = snapshotCache.readSnapshot()
         if (cached == null) {
             log.warn("Offline snapshot unavailable")
+            return false
+        }
+        if (isCatalogProtocolTooNew(cached.protocolVersion)) {
+            log.warn(
+                "Offline snapshot protocol {} exceeds client support ({})",
+                cached.protocolVersion, SourceDiscoveryService.CLIENT_PROTOCOL_VERSION,
+            )
             return false
         }
         val devSpec = if (uuid != null) resolveClientRules(cached.clientRules, uuid) else null

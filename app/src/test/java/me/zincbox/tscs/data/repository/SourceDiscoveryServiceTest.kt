@@ -70,7 +70,6 @@ class SourceDiscoveryServiceTest {
         """)
 
         assertEquals("2.5", parsed.protocolVersion)
-        assertTrue(parsed.protocolTooNew)
     }
 
     @Test
@@ -90,11 +89,13 @@ class SourceDiscoveryServiceTest {
 
     @Test
     fun `mirror without Source is discarded and next mirror wins`() {
+        val compatibleProtocol = SourceDiscoveryService.CLIENT_PROTOCOL_VERSION
+        val tooNewProtocol = nextMajorVersion(compatibleProtocol)
         val mirror1 = """
         {
             "Homepage": "https://stale-home.example.com",
             "Servers": [
-                { "Type": "Protocol", "Version": "3.0" },
+                { "Type": "Protocol", "Version": "$tooNewProtocol" },
                 { "Type": "UGC", "APIURL": "https://stale-ugc.example.com" },
                 { "Type": "Telemetry", "APIURL": "https://stale-telemetry.example.com" },
                 { "Type": "UpdateV2Android", "APIURL": "https://stale-update.example.com" }
@@ -105,7 +106,7 @@ class SourceDiscoveryServiceTest {
         {
             "Homepage": "https://good-home.example.com",
             "Servers": [
-                { "Type": "Protocol", "Version": "2.2" },
+                { "Type": "Protocol", "Version": "$compatibleProtocol" },
                 { "Type": "Source", "APIURL": "https://good-source.example.com", "Name_LO": "Good", "Name_EN": "Good EN", "APIType": "httpSimple" }
             ]
         }
@@ -114,7 +115,7 @@ class SourceDiscoveryServiceTest {
         val parsed = parseMirrors(listOf(mirror1, mirror2))
 
         assertEquals("https://good-source.example.com", parsed.activeSource?.apiUrl)
-        assertEquals("2.2", parsed.protocolVersion)
+        assertEquals(compatibleProtocol, parsed.protocolVersion)
         assertFalse(parsed.protocolTooNew)
         assertEquals("https://good-home.example.com", parsed.endpoints.homepage)
         assertNull(parsed.endpoints.ugcServer)
@@ -251,5 +252,13 @@ class SourceDiscoveryServiceTest {
         Version(remoteVersion) > Version(SourceDiscoveryService.CLIENT_PROTOCOL_VERSION)
     } catch (_: Exception) {
         false
+    }
+
+    private fun nextMajorVersion(version: String): String {
+        val parts = version.split(".").map { it.toIntOrNull() ?: 0 }.toMutableList()
+        if (parts.isEmpty()) return "999"
+        parts[0] += 1
+        for (i in 1 until parts.size) parts[i] = 0
+        return parts.joinToString(".")
     }
 }

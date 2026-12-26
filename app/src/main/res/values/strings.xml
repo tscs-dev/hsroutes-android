@@ -245,6 +245,7 @@
     <string name="splash_permission_notification_desc">HSRoutes needs notification permission to alert you when downloads finish.</string>
     <string name="splash_btn_grant_notification">Grant notification permission</string>
     <string name="splash_btn_open_notification_settings">Open notification settings</string>
+    <string name="splash_btn_open_storage_settings">Open app settings</string>
     <string name="splash_btn_skip_notification">Skip (not recommended)</string>
 
     <!-- Settings: Refresh & Cache Management -->

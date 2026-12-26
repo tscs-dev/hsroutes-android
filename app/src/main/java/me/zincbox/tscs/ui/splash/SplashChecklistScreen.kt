@@ -1,5 +1,6 @@
 package me.zincbox.tscs.ui.splash
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -65,6 +66,7 @@ fun SplashChecklistScreen(
     // 若项目中未引入 lifecycle-runtime-compose，可换回 collectAsState()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val activity = context as? Activity
 
     LaunchedEffect(Unit) {
         viewModel.navigationEvent.collect { target ->
@@ -87,12 +89,46 @@ fun SplashChecklistScreen(
     val legacyPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
+        if (results.isEmpty()) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_EXTERNAL_STORAGE,
+            ) == PackageManager.PERMISSION_GRANTED &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                ) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                viewModel.onStoragePermissionResult(granted = true, shouldShowRationale = false)
+            }
+            return@rememberLauncherForActivityResult
+        }
         if (results.values.all { it }) {
+            viewModel.onStoragePermissionResult(granted = true, shouldShowRationale = false)
+        } else if (activity != null) {
+            val shouldShowRationale =
+                activity.shouldShowRequestPermissionRationale(Manifest.permission.READ_EXTERNAL_STORAGE) ||
+                    activity.shouldShowRequestPermissionRationale(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            viewModel.onStoragePermissionResult(granted = false, shouldShowRationale = shouldShowRationale)
+        }
+    }
+
+    val storageSettingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_EXTERNAL_STORAGE,
+        ) == PackageManager.PERMISSION_GRANTED &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE,
+            ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
             viewModel.onPermissionGranted()
         }
     }
 
-    val activity = context as? Activity
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -168,6 +204,7 @@ fun SplashChecklistScreen(
                     phase = state.phase,
                     hasOfflineSnapshot = state.hasOfflineSnapshot,
                     notificationDeniedPermanently = state.notificationDeniedPermanently,
+                    storageDeniedPermanently = state.storageDeniedPermanently,
                     pendingUpdate = state.pendingUpdate,
                     updateNonDismissable = state.updateNonDismissable,
                     onGrantPermission = {
@@ -196,6 +233,15 @@ fun SplashChecklistScreen(
                             putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                         }
                         notificationSettingsLauncher.launch(intent)
+                    },
+                    onOpenStorageSettings = {
+                        if (Build.VERSION.SDK_INT < 30) {
+                            val intent = Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                "package:${context.packageName}".toUri(),
+                            )
+                            storageSettingsLauncher.launch(intent)
+                        }
                     },
                     onSkipNotificationPermission = {
                         viewModel.onSkipNotificationPermission()

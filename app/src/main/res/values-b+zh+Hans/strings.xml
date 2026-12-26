@@ -241,6 +241,7 @@
     <string name="splash_permission_notification_desc">HSRoutes 需要通知权限以在下载完成时提醒您。</string>
     <string name="splash_btn_grant_notification">授予通知权限</string>
     <string name="splash_btn_open_notification_settings">前往设置开启通知</string>
+    <string name="splash_btn_open_storage_settings">打开应用设置</string>
     <string name="splash_btn_skip_notification">跳过（不推荐）</string>
 
     <!-- Settings: Refresh & Cache Management -->

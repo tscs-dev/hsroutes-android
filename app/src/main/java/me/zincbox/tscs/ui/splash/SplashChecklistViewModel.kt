@@ -48,15 +48,27 @@ class SplashChecklistViewModel @Inject constructor(
     private val _state = MutableStateFlow(StartupChecklistState())
     val state: StateFlow<StartupChecklistState> = _state.asStateFlow()
 
-    private val _navigationEvent = MutableSharedFlow<NavigationTarget>(extraBufferCapacity = 1)
+    private val _navigationEvent = MutableSharedFlow<NavigationTarget>(
+        replay = 1,
+        extraBufferCapacity = 1,
+    )
     val navigationEvent: SharedFlow<NavigationTarget> = _navigationEvent.asSharedFlow()
 
     init {
         startChecklist()
     }
 
+    fun onStoragePermissionResult(granted: Boolean, shouldShowRationale: Boolean) {
+        if (granted) {
+            _state.value = _state.value.copy(storageDeniedPermanently = false)
+            startChecklist(skipPermission = true)
+        } else if (!shouldShowRationale) {
+            _state.value = _state.value.copy(storageDeniedPermanently = true)
+        }
+    }
+
     fun onPermissionGranted() {
-        startChecklist(skipPermission = true)
+        onStoragePermissionResult(granted = true, shouldShowRationale = false)
     }
 
     fun onNotificationPermissionResult(granted: Boolean, shouldShowRationale: Boolean) {
@@ -153,6 +165,7 @@ class SplashChecklistViewModel @Inject constructor(
             logChecklistSnapshot()
 
             if (_state.value.phase == ChecklistPhase.DONE) {
+                publishNonCriticalWarnings()
                 // Brief delay so user can see all green checks
                 kotlinx.coroutines.delay(800.milliseconds)
                 _navigationEvent.emit(NavigationTarget.Main)

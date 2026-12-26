@@ -33,6 +33,7 @@ data class StartupChecklistState(
     val canProceed: Boolean = false,
     val hasOfflineSnapshot: Boolean = false,
     val notificationDeniedPermanently: Boolean = false,
+    val storageDeniedPermanently: Boolean = false,
     /** Non-null when [phase] == [ChecklistPhase.UPDATE_AVAILABLE]. */
     val pendingUpdate: UpdateV2Info? = null,
     /** True when the update sheet must not be dismissed. */
