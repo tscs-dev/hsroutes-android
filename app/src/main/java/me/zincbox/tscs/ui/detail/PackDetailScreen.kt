@@ -40,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +68,7 @@ import me.zincbox.tscs.core.database.DownloadStatus
 import me.zincbox.tscs.core.database.InstallMode
 import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.webview.WebViewConfigurator
+import me.zincbox.tscs.domain.model.DownloadStep
 import me.zincbox.tscs.ui.component.BadgeStatus
 import me.zincbox.tscs.ui.component.MessageBanner
 import me.zincbox.tscs.ui.component.ZoomImageDialog
@@ -89,10 +91,8 @@ fun PackDetailScreen(
 ) {
     LaunchedEffect(identifier) { viewModel.loadPack(identifier) }
     val state by viewModel.state.collectAsState()
-    val webSheetAction by viewModel.webSheetAction.collectAsState()
-    val browseOnlyUrl by viewModel.browseOnlyUrl.collectAsState()
+    val downloadOverlay by viewModel.downloadOverlay.collectAsState()
     val uninstallConfirm by viewModel.uninstallConfirm.collectAsState()
-    val versionChangeConfirm by viewModel.versionChangeConfirm.collectAsState()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val storagePermissionPrompt by viewModel.storagePermissionPrompt.collectAsState()
@@ -151,9 +151,10 @@ fun PackDetailScreen(
     }
 
     // Version change confirmation dialog
-    versionChangeConfirm?.let { action ->
+    (downloadOverlay as? DownloadOverlayState.VersionConfirm)?.let { overlay ->
+        val action = overlay.confirmation
         AlertDialog(
-            onDismissRequest = { viewModel.dismissVersionChangeConfirm() },
+            onDismissRequest = { viewModel.dismissVersionChangeConfirm(overlay) },
             title = { Text(stringResource(R.string.detail_dialog_version_change_title)) },
             text = {
                 Text(
@@ -165,42 +166,62 @@ fun PackDetailScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = { viewModel.confirmVersionChange() }) {
+                TextButton(onClick = { viewModel.confirmVersionChange(overlay) }) {
                     Text(stringResource(R.string.detail_btn_confirm_version_change))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { viewModel.dismissVersionChangeConfirm() }) {
+                TextButton(onClick = { viewModel.dismissVersionChangeConfirm(overlay) }) {
                     Text(stringResource(R.string.common_btn_cancel))
                 }
             },
         )
     }
 
-    // PreDownload WebView sheet
-    webSheetAction?.let { action ->
-        PreDownloadWebSheet(
-            url = action.url,
-            params = action.params,
-            showContinueButton = action.showContinueButton,
-            configurator = configurator,
-            onDownloadIntercepted = { url, cookie, referer, ua ->
-                viewModel.enqueueFromWebIntercept(action.params, url, cookie, referer, ua)
-            },
-            onContinueDownload = { params -> viewModel.enqueueDownload(params) },
-            onDismiss = { viewModel.dismissWebSheet() },
-            onExternalUrl = onExternalUrl,
-        )
-    }
-
-    // Browse-only WebView sheet (noFile packs)
-    browseOnlyUrl?.let { url ->
-        PreDownloadWebSheet(
-            url = url,
-            configurator = configurator,
-            onDismiss = { viewModel.dismissBrowseOnly() },
-            onExternalUrl = onExternalUrl,
-        )
+    when (val overlay = downloadOverlay) {
+        is DownloadOverlayState.WebStep -> {
+            val step = overlay.step
+            key(overlay.plan, overlay.stepIndex) {
+                val onDownloadIntercepted:
+                    ((String, String?, String?, String?) -> Unit)? =
+                    if (step.acceptsDownloadTriggers) {
+                        { url, cookie, referer, userAgent ->
+                            viewModel.onWebDownloadIntercepted(
+                                overlay, url, cookie, referer, userAgent,
+                            )
+                        }
+                    } else {
+                        null
+                    }
+                val onContinueRequested: (() -> Unit)? =
+                    if (step.acceptsContinueLink) {
+                        { viewModel.continueDownloadFlow(overlay) }
+                    } else {
+                        null
+                    }
+                PreDownloadWebSheet(
+                    url = step.url,
+                    configurator = configurator,
+                    presentation = step.presentation,
+                    onDownloadIntercepted = onDownloadIntercepted,
+                    showContinueButton = (step as? DownloadStep.Notice)?.showContinueButton == true,
+                    onContinueRequested = onContinueRequested,
+                    onDismiss = { viewModel.dismissDownloadOverlay(overlay) },
+                    onExternalUrl = onExternalUrl,
+                )
+            }
+        }
+        is DownloadOverlayState.BrowseOnly -> {
+            key(overlay.url) {
+                PreDownloadWebSheet(
+                    url = overlay.url,
+                    configurator = configurator,
+                    onDismiss = { viewModel.dismissDownloadOverlay(overlay) },
+                    onExternalUrl = onExternalUrl,
+                )
+            }
+        }
+        else -> Unit
     }
 
     // Version picker sheet

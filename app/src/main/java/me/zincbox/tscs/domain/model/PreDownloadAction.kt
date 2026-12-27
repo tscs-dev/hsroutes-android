@@ -5,51 +5,90 @@ import me.zincbox.tscs.core.common.Version
 import me.zincbox.tscs.core.database.InstallMode
 
 /**
- * Result of [me.zincbox.tscs.domain.usecase.ResolveDownloadActionUseCase]: determines what happens when the
- * user taps a download / update button for a specific (pack, platform, file).
+ * Result of [me.zincbox.tscs.domain.usecase.ResolveDownloadActionUseCase]: either a pure
+ * browse-only page, or a complete pre-download plan.
  */
 sealed class PreDownloadAction {
 
-    /** All flags are default — enqueue the download task immediately. */
-    data class DirectEnqueue(val params: EnqueueParams) : PreDownloadAction()
-
     /**
-     * A WebView bottom-sheet must be shown first (source selection, guided
-     * download, autoOpen preview, or forceView page).
+     * `noFile == true`: open the homepage as a full-screen browse-only page. No version
+     * confirmation or download stage applies.
      */
-    data class ShowWebSheet(
-        val url: String,
-        val mode: WebSheetMode,
-        val params: EnqueueParams,
-        val showContinueButton: Boolean,
-    ) : PreDownloadAction()
-
-    /** `noFile == true` — the pack has no downloadable file; open the homepage. */
     data class BrowseOnly(val homepageUrl: String) : PreDownloadAction()
 
     /**
-     * A different version is already installed. The user must confirm the
-     * version change before the download proceeds.
+     * A download flow, optionally gated by a version-change confirmation. The caller must
+     * show [DownloadPlan.confirmation] first (when non-null), then execute [DownloadPlan.steps]
+     * in order. If [DownloadPlan.steps] is empty, or after every step has been continued,
+     * the flow ends by enqueueing [DownloadPlan.params].
      */
-    data class ConfirmVersionChange(
-        val packId: String,
-        val platform: GamePlatform,
-        val installedVersion: Version,
-        val targetVersion: String,
-        val params: EnqueueParams,
-    ) : PreDownloadAction()
+    data class Download(val plan: DownloadPlan) : PreDownloadAction()
 }
 
-/** Determines the WebView behaviour inside [me.zincbox.tscs.ui.detail.PreDownloadWebSheet]. */
-enum class WebSheetMode {
-    /** `sourceChoose == true`: fileUrl with `?src=choose&fetch=3.1.6`; any download trigger enqueues. */
-    SOURCE_CHOOSE,
-    /** `guidedDownload == true`: page-guided `.zip` download or `bcs://` protocol trigger. */
-    GUIDED_DOWNLOAD,
-    /** `autoOpen == true` only: homepage preview with a "Continue Download" footer button. */
-    AUTO_OPEN,
-    /** `autoOpen == true && forceView == true`: forced preview; download only via page trigger. */
-    FORCE_VIEW,
+/**
+ * Complete, side-effect-free description of a pre-download flow.
+ */
+data class DownloadPlan(
+    val confirmation: VersionChangeConfirmation? = null,
+    val steps: List<DownloadStep> = emptyList(),
+    val params: EnqueueParams,
+)
+
+/**
+ * Outer confirmation shown before any WebView step. After confirmation the flow continues
+ * with the already-resolved [DownloadPlan] instead of enqueueing directly.
+ */
+data class VersionChangeConfirmation(
+    val packId: String,
+    val platform: GamePlatform,
+    val installedVersion: Version,
+    val targetVersion: String,
+)
+
+/** How a pre-download WebView step should be presented. */
+enum class WebSheetPresentation {
+    /** Expanded sheet using the entire available height. */
+    FULL_SCREEN,
+
+    /** Bottom sheet that opens at the partially-expanded (half-screen) anchor. */
+    HALF_SCREEN,
+}
+
+/**
+ * One ordered page in a [DownloadPlan].
+ *
+ * The subtype determines the interaction contract:
+ * - [Notice] is the full-screen `autoOpen` step. It may only be continued (button or the
+ *   `hsroutes:///ui/download/continue` link); ordinary download triggers are ignored.
+ * - [GuidedDownload] is the full-screen guided page and is allowed to submit a download.
+ * - [SourceChoose] is the half-screen source chooser and is allowed to submit a download.
+ */
+sealed interface DownloadStep {
+    val url: String
+    val presentation: WebSheetPresentation
+    val acceptsContinueLink: Boolean
+    val acceptsDownloadTriggers: Boolean
+
+    data class Notice(
+        override val url: String,
+        val showContinueButton: Boolean,
+    ) : DownloadStep {
+        override val presentation: WebSheetPresentation = WebSheetPresentation.FULL_SCREEN
+        override val acceptsContinueLink: Boolean = true
+        override val acceptsDownloadTriggers: Boolean = false
+    }
+
+    data class GuidedDownload(override val url: String) : DownloadStep {
+        override val presentation: WebSheetPresentation = WebSheetPresentation.FULL_SCREEN
+        override val acceptsContinueLink: Boolean = false
+        override val acceptsDownloadTriggers: Boolean = true
+    }
+
+    data class SourceChoose(override val url: String) : DownloadStep {
+        override val presentation: WebSheetPresentation = WebSheetPresentation.HALF_SCREEN
+        override val acceptsContinueLink: Boolean = false
+        override val acceptsDownloadTriggers: Boolean = true
+    }
 }
 
 /**

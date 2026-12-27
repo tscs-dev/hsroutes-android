@@ -47,7 +47,6 @@ import me.zincbox.tscs.data.transfer.DownloadScheduler
 import me.zincbox.tscs.domain.model.DownloadTaskState
 import me.zincbox.tscs.domain.model.EnqueueParams
 import me.zincbox.tscs.domain.model.PackPlatformKey
-import me.zincbox.tscs.domain.model.PreDownloadAction
 import me.zincbox.tscs.domain.model.toDomainState
 import me.zincbox.tscs.domain.usecase.ResolveDownloadActionUseCase
 import java.io.File
@@ -120,15 +119,11 @@ class PackDetailViewModel @Inject constructor(
      */
     private val _preciseCanSwitchTrain = MutableStateFlow<Map<GamePlatform, Boolean>>(emptyMap())
 
-    // Download action UI state
-    private val _webSheetAction = MutableStateFlow<PreDownloadAction.ShowWebSheet?>(null)
-    val webSheetAction: StateFlow<PreDownloadAction.ShowWebSheet?> = _webSheetAction
-    private val _browseOnlyUrl = MutableStateFlow<String?>(null)
-    val browseOnlyUrl: StateFlow<String?> = _browseOnlyUrl
+    // Download flow UI state
+    private val downloadFlow = DownloadFlowController()
+    val downloadOverlay: StateFlow<DownloadOverlayState?> = downloadFlow.overlay
     private val _uninstallConfirm = MutableStateFlow<Pair<String, GamePlatform>?>(null)
     val uninstallConfirm: StateFlow<Pair<String, GamePlatform>?> = _uninstallConfirm
-    private val _versionChangeConfirm = MutableStateFlow<PreDownloadAction.ConfirmVersionChange?>(null)
-    val versionChangeConfirm: StateFlow<PreDownloadAction.ConfirmVersionChange?> = _versionChangeConfirm
     private val _storagePermissionPrompt = MutableStateFlow(false)
     val storagePermissionPrompt: StateFlow<Boolean> = _storagePermissionPrompt.asStateFlow()
 
@@ -303,14 +298,7 @@ class PackDetailViewModel @Inject constructor(
                     autoOpen = detail?.autoOpen ?: false,
                     homepage = detail?.homepage ?: "",
                 )
-                when (action) {
-                    is PreDownloadAction.DirectEnqueue -> enqueueDownload(action.params)
-                    is PreDownloadAction.ShowWebSheet -> _webSheetAction.value = action
-                    is PreDownloadAction.BrowseOnly -> _browseOnlyUrl.value = action.homepageUrl
-                    is PreDownloadAction.ConfirmVersionChange -> {
-                        _versionChangeConfirm.value = action
-                    }
-                }
+                downloadFlow.onResolved(action)?.let(::handleFlowCommit)
             } catch (_: me.zincbox.tscs.domain.usecase.StorageNotGrantedException) {
                 log.warn("Storage permission not granted for download: {} ({})", pack.identifier, platform.apiName)
                 promptStoragePermission()
@@ -318,20 +306,38 @@ class PackDetailViewModel @Inject constructor(
         }
     }
 
-    fun confirmVersionChange() {
-        val action = _versionChangeConfirm.value ?: return
-        _versionChangeConfirm.value = null
-        enqueueDownload(action.params)
+    fun confirmVersionChange(overlay: DownloadOverlayState.VersionConfirm) {
+        downloadFlow.confirmVersionChange(overlay)?.let(::handleFlowCommit)
     }
 
-    fun dismissVersionChangeConfirm() {
-        _versionChangeConfirm.value = null
+    fun dismissVersionChangeConfirm(overlay: DownloadOverlayState.VersionConfirm) {
+        downloadFlow.dismissVersionChangeConfirm(overlay)
     }
 
-    fun enqueueDownload(params: EnqueueParams) {
+    /**
+     * Continue the current notice, whether from its "Continue Download" button or the
+     * `hsroutes:///ui/download/continue` link. Final guided/source pages cannot advance here.
+     */
+    fun continueDownloadFlow(overlay: DownloadOverlayState.WebStep) {
+        downloadFlow.continueNotice(overlay)?.let(::handleFlowCommit)
+    }
+
+    private fun handleFlowCommit(commit: DownloadFlowCommit) {
+        when (commit) {
+            is DownloadFlowCommit.Enqueue -> enqueueDownload(commit.params)
+            is DownloadFlowCommit.EnqueueIntercepted -> enqueueFromWebIntercept(
+                commit.params,
+                commit.interceptedUrl,
+                commit.cookie,
+                commit.referer,
+                commit.userAgent,
+            )
+        }
+    }
+
+    private fun enqueueDownload(params: EnqueueParams) {
         if (!permissionHelper.hasPermission()) {
             log.warn("Storage permission missing; cannot enqueue download: {}", params.packId)
-            _webSheetAction.value = null
             promptStoragePermission()
             return
         }
@@ -362,10 +368,25 @@ class PackDetailViewModel @Inject constructor(
                 params.packId, params.platform.apiName, params.targetVersion,
             )
         }
-        _webSheetAction.value = null
     }
 
-    fun enqueueFromWebIntercept(
+    /**
+     * Called only by the final guided/source-choice page. Notice and browse pages never
+     * receive this callback, so their download triggers cannot enqueue a task.
+     */
+    fun onWebDownloadIntercepted(
+        overlay: DownloadOverlayState.WebStep,
+        interceptedUrl: String,
+        cookie: String?,
+        referer: String?,
+        userAgent: String?,
+    ) {
+        downloadFlow.onWebDownloadIntercepted(
+            overlay, interceptedUrl, cookie, referer, userAgent,
+        )?.let(::handleFlowCommit)
+    }
+
+    private fun enqueueFromWebIntercept(
         params: EnqueueParams,
         interceptedUrl: String,
         cookie: String?,
@@ -374,7 +395,6 @@ class PackDetailViewModel @Inject constructor(
     ) {
         if (!permissionHelper.hasPermission()) {
             log.warn("Storage permission missing; cannot enqueue intercepted download: {}", params.packId)
-            _webSheetAction.value = null
             promptStoragePermission()
             return
         }
@@ -404,7 +424,6 @@ class PackDetailViewModel @Inject constructor(
             downloadScheduler.schedule(params.packId, params.platform.apiName)
             log.info("Enqueued from web intercept: {} ({})", params.packId, params.platform.apiName)
         }
-        _webSheetAction.value = null
     }
 
     fun cancelDownload(packId: String, platform: GamePlatform) {
@@ -459,12 +478,8 @@ class PackDetailViewModel @Inject constructor(
         GamePlatform.HMMSIM_LEGACY -> legacyInstaller
     }
 
-    fun dismissWebSheet() {
-        _webSheetAction.value = null
-    }
-
-    fun dismissBrowseOnly() {
-        _browseOnlyUrl.value = null
+    fun dismissDownloadOverlay(overlay: DownloadOverlayState) {
+        downloadFlow.dismiss(overlay)
     }
 
     fun consumeStoragePermissionPrompt() {

@@ -444,20 +444,34 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
 ## 7. 前置网页拦截与双轨后台下载架构 (`data/transfer`)
 
 ### 7.1 下载前置路由状态机 (`ResolveDownloadActionUseCase`)
-针对目标 `(pack, platform, fileSpec)` 发起下载或更新时，先检查外部存储权限与版本冲突规则：
-- **版本冲突规则**：
-  - **一键更新到最新版**（`isUpdate == true`）：允许直接入队，校验安装完成后自动覆盖删除同平台旧版文件；
-  - **手动选择任意历史版本**（`isUpdate == false`）：若 `HmmsimInventoryManager` 显示目标 `platform` 目录下已存在该 `packId` 的任意本地文件，**立即阻断并弹窗提示“该平台已安装 vX，请先卸载后再安装所选版本”**（提供一键卸载快捷按钮）。
-- 随后按以下状态表路由（注：`sourceChoose` 固定为 **`true`**）：
+针对目标 `(pack, platform, fileSpec)` 发起下载或更新时，先解析一个有序的下载计划。计划不直接产生副作用；UI 先显示可选的外层版本确认，再依次执行 WebView 阶段，最后才入队。
 
-| 文件/包标志位条件                         | 按钮文案             | 点击后行为                     | 前置 WebView 目标 URL                       | “继续下载”底栏按钮 | 下载任务入队触发条件                                         |
-| :---------------------------------------- | :------------------- | :----------------------------- | :------------------------------------------ | :----------------- | :----------------------------------------------------------- |
-| 全部 5 个特殊标志均为 `false`             | 下载 / 更新 `{size}` | 直接入队后台下载，不弹 WebView | 无                                          | 无                 | 点击即刻以 `(fileUrl, referer)` 入队                         |
-| `noFile == true`                          | 前往下载 / 已撤回    | 打开 `PreDownloadWebSheet`     | `homepage`                                  | 隐藏               | 不入队（纯外部浏览）                                         |
-| `sourceChoose == true`                    | 下载 / 更新 `{size}` | 打开 `PreDownloadWebSheet`     | `fileUrl` 追加参数 `src=choose&fetch=3.1.6` | 隐藏               | 网页触发下载拦截器时，以拦截到的 `(url, cookie, referer, ua)` 入队 |
-| `guidedDownload == true`                  | 下载 / 更新 `{size}` | 打开 `PreDownloadWebSheet`     | `fileUrl.ifBlank { homepage }`              | 隐藏               | 网页触发 `.zip` 下载或 `bcs://startDownload` / `bcs_hint_start_download` 时入队 |
-| `autoOpen == true` 且 `forceView == true` | 查看详情 / 前往      | 打开 `PreDownloadWebSheet`     | `homepage.ifBlank { fileUrl }`              | **隐藏**           | 仅当页面内主动触发上述下载拦截协议时入队                     |
-| 仅 `autoOpen == true`（其余为 `false`）   | 下载 / 更新 `{size}` | 打开 `PreDownloadWebSheet`     | `homepage.ifBlank { fileUrl }`              | **显示**           | 用户点击“继续下载”按钮（以 `fileUrl` 入队），或网页触发下载拦截器 |
+- **`noFile` 纯浏览**：`noFile == true` 时直接全屏浏览 `homepage.ifBlank { fileUrl }`，不要求外部存储权限，不弹版本确认，不进入须知/选源/引导流程；页面内所有下载触发都被消费但不入队。
+- **版本变更确认**：除 `noFile` 外的可下载流程，若 `installMode == INSTALL` 且同 `(packId, platform)` 已有活动本地版本，则在任何 WebView 之前要求确认。确认后继续执行已解析的步骤（入队参数使用 `CHANGE_VERSION`），取消则清空整个计划；不能再直接入队绕过后续页面。一键更新（`UPDATE`）不增加该确认。
+- **顺序解析**：版本确认只包在完整计划外层；其后 `autoOpen` 是最先执行的 WebView 阶段，与文件级标志的旧版单页面优先级无关。
+
+令 `C = file.sourceChoose && prefs.chooseSource`（用户偏好 `chooseSource` 默认 `true`）。下载计划的阶段规则如下：
+
+1. `autoOpen == true` 时先加入一个**全屏须知**阶段，URL 为 `homepage.ifBlank { fileUrl }`。`forceView == false` 时显示“继续下载”按钮；`forceView == true` 时隐藏该按钮，但两种须知页面都接受主文档导航到 `hsroutes:///ui/download/continue` 作为等价的继续操作。`forceView` 仅在 `autoOpen == true` 时有作用。须知页面中的 `DownloadListener`、`.zip` 下载、`bcs://startDownload`、`bcs_hint_start_download` 及重定向到下载的响应全部只消费、不入队；只有内置继续按钮或上述 `hsroutes` 确认链接能推进计划。
+2. 须知确认后（或本来没有须知时）只选一个最终阶段：
+   - `guidedDownload == true`：加入一个**全屏** guided 页面；页面内的下载触发才入队。guided 优先于选源，此时即使 `C == true` 也不再提供选源阶段。
+   - 否则 `C == true`：加入一个**默认半屏**的选源页面（`fileUrl` 追加 `src=choose&fetch=3.1.6`）；页面内的下载触发才入队。
+   - 否则：没有更多阶段，由入队参数直接入队；若计划以须知开头，则在继续/确认之后执行。
+3. 最终 guided/选源页面沿用下载拦截语义：有拦截 URL 时以 `(url, cookie, referer, ua)` 入队；`bcs://startDownload` 无 URL 时回退到 `fileUrl`。关闭任何弹层都清空剩余计划，不回到上一阶段。
+
+`hsroutes:///ui/download/continue` 只在活动须知的主文档导航中消费，不能交给外部应用，也不在 `MainActivity` 中解析为外部深链动作；未知的 `bcs`/`hsroutes` 地址同样不交给外部处理器。修改上述矩阵时需同步更新 `ResolveDownloadActionUseCase` 的纯计划函数与测试。
+
+旧版单页实现中的 `sourceChoose > guidedDownload > autoOpen` 优先级不再是本客户端的行为规范。下表仅作为组合示例：
+
+| 组合 | 计划 |
+| :-- | :-- |
+| `noFile=true`（任意其他标志） | 全屏纯浏览，不弹版本确认、不下载 |
+| 仅 `autoOpen` | 全屏须知 → 继续/确认链接 → 直接入队 |
+| `autoOpen + C` | 全屏须知 → 继续/确认链接 → 半屏选源 → 页面触发入队 |
+| `autoOpen + C` 且 `forceView=true` | 全屏须知（无按钮，确认链接）→ 半屏选源 → 页面触发入队 |
+| `autoOpen + guidedDownload`（不论 `C`、`forceView`） | 全屏须知 → 全屏 guided → 页面触发入队，不显示选源 |
+| 无 `autoOpen`，仅 `C` | 半屏选源 → 页面触发入队 |
+| 无 `autoOpen`，仅 `guidedDownload` | 全屏 guided → 页面触发入队 |
 
 ### 7.2 双轨后台下载调度 (`DownloadScheduler` + `PackTransferExecutor`)
 为满足 Android 15–17 对 `dataSync` 前台服务每 24 小时累计 6 小时硬限额的系统约束，将传输执行器与系统宿主解耦：

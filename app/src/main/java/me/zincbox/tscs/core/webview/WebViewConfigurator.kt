@@ -96,14 +96,16 @@ class WebViewConfigurator @Inject constructor(
     /**
      * Applies the security baseline and scenario-specific settings to [webView].
      *
-     * For [WebViewScenario.PRE_DOWNLOAD], an [OnDownloadIntercepted] callback
-     * must be provided; it will be invoked when the page triggers a download
-     * (via `DownloadListener`, `bcs://startDownload`, or `bcs_hint_start_download`).
+     * For [WebViewScenario.PRE_DOWNLOAD], [onDownloadIntercepted] is supplied only for the
+     * final guided/source-choice page; without it, download triggers are consumed without
+     * enqueueing. [onContinueRequested] is supplied only for an `autoOpen` notice and is
+     * invoked when the page navigates its main frame to [DOWNLOAD_CONTINUE_URL].
      */
     fun configure(
         webView: WebView,
         scenario: WebViewScenario,
         onDownloadIntercepted: OnDownloadIntercepted? = null,
+        onContinueRequested: (() -> Unit)? = null,
         onExternalUrl: ((String) -> Unit)? = null,
         onRenderProcessGone: ((didCrash: Boolean) -> Unit)? = null,
         onPageStarted: ((url: String?) -> Unit)? = null,
@@ -124,7 +126,7 @@ class WebViewConfigurator @Inject constructor(
         }
         applySecurityBaseline(webView)
         applyScenarioSettings(
-            webView, scenario, onDownloadIntercepted, onExternalUrl,
+            webView, scenario, onDownloadIntercepted, onContinueRequested, onExternalUrl,
             loggedRenderProcessGone, onPageStarted, loggedPageFinished, onVisitedHistoryUpdated,
             bulletinJsBridgeCallbacks, ugcChildWindowCallbacks, ugcJsBridgeCallbacks,
         )
@@ -154,16 +156,15 @@ class WebViewConfigurator @Inject constructor(
     // ── Shared helpers ───────────────────────────────────────────────
 
     /**
-     * Returns `true` (and routes to [onExternalUrl]) when [url] has a non-web scheme
-     * such as `mailto:`, `tel:`, `geo:`, `sms:`, etc.  Call this inside
-     * `shouldOverrideUrlLoading` before any scenario-specific logic.
+     * Returns `true` (and routes to [onExternalUrl]) only for an external scheme such as
+     * `mailto:`, `tel:`, `geo:`, `sms:`. Browser-owned URLs and app-internal `bcs`/`hsroutes`
+     * URLs never leave the WebView through this helper.
      */
     private fun handleExternalSchemeIfNeeded(
         url: String,
         onExternalUrl: ((String) -> Unit)?,
     ): Boolean {
-        val scheme = url.toUri().scheme?.lowercase() ?: return false
-        if (scheme in WEB_SCHEMES) return false
+        if (classifyWebUrl(url) != WebUrlAction.EXTERNAL) return false
         onExternalUrl?.invoke(url)
         return true
     }
@@ -222,6 +223,7 @@ class WebViewConfigurator @Inject constructor(
         webView: WebView,
         scenario: WebViewScenario,
         onDownloadIntercepted: OnDownloadIntercepted?,
+        onContinueRequested: (() -> Unit)?,
         onExternalUrl: ((String) -> Unit)?,
         onRenderProcessGone: ((Boolean) -> Unit)?,
         onPageStarted: ((String?) -> Unit)?,
@@ -238,7 +240,7 @@ class WebViewConfigurator @Inject constructor(
                 bulletinJsBridgeCallbacks,
             )
             WebViewScenario.PRE_DOWNLOAD -> configurePreDownload(
-                webView, onDownloadIntercepted, onExternalUrl,
+                webView, onDownloadIntercepted, onContinueRequested, onExternalUrl,
                 onRenderProcessGone, onPageStarted, onPageFinished, onVisitedHistoryUpdated,
             )
             WebViewScenario.UGC_COMMENT -> configureUgcComment(
@@ -298,7 +300,7 @@ class WebViewConfigurator @Inject constructor(
                 isUserGesture: Boolean, resultMsg: android.os.Message,
             ): Boolean {
                 val url = view.hitTestResult.extra
-                if (!url.isNullOrBlank()) {
+                if (!url.isNullOrBlank() && !isAppInternalScheme(url)) {
                     onExternalUrl?.invoke(url)
                 }
                 return false
@@ -312,6 +314,7 @@ class WebViewConfigurator @Inject constructor(
     private fun configurePreDownload(
         webView: WebView,
         onDownloadIntercepted: OnDownloadIntercepted?,
+        onContinueRequested: (() -> Unit)?,
         onExternalUrl: ((String) -> Unit)?,
         onRenderProcessGone: ((Boolean) -> Unit)?,
         onPageStarted: ((String?) -> Unit)?,
@@ -335,31 +338,38 @@ class WebViewConfigurator @Inject constructor(
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url.toString()
 
-                // Non-web schemes (mailto:, tel:, etc.)
-                if (handleExternalSchemeIfNeeded(url, onExternalUrl)) return true
+                return when (classifyWebUrl(url)) {
+                    WebUrlAction.EXTERNAL -> {
+                        onExternalUrl?.invoke(url)
+                        true
+                    }
 
-                // bcs://startDownload protocol
-                if (url.equals("bcs://startDownload", ignoreCase = true) ||
-                    url.equals("bcs://startdownload", ignoreCase = true)
-                ) {
-                    onDownloadIntercepted?.onIntercepted(
-                        url = "", cookie = null,
-                        referer = view.url, userAgent = null,
-                    )
-                    return true
+                    WebUrlAction.START_DOWNLOAD -> {
+                        onDownloadIntercepted?.onIntercepted(
+                            url = "", cookie = null,
+                            referer = view.url, userAgent = null,
+                        )
+                        true
+                    }
+
+                    WebUrlAction.DOWNLOAD_HINT -> {
+                        val cookie = CookieManager.getInstance().getCookie(url)
+                        onDownloadIntercepted?.onIntercepted(
+                            url = url, cookie = cookie,
+                            referer = view.url, userAgent = null,
+                        )
+                        true
+                    }
+
+                    WebUrlAction.CONTINUE_DOWNLOAD -> {
+                        if (request.isForMainFrame) {
+                            onContinueRequested?.invoke()
+                        }
+                        true
+                    }
+
+                    WebUrlAction.LOAD -> false
                 }
-
-                // bcs_hint_start_download URL suffix
-                if (url.contains("bcs_hint_start_download")) {
-                    val cookie = CookieManager.getInstance().getCookie(url)
-                    onDownloadIntercepted?.onIntercepted(
-                        url = url, cookie = cookie,
-                        referer = view.url, userAgent = null,
-                    )
-                    return true
-                }
-
-                return false
             }
 
             @SuppressLint("WebViewClientOnReceivedSslError")
@@ -491,7 +501,6 @@ class WebViewConfigurator @Inject constructor(
  * `onPageStarted`. Pages that do not go through [WebViewConfigurator] must
  * call this themselves.
  */
-private val WEB_SCHEMES = setOf("http", "https", "about", "data", "javascript", "blob")
 
 fun WebView.enforceLightContent() {
     setBackgroundColor(Color.WHITE)

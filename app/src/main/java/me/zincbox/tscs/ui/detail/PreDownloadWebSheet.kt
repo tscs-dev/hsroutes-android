@@ -31,43 +31,55 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import me.zincbox.tscs.R
+import me.zincbox.tscs.core.webview.OnDownloadIntercepted
 import me.zincbox.tscs.core.webview.WebViewConfigurator
 import me.zincbox.tscs.core.webview.WebViewScenario
 import me.zincbox.tscs.core.webview.enforceLightContent
-import me.zincbox.tscs.domain.model.EnqueueParams
+import me.zincbox.tscs.domain.model.WebSheetPresentation
 
 /**
- * Bottom-sheet that hosts a WebView for pre-download interactions:
- * source selection, guided download, autoOpen preview, forceView, or browse-only.
+ * Bottom sheet that hosts a WebView for one pre-download interaction:
+ * an autoOpen notice, a guided download page, a source chooser, or browse-only content.
  *
- * The sheet intercepts download triggers (DownloadListener, `bcs://startDownload`,
- * `bcs_hint_start_download`) and reports them via [onDownloadIntercepted].
+ * Presentation is explicit: [WebSheetPresentation.FULL_SCREEN] opens at the fully-expanded
+ * anchor; [WebSheetPresentation.HALF_SCREEN] opens at the partially-expanded anchor.
  *
- * For [me.zincbox.tscs.domain.model.WebSheetMode.AUTO_OPEN], a "Continue Download" button is shown at the
- * bottom, which triggers [onContinueDownload] with the original `fileUrl`.
- *
- * When [params] is `null`, the sheet operates in browse-only mode (for `noFile`
- * packs): download interception is disabled and no "Continue" button is shown.
+ * The caller controls this stage's policy. Passing [onDownloadIntercepted] enables download
+ * triggers and must only be done for the final guided/source-choice page. Passing
+ * [onContinueRequested] enables the notice-confirmation link and is only used for an
+ * autoOpen notice. With neither callback, triggers and links are safely consumed.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PreDownloadWebSheet(
     url: String,
-    params: EnqueueParams? = null,
-    showContinueButton: Boolean = false,
     configurator: WebViewConfigurator,
-    onDownloadIntercepted: (url: String, cookie: String?, referer: String?, userAgent: String?) -> Unit = { _, _, _, _ -> },
-    onContinueDownload: (EnqueueParams) -> Unit = {},
+    presentation: WebSheetPresentation = WebSheetPresentation.FULL_SCREEN,
+    onDownloadIntercepted: ((url: String, cookie: String?, referer: String?, userAgent: String?) -> Unit)? = null,
+    showContinueButton: Boolean = false,
+    onContinueRequested: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onExternalUrl: (String) -> Unit,
 ) {
     val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden
+        initialValue = SheetValue.Hidden,
+        enabledValues = if (presentation == WebSheetPresentation.FULL_SCREEN) {
+            setOf(SheetValue.Hidden, SheetValue.Expanded)
+        } else {
+            setOf(SheetValue.Hidden, SheetValue.PartiallyExpanded, SheetValue.Expanded)
+        },
+        confirmValueChange = { target ->
+            // onDismissRequest only fires after the hide animation completes. Invalidate the
+            // flow as soon as the sheet starts targeting Hidden so in-flight WebView callbacks
+            // cannot enqueue after the user has started dismissing it.
+            if (target == SheetValue.Hidden) onDismiss()
+            true
+        },
     )
     var webView by remember { mutableStateOf<WebView?>(null) }
     var isLoading by remember { mutableStateOf(true) }
 
-    // Handle back press for WebView navigation
+    // Let the page handle its own in-page history before the sheet handles back as dismiss.
     BackHandler(enabled = webView?.canGoBack() == true) {
         webView?.goBack()
     }
@@ -81,12 +93,10 @@ fun PreDownloadWebSheet(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.navigationBars),
         ) {
-            // Loading indicator
             if (isLoading) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
 
-            // WebView
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -103,36 +113,23 @@ fun PreDownloadWebSheet(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                             )
 
-                            if (params != null) {
-                                configurator.configure(
-                                    webView = this,
-                                    scenario = WebViewScenario.PRE_DOWNLOAD,
-                                    onDownloadIntercepted = { dlUrl, cookie, referer, userAgent ->
-                                        val resolvedUrl = dlUrl.ifBlank { params.entryDownloadUrl }
-                                        onDownloadIntercepted(resolvedUrl, cookie, referer, userAgent)
-                                    },
-                                    onExternalUrl = onExternalUrl,
-                                    onPageStarted = { isLoading = true },
-                                    onPageFinished = { isLoading = false },
-                                    onRenderProcessGone = { _ ->
-                                        webView = null
-                                        isLoading = false
-                                    },
-                                )
-                            } else {
-                                // Browse-only mode (noFile packs): no download interception
-                                configurator.configure(
-                                    webView = this,
-                                    scenario = WebViewScenario.BULLETIN,
-                                    onExternalUrl = onExternalUrl,
-                                    onPageStarted = { isLoading = true },
-                                    onPageFinished = { isLoading = false },
-                                    onRenderProcessGone = { _ ->
-                                        webView = null
-                                        isLoading = false
-                                    },
-                                )
-                            }
+                            configurator.configure(
+                                webView = this,
+                                scenario = WebViewScenario.PRE_DOWNLOAD,
+                                onDownloadIntercepted = onDownloadIntercepted?.let { callback ->
+                                    OnDownloadIntercepted { dlUrl, cookie, referer, userAgent ->
+                                        callback(dlUrl, cookie, referer, userAgent)
+                                    }
+                                },
+                                onContinueRequested = onContinueRequested,
+                                onExternalUrl = onExternalUrl,
+                                onPageStarted = { isLoading = true },
+                                onPageFinished = { isLoading = false },
+                                onRenderProcessGone = { _ ->
+                                    webView = null
+                                    isLoading = false
+                                },
+                            )
 
                             loadUrl(url, extraHeaders)
                             // Factory runs before the view is attached. Chromium
@@ -146,10 +143,9 @@ fun PreDownloadWebSheet(
                 )
             }
 
-            // "Continue Download" button — only for AUTO_OPEN mode
-            if (showContinueButton && params != null) {
+            if (showContinueButton) {
                 Button(
-                    onClick = { onContinueDownload(params) },
+                    onClick = { onContinueRequested?.invoke() },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -159,7 +155,6 @@ fun PreDownloadWebSheet(
             }
         }
 
-        // Clean up WebView on dispose
         DisposableEffect(Unit) {
             onDispose {
                 webView?.apply {

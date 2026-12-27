@@ -3,40 +3,23 @@ package me.zincbox.tscs.domain.usecase
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.Version
 import me.zincbox.tscs.core.database.InstallMode
-import me.zincbox.tscs.core.storage.ParsedLocalFile
 import me.zincbox.tscs.data.dto.CatalogPackageDto
 import me.zincbox.tscs.data.dto.PackFileDto
-import me.zincbox.tscs.data.repository.DevSpec
-import me.zincbox.tscs.domain.model.EnqueueParams
-import me.zincbox.tscs.domain.model.LocalInventory
-import me.zincbox.tscs.domain.model.PackPlatformKey
+import me.zincbox.tscs.domain.model.DownloadPlan
+import me.zincbox.tscs.domain.model.DownloadStep
 import me.zincbox.tscs.domain.model.PreDownloadAction
-import me.zincbox.tscs.domain.model.WebSheetMode
+import me.zincbox.tscs.domain.model.WebSheetPresentation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
-import java.io.File
 
 /**
- * Tests the download pre-routing logic from general-plan §7.1.
- *
- * Since the actual [ResolveDownloadActionUseCase] depends on Android-only
- * classes (StoragePermissionHelper, Hilt-injected singletons), this test
- * validates the pure routing algorithm extracted inline. The logic exactly
- * mirrors the use case implementation.
+ * Exercises the production routing planner directly. The download matrix is intentionally
+ * defined in terms of the ordered plan rather than individual UI modes.
  */
 class ResolveDownloadActionUseCaseTest {
-
-    // ── Mutable test state ────────────────────────────────────────
-
-    private var hasStoragePermission = true
-    private var userChooseSource = true
-    private var inventory = LocalInventory.EMPTY
-    private var devSpec = DevSpec()
-
-    // ── Test fixtures ─────────────────────────────────────────────
 
     private val testPack = CatalogPackageDto(
         identifier = "test_line",
@@ -54,334 +37,240 @@ class ResolveDownloadActionUseCaseTest {
         fileUrl = "https://example.com/download/test.zip",
     )
 
-    @Before
-    fun setUp() {
-        hasStoragePermission = true
-        userChooseSource = true
-        inventory = LocalInventory.EMPTY
-        devSpec = DevSpec()
-    }
-
-    // ── Inline routing logic (mirrors ResolveDownloadActionUseCase) ──
-
-    private fun resolveAction(
-        pack: CatalogPackageDto,
-        file: PackFileDto,
-        platform: GamePlatform,
+    private fun resolve(
+        file: PackFileDto = testFile,
+        platform: GamePlatform = GamePlatform.HMMSIM,
         installMode: InstallMode = InstallMode.INSTALL,
         autoOpen: Boolean = false,
-    ): PreDownloadAction {
-        if (!hasStoragePermission) throw StorageNotGrantedException()
+        homepage: String = "https://example.com/home",
+        installedVersion: Version? = null,
+        throttleValue: Int = 0,
+        userChooseSource: Boolean = true,
+    ): PreDownloadAction = buildPreDownloadAction(
+        pack = testPack,
+        file = file,
+        platform = platform,
+        installMode = installMode,
+        autoOpen = autoOpen,
+        homepage = homepage,
+        installedVersion = installedVersion,
+        throttleValue = throttleValue,
+        userChooseSource = userChooseSource,
+    )
 
-        if (installMode == InstallMode.INSTALL) {
-            val key = PackPlatformKey(pack.identifier, platform)
-            val active = inventory.activeVersions[key]
-            if (active != null) {
-                val changeParams = EnqueueParams(
-                    packId = pack.identifier,
-                    platform = platform,
-                    authorEmail = pack.uploader,
-                    targetVersion = file.version,
-                    installMode = InstallMode.CHANGE_VERSION,
-                    titleLo = pack.nameLo,
-                    titleEn = pack.nameEn,
-                    thumbnailUrl = pack.thumbnail,
-                    entryDownloadUrl = file.fileUrl,
-                    referer = file.referer,
-                    throttleValue = devSpec.throttleValue,
-                )
-                return PreDownloadAction.ConfirmVersionChange(
-                    packId = pack.identifier,
-                    platform = platform,
-                    installedVersion = active.version,
-                    targetVersion = file.version,
-                    params = changeParams,
-                )
-            }
-        }
-
-        val params = EnqueueParams(
-            packId = pack.identifier,
-            platform = platform,
-            authorEmail = pack.uploader,
-            targetVersion = file.version,
-            installMode = installMode,
-            titleLo = pack.nameLo,
-            titleEn = pack.nameEn,
-            thumbnailUrl = pack.thumbnail,
-            entryDownloadUrl = file.fileUrl,
-            referer = file.referer,
-            throttleValue = devSpec.throttleValue,
-        )
-
-        if (file.noFile) return PreDownloadAction.BrowseOnly(file.fileUrl)
-
-        if (file.sourceChoose && userChooseSource) {
-            val sep = if ('?' in file.fileUrl) "&" else "?"
-            return PreDownloadAction.ShowWebSheet(
-                url = "${file.fileUrl}${sep}src=choose&fetch=3.1.6",
-                mode = WebSheetMode.SOURCE_CHOOSE,
-                params = params,
-                showContinueButton = false,
-            )
-        }
-
-        if (file.guidedDownload) {
-            return PreDownloadAction.ShowWebSheet(
-                url = file.fileUrl,
-                mode = WebSheetMode.GUIDED_DOWNLOAD,
-                params = params,
-                showContinueButton = false,
-            )
-        }
-
-        if (autoOpen && file.forceView) {
-            return PreDownloadAction.ShowWebSheet(
-                url = file.fileUrl,
-                mode = WebSheetMode.FORCE_VIEW,
-                params = params,
-                showContinueButton = false,
-            )
-        }
-
-        if (autoOpen) {
-            return PreDownloadAction.ShowWebSheet(
-                url = file.fileUrl,
-                mode = WebSheetMode.AUTO_OPEN,
-                params = params,
-                showContinueButton = true,
-            )
-        }
-
-        return PreDownloadAction.DirectEnqueue(params)
-    }
-
-    // ── Permission guard ──────────────────────────────────────────
-
-    @Test(expected = StorageNotGrantedException::class)
-    fun `throws when storage permission not granted`() {
-        hasStoragePermission = false
-        resolveAction(testPack, testFile, GamePlatform.HMMSIM)
-    }
-
-    // ── Version conflict ──────────────────────────────────────────
+    private fun PreDownloadAction.downloadPlan(): DownloadPlan =
+        (this as PreDownloadAction.Download).plan
 
     @Test
-    fun `prompts version change when same packId already installed`() {
-        val existingFile = ParsedLocalFile.ManagedBcs(
-            file = File("/Hmmsim/test.zip"),
-            platform = GamePlatform.HMMSIM,
-            packId = "test_line",
-            version = Version("0.9.0"),
-            sizeBytes = 1000,
-            lastModifiedMillis = System.currentTimeMillis(),
-        )
-        inventory = LocalInventory(
-            allFiles = listOf(existingFile),
-            bcsGrouped = mapOf(PackPlatformKey("test_line", GamePlatform.HMMSIM) to listOf(existingFile)),
-            activeVersions = mapOf(PackPlatformKey("test_line", GamePlatform.HMMSIM) to existingFile),
-            switchedRoutes = emptyList(),
-            unmanagedFiles = emptyList(),
+    fun `noFile is browse only and overrides every download stage and version confirmation`() {
+        val file = testFile.copy(
+            noFile = true,
+            sourceChoose = true,
+            guidedDownload = true,
+            forceView = true,
         )
 
-        val result = resolveAction(testPack, testFile, GamePlatform.HMMSIM)
-        assertTrue(result is PreDownloadAction.ConfirmVersionChange)
-        val confirm = result as PreDownloadAction.ConfirmVersionChange
-        assertEquals("test_line", confirm.packId)
-        assertEquals(GamePlatform.HMMSIM, confirm.platform)
-        assertEquals(Version("0.9.0"), confirm.installedVersion)
-        assertEquals("1.0.0", confirm.targetVersion)
-        assertEquals(InstallMode.CHANGE_VERSION, confirm.params.installMode)
-    }
-
-    @Test
-    fun `allows update even when already installed`() {
-        val existingFile = ParsedLocalFile.ManagedBcs(
-            file = File("/Hmmsim/test.zip"),
-            platform = GamePlatform.HMMSIM,
-            packId = "test_line",
-            version = Version("0.9.0"),
-            sizeBytes = 1000,
-            lastModifiedMillis = System.currentTimeMillis(),
-        )
-        inventory = LocalInventory(
-            allFiles = listOf(existingFile),
-            bcsGrouped = mapOf(PackPlatformKey("test_line", GamePlatform.HMMSIM) to listOf(existingFile)),
-            activeVersions = mapOf(PackPlatformKey("test_line", GamePlatform.HMMSIM) to existingFile),
-            switchedRoutes = emptyList(),
-            unmanagedFiles = emptyList(),
+        val result = resolve(
+            file = file,
+            autoOpen = true,
+            homepage = "",
+            installedVersion = Version("0.9.0"),
         )
 
-        val result = resolveAction(testPack, testFile, GamePlatform.HMMSIM, installMode = InstallMode.UPDATE)
-        assertFalse(result is PreDownloadAction.ConfirmVersionChange)
-    }
-
-    @Test
-    fun `different platform does not conflict`() {
-        val existingFile = ParsedLocalFile.ManagedBcs(
-            file = File("/Hmmsim/test.zip"),
-            platform = GamePlatform.HMMSIM,
-            packId = "test_line",
-            version = Version("0.9.0"),
-            sizeBytes = 1000,
-            lastModifiedMillis = System.currentTimeMillis(),
-        )
-        inventory = LocalInventory(
-            allFiles = listOf(existingFile),
-            bcsGrouped = mapOf(PackPlatformKey("test_line", GamePlatform.HMMSIM) to listOf(existingFile)),
-            activeVersions = mapOf(PackPlatformKey("test_line", GamePlatform.HMMSIM) to existingFile),
-            switchedRoutes = emptyList(),
-            unmanagedFiles = emptyList(),
-        )
-
-        val file = testFile.copy(platform = "hmmsimlegacy", sourceChoose = false)
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM_LEGACY)
-        assertTrue("Different platform should not block", result is PreDownloadAction.DirectEnqueue)
-    }
-
-    // ── Flag-based routing ────────────────────────────────────────
-
-    @Test
-    fun `all flags false produces DirectEnqueue`() {
-        val file = testFile.copy(sourceChoose = false)
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM)
-        assertTrue(result is PreDownloadAction.DirectEnqueue)
-        val enqueue = result as PreDownloadAction.DirectEnqueue
-        assertEquals("test_line", enqueue.params.packId)
-        assertEquals(GamePlatform.HMMSIM, enqueue.params.platform)
-        assertEquals("1.0.0", enqueue.params.targetVersion)
-        assertEquals("author@test.com", enqueue.params.authorEmail)
-    }
-
-    @Test
-    fun `noFile produces BrowseOnly`() {
-        val file = testFile.copy(noFile = true)
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM)
         assertTrue(result is PreDownloadAction.BrowseOnly)
+        assertEquals(
+            "https://example.com/download/test.zip",
+            (result as PreDownloadAction.BrowseOnly).homepageUrl,
+        )
     }
 
     @Test
-    fun `sourceChoose with user pref on produces SOURCE_CHOOSE`() {
-        userChooseSource = true
-        val result = resolveAction(testPack, testFile, GamePlatform.HMMSIM)
-        assertTrue(result is PreDownloadAction.ShowWebSheet)
-        val sheet = result as PreDownloadAction.ShowWebSheet
-        assertEquals(WebSheetMode.SOURCE_CHOOSE, sheet.mode)
-        assertTrue(sheet.url.contains("src=choose"))
-        assertTrue(sheet.url.contains("fetch=3.1.6"))
-        assertFalse(sheet.showContinueButton)
+    fun `noFile prefers the homepage when available`() {
+        val result = resolve(file = testFile.copy(noFile = true), homepage = "https://example.com/notice")
+
+        assertEquals(
+            "https://example.com/notice",
+            (result as PreDownloadAction.BrowseOnly).homepageUrl,
+        )
     }
 
     @Test
-    fun `sourceChoose with user pref off falls through`() {
-        userChooseSource = false
-        val result = resolveAction(testPack, testFile, GamePlatform.HMMSIM)
-        assertTrue(result is PreDownloadAction.DirectEnqueue)
+    fun `all false flags enqueue directly with the original params`() {
+        val result = resolve(file = testFile.copy(sourceChoose = false))
+
+        val plan = result.downloadPlan()
+        assertNull(plan.confirmation)
+        assertTrue(plan.steps.isEmpty())
+        assertEquals("test_line", plan.params.packId)
+        assertEquals(GamePlatform.HMMSIM, plan.params.platform)
+        assertEquals("1.0.0", plan.params.targetVersion)
+        assertEquals("author@test.com", plan.params.authorEmail)
+        assertEquals(InstallMode.INSTALL, plan.params.installMode)
     }
 
     @Test
-    fun `guidedDownload produces GUIDED_DOWNLOAD`() {
-        val file = testFile.copy(sourceChoose = false, guidedDownload = true)
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM)
-        assertTrue(result is PreDownloadAction.ShowWebSheet)
-        assertEquals(WebSheetMode.GUIDED_DOWNLOAD, (result as PreDownloadAction.ShowWebSheet).mode)
-        assertFalse(result.showContinueButton)
+    fun `installed version adds an outer confirmation but keeps the resolved flow`() {
+        val result = resolve(
+            file = testFile.copy(sourceChoose = true),
+            autoOpen = true,
+            installedVersion = Version("0.9.0"),
+        )
+
+        val plan = result.downloadPlan()
+        val confirmation = plan.confirmation
+        assertTrue(confirmation != null)
+        assertEquals("test_line", confirmation!!.packId)
+        assertEquals(GamePlatform.HMMSIM, confirmation.platform)
+        assertEquals(Version("0.9.0"), confirmation.installedVersion)
+        assertEquals("1.0.0", confirmation.targetVersion)
+        assertEquals(InstallMode.CHANGE_VERSION, plan.params.installMode)
+        assertEquals(2, plan.steps.size)
+        assertTrue(plan.steps[0] is DownloadStep.Notice)
+        assertTrue(plan.steps[1] is DownloadStep.SourceChoose)
     }
 
     @Test
-    fun `autoOpen plus forceView produces FORCE_VIEW`() {
-        val file = testFile.copy(sourceChoose = false, forceView = true)
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM, autoOpen = true)
-        assertTrue(result is PreDownloadAction.ShowWebSheet)
-        assertEquals(WebSheetMode.FORCE_VIEW, (result as PreDownloadAction.ShowWebSheet).mode)
-        assertFalse(result.showContinueButton)
+    fun `update mode never adds a version confirmation`() {
+        val result = resolve(
+            file = testFile.copy(sourceChoose = false),
+            installMode = InstallMode.UPDATE,
+            installedVersion = Version("0.9.0"),
+        )
+
+        val plan = result.downloadPlan()
+        assertNull(plan.confirmation)
+        assertEquals(InstallMode.UPDATE, plan.params.installMode)
     }
 
     @Test
-    fun `autoOpen only produces AUTO_OPEN with continue button`() {
-        val file = testFile.copy(sourceChoose = false)
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM, autoOpen = true)
-        assertTrue(result is PreDownloadAction.ShowWebSheet)
-        val sheet = result as PreDownloadAction.ShowWebSheet
-        assertEquals(WebSheetMode.AUTO_OPEN, sheet.mode)
-        assertTrue(sheet.showContinueButton)
-    }
+    fun `sourceChoose with preference on is a half screen page that accepts downloads`() {
+        val step = resolve().downloadPlan().steps.single()
 
-    // ── DevSpec throttle propagation ──────────────────────────────
-
-    @Test
-    fun `throttleValue propagated to EnqueueParams`() {
-        devSpec = DevSpec(throttleValue = 42)
-        val file = testFile.copy(sourceChoose = false)
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM)
-        assertTrue(result is PreDownloadAction.DirectEnqueue)
-        assertEquals(42, (result as PreDownloadAction.DirectEnqueue).params.throttleValue)
+        assertTrue(step is DownloadStep.SourceChoose)
+        assertTrue(step.url.contains("src=choose"))
+        assertTrue(step.url.contains("fetch=3.1.6"))
+        assertEquals(WebSheetPresentation.HALF_SCREEN, step.presentation)
+        assertTrue(step.acceptsDownloadTriggers)
+        assertFalse(step.acceptsContinueLink)
     }
 
     @Test
-    fun `negative throttleValue propagated for ban simulation`() {
-        devSpec = DevSpec(throttleValue = -1)
-        val file = testFile.copy(sourceChoose = false)
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM)
-        assertTrue(result is PreDownloadAction.DirectEnqueue)
-        assertEquals(-1, (result as PreDownloadAction.DirectEnqueue).params.throttleValue)
-    }
+    fun `sourceChoose with preference off falls through to direct enqueue`() {
+        val plan = resolve(userChooseSource = false).downloadPlan()
 
-    // ── Priority ordering ─────────────────────────────────────────
-
-    @Test
-    fun `noFile takes priority over sourceChoose`() {
-        val file = testFile.copy(noFile = true, sourceChoose = true)
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM)
-        assertTrue(result is PreDownloadAction.BrowseOnly)
+        assertTrue(plan.steps.isEmpty())
     }
 
     @Test
-    fun `sourceChoose takes priority over guidedDownload`() {
-        userChooseSource = true
+    fun `guided is full screen and takes priority over sourceChoose`() {
         val file = testFile.copy(sourceChoose = true, guidedDownload = true)
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM)
-        assertTrue(result is PreDownloadAction.ShowWebSheet)
-        assertEquals(WebSheetMode.SOURCE_CHOOSE, (result as PreDownloadAction.ShowWebSheet).mode)
+        val step = resolve(file = file, userChooseSource = true).downloadPlan().steps.single()
+
+        assertTrue(step is DownloadStep.GuidedDownload)
+        assertEquals(WebSheetPresentation.FULL_SCREEN, step.presentation)
+        assertTrue(step.acceptsDownloadTriggers)
+        assertFalse(step.acceptsContinueLink)
     }
 
     @Test
-    fun `guidedDownload takes priority over autoOpen`() {
-        val file = testFile.copy(sourceChoose = false, guidedDownload = true)
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM, autoOpen = true)
-        assertTrue(result is PreDownloadAction.ShowWebSheet)
-        assertEquals(WebSheetMode.GUIDED_DOWNLOAD, (result as PreDownloadAction.ShowWebSheet).mode)
-    }
+    fun `guided falls back to homepage when fileUrl is blank`() {
+        val file = testFile.copy(sourceChoose = false, guidedDownload = true, fileUrl = "")
 
-    // ── URL separator ─────────────────────────────────────────────
+        val step = resolve(file = file, homepage = "https://example.com/home").downloadPlan().steps.single()
 
-    @Test
-    fun `sourceChoose uses question mark separator for plain URL`() {
-        userChooseSource = true
-        val result = resolveAction(testPack, testFile, GamePlatform.HMMSIM)
-        val url = (result as PreDownloadAction.ShowWebSheet).url
-        assertTrue(url.contains("?src=choose"))
+        assertEquals("https://example.com/home", step.url)
     }
 
     @Test
-    fun `sourceChoose uses ampersand separator when URL already has query`() {
-        userChooseSource = true
-        val file = testFile.copy(fileUrl = "https://example.com/dl?id=123")
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM)
-        val url = (result as PreDownloadAction.ShowWebSheet).url
-        assertTrue(url.contains("&src=choose"))
+    fun `autoOpen prepends a full screen notice before sourceChoose`() {
+        val steps = resolve(autoOpen = true).downloadPlan().steps
+
+        assertEquals(2, steps.size)
+        val notice = steps[0] as DownloadStep.Notice
+        assertEquals("https://example.com/home", notice.url)
+        assertEquals(WebSheetPresentation.FULL_SCREEN, notice.presentation)
+        assertTrue(notice.showContinueButton)
+        assertTrue(notice.acceptsContinueLink)
+        assertFalse(notice.acceptsDownloadTriggers)
+        assertTrue(steps[1] is DownloadStep.SourceChoose)
     }
 
-    // ── HL platform scenario ──────────────────────────────────────
+    @Test
+    fun `forceView only hides the continue button and keeps the notice confirmation semantics`() {
+        val file = testFile.copy(sourceChoose = false, forceView = true)
+
+        val steps = resolve(file = file, autoOpen = true).downloadPlan().steps
+
+        val notice = steps.single() as DownloadStep.Notice
+        assertFalse(notice.showContinueButton)
+        assertTrue(notice.acceptsContinueLink)
+        assertFalse(notice.acceptsDownloadTriggers)
+    }
 
     @Test
-    fun `HL platform produces correct platform in params`() {
+    fun `forceView without autoOpen has no effect`() {
+        val file = testFile.copy(sourceChoose = false, forceView = true)
+
+        val plan = resolve(file = file, autoOpen = false).downloadPlan()
+
+        assertTrue(plan.steps.isEmpty())
+    }
+
+    @Test
+    fun `autoOpen comes before guided and does not add a source choice`() {
+        val file = testFile.copy(sourceChoose = true, guidedDownload = true, forceView = true)
+
+        val steps = resolve(file = file, autoOpen = true).downloadPlan().steps
+
+        assertEquals(2, steps.size)
+        assertTrue(steps[0] is DownloadStep.Notice)
+        assertFalse((steps[0] as DownloadStep.Notice).showContinueButton)
+        assertTrue(steps[1] is DownloadStep.GuidedDownload)
+    }
+
+    @Test
+    fun `autoOpen with preference off and no guided stage only shows the notice`() {
+        val steps = resolve(autoOpen = true, userChooseSource = false).downloadPlan().steps
+
+        assertEquals(1, steps.size)
+        assertTrue(steps.single() is DownloadStep.Notice)
+    }
+
+    @Test
+    fun `autoOpen notice falls back to fileUrl when homepage is blank`() {
+        val notice = resolve(autoOpen = true, homepage = "").downloadPlan().steps.first() as DownloadStep.Notice
+
+        assertEquals("https://example.com/download/test.zip", notice.url)
+    }
+
+    @Test
+    fun `sourceChoose adds the correct query separator`() {
+        val plain = testFile.copy(fileUrl = "https://example.com/download/test.zip")
+        val withQuery = testFile.copy(fileUrl = "https://example.com/dl?id=123")
+
+        assertTrue(resolve(file = plain).downloadPlan().steps.single().url.contains("?src=choose"))
+        assertTrue(resolve(file = withQuery).downloadPlan().steps.single().url.contains("&src=choose"))
+    }
+
+    @Test
+    fun `throttle and platform are propagated to enqueue params`() {
         val file = PackFileDto(
-            platform = "hmmsimlegacy", version = "2.0.1", size = "140 MB",
-            fileUrl = "https://example.com/hl.zip", sourceChoose = false,
+            platform = "hmmsimlegacy",
+            version = "2.0.1",
+            size = "140 MB",
+            fileUrl = "https://example.com/hl.zip",
+            sourceChoose = false,
         )
-        val result = resolveAction(testPack, file, GamePlatform.HMMSIM_LEGACY)
-        assertTrue(result is PreDownloadAction.DirectEnqueue)
-        assertEquals(GamePlatform.HMMSIM_LEGACY, (result as PreDownloadAction.DirectEnqueue).params.platform)
+
+        val plan = resolve(
+            file = file,
+            platform = GamePlatform.HMMSIM_LEGACY,
+            throttleValue = -1,
+            installMode = InstallMode.UPDATE,
+        ).downloadPlan()
+
+        assertEquals(-1, plan.params.throttleValue)
+        assertEquals(GamePlatform.HMMSIM_LEGACY, plan.params.platform)
+        assertEquals(InstallMode.UPDATE, plan.params.installMode)
     }
 }
