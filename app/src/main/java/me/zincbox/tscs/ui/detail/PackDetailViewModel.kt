@@ -213,7 +213,7 @@ class PackDetailViewModel @Inject constructor(
             preferEnglish = english,
             homepage = detail?.homepage ?: "",
             autoOpen = detail?.autoOpen ?: false,
-            disallowSwitchTrain = detail?.disallowSwitchTrain ?: false,
+            disallowSwitchTrain = pack?.disallowSwitchTrain == true,
             isOffline = catalog.isOfflineSnapshot,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PackDetailUiState())

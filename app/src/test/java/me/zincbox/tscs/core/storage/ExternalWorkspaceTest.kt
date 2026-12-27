@@ -31,20 +31,14 @@ class ExternalWorkspaceTest {
     }
 
     @Test
-    fun `fallback copy path works across directories`() {
+    fun `production fallback copy syncs an open descriptor and then renames`() {
         val srcDir = tempFolder.newFolder("src")
         val dstDir = tempFolder.newFolder("dst")
         val source = File(srcDir, "data.zip").apply { writeText("payload-content") }
         val target = File(dstDir, "data.zip")
 
-        // Simulate the fallback copy → rename → delete path
         val tmp = File(dstDir, "${target.name}.tmp")
-        source.inputStream().use { input ->
-            tmp.outputStream().use { output ->
-                input.copyTo(output)
-                output.flush()
-            }
-        }
+        copyFileAndSync(source, tmp)
         assertTrue(tmp.renameTo(target))
         source.delete()
 

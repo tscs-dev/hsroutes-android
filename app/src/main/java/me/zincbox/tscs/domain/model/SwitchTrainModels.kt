@@ -21,7 +21,17 @@ data class LocalPackInfo(
     val isValidPackForTrainSwitching: Boolean,
     /** Sorted train folder names from ZipInspectionCache. */
     val trainFolders: List<String>,
-)
+    /** Remote author/catalog flag; disallows using this pack in either workshop role. */
+    val disallowSwitchTrain: Boolean = false,
+) {
+    /** True when this pack can be selected as the base route. */
+    val isEligibleRoute: Boolean
+        get() = canSwitchTrain && !disallowSwitchTrain
+
+    /** True when this pack can be selected as a train source. */
+    val isEligibleTrainSource: Boolean
+        get() = !disallowSwitchTrain && isValidPackForTrainSwitching && trainFolders.isNotEmpty()
+}
 
 /** Result of the train-switch operation. */
 sealed class SwitchResult {

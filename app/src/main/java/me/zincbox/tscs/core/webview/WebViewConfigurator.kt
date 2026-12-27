@@ -344,14 +344,6 @@ class WebViewConfigurator @Inject constructor(
                         true
                     }
 
-                    WebUrlAction.START_DOWNLOAD -> {
-                        onDownloadIntercepted?.onIntercepted(
-                            url = "", cookie = null,
-                            referer = view.url, userAgent = null,
-                        )
-                        true
-                    }
-
                     WebUrlAction.DOWNLOAD_HINT -> {
                         val cookie = CookieManager.getInstance().getCookie(url)
                         onDownloadIntercepted?.onIntercepted(

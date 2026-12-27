@@ -108,6 +108,11 @@ class DownloadNotificationManager @Inject constructor(
      */
     fun notifyResult(packId: String, platform: String, notification: Notification) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        // This method is only called after the current attempt has committed a terminal
+        // success/failure, so it owns the shared progress notification. Clear the manual
+        // progress notification that can remain when setForeground failed, then post the
+        // independently tagged result notification.
+        nm.cancel(notificationIdFor(packId, platform))
         nm.notify("download_result:$packId:$platform", RESULT_NOTIF_ID, notification)
     }
 

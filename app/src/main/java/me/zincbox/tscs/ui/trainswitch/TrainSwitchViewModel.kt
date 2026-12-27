@@ -1,8 +1,10 @@
 package me.zincbox.tscs.ui.trainswitch
 
+import android.content.Context
 import android.os.StatFs
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import me.zincbox.tscs.R
 import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.common.Version
 import me.zincbox.tscs.core.common.chooseBilingual
@@ -28,10 +31,12 @@ import me.zincbox.tscs.domain.model.LocalPackInfo
 import me.zincbox.tscs.domain.model.SwitchResult
 import me.zincbox.tscs.domain.model.TrainSwitchUiState
 import me.zincbox.tscs.domain.usecase.TrainSwitchEngine
+import me.zincbox.tscs.domain.usecase.TrainSwitchNotAllowedException
 import javax.inject.Inject
 
 @HiltViewModel
 class TrainSwitchViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val inventoryManager: HmmsimInventoryManager,
     private val inspectionCache: ZipInspectionCache,
     private val catalogRepo: CatalogRepository,
@@ -75,7 +80,11 @@ class TrainSwitchViewModel @Inject constructor(
             _state.update { it.copy(h2Packs = packs, isLoadingPacks = false) }
 
             if (preSelectedRoutePackId != null) {
-                val preSelected = packs.find { it.packId == preSelectedRoutePackId && it.canSwitchTrain }
+                val preSelected = packs.find {
+                    it.packId == preSelectedRoutePackId &&
+                        it.isEligibleRoute &&
+                        !isCatalogDisallowed(it.packId)
+                }
                 if (preSelected != null) {
                     _state.update { it.copy(selectedRoutePack = preSelected, step = 2) }
                 }
@@ -107,6 +116,7 @@ class TrainSwitchViewModel @Inject constructor(
             canSwitchTrain = inspected?.canSwitchTrain ?: false,
             isValidPackForTrainSwitching = inspected?.isValidHmmsimBvePack ?: false,
             trainFolders = inspected?.trainFolders ?: emptyList(),
+            disallowSwitchTrain = catalogPack?.disallowSwitchTrain == true,
         )
     }
 
@@ -133,14 +143,17 @@ class TrainSwitchViewModel @Inject constructor(
             canSwitchTrain = inspected?.canSwitchTrain ?: false,
             isValidPackForTrainSwitching = inspected?.isValidHmmsimBvePack ?: false,
             trainFolders = inspected?.trainFolders ?: emptyList(),
+            disallowSwitchTrain = catalogPack?.disallowSwitchTrain == true,
         )
     }
 
     fun selectRoutePack(pack: LocalPackInfo) {
+        if (!pack.isEligibleRoute || isCatalogDisallowed(pack.packId)) return
         _state.update { it.copy(selectedRoutePack = pack) }
     }
 
     fun selectTrainPack(pack: LocalPackInfo) {
+        if (!pack.isEligibleTrainSource || isCatalogDisallowed(pack.packId)) return
         _state.update {
             it.copy(
                 selectedTrainPack = pack,
@@ -170,6 +183,22 @@ class TrainSwitchViewModel @Inject constructor(
         val trainPack = current.selectedTrainPack ?: return
         val trains = current.selectedTrains.toList().sorted()
         if (trains.isEmpty()) return
+        if (!routePack.isEligibleRoute ||
+            !trainPack.isEligibleTrainSource ||
+            isCatalogDisallowed(routePack.packId) ||
+            isCatalogDisallowed(trainPack.packId)
+        ) {
+            _state.update {
+                it.copy(
+                    step = 4,
+                    isRunning = false,
+                    result = SwitchResult.Error(
+                        appContext.getString(R.string.train_switch_badge_unsupported)
+                    ),
+                )
+            }
+            return
+        }
 
         // Check available storage
         val hmmsimDir = workspace.getHmmsimDir()
@@ -200,6 +229,7 @@ class TrainSwitchViewModel @Inject constructor(
                     trainPackFile = trainPack.file,
                     selectedTrains = trains,
                     routePackId = routePack.packId,
+                    trainPackId = trainPack.packId,
                     onProgress = { progress ->
                         _state.update { it.copy(progress = progress) }
                     },
@@ -211,7 +241,12 @@ class TrainSwitchViewModel @Inject constructor(
                     },
                     onFailure = { e ->
                         _state.update {
-                            it.copy(result = SwitchResult.Error(e.toUserFriendlyString()))
+                            val message = if (e is TrainSwitchNotAllowedException) {
+                                appContext.getString(R.string.train_switch_badge_unsupported)
+                            } else {
+                                e.toUserFriendlyString()
+                            }
+                            it.copy(result = SwitchResult.Error(message))
                         }
                     },
                 )
@@ -242,4 +277,7 @@ class TrainSwitchViewModel @Inject constructor(
     override fun onCleared() {
         switchJob?.cancel()
     }
+
+    private fun isCatalogDisallowed(packId: String): Boolean =
+        catalogRepo.state.value.packages[packId]?.disallowSwitchTrain == true
 }

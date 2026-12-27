@@ -3,6 +3,7 @@ package me.zincbox.tscs
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -138,7 +139,13 @@ class MainActivity : ComponentActivity() {
 
         // ACTION_SEND with EXTRA_STREAM → ZIP import
         if (action == Intent.ACTION_SEND) {
-            val streamUri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            val streamUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                // EXTRA_STREAM comes from an exported activity and is not type-guaranteed.
+                // Read it as Any? and safely reject values that are not a Uri.
+                intent.extras?.get(Intent.EXTRA_STREAM) as? Uri
+            }
             if (streamUri != null) return PendingAction.ImportZip(streamUri)
         }
 

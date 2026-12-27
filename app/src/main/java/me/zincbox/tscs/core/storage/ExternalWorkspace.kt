@@ -114,15 +114,7 @@ class ExternalWorkspace @Inject constructor(
         log.debug("renameTo failed, falling back to copy+rename: {}", target.absolutePath)
         val tmp = File(target.parentFile, "${target.name}.tmp")
         try {
-            BufferedInputStream(FileInputStream(source)).use { input ->
-                FileOutputStream(tmp).use { fos ->
-                    BufferedOutputStream(fos).use { output ->
-                        input.copyTo(output, bufferSize = 65536)
-                        output.flush()
-                    }
-                    fos.fd.sync()
-                }
-            }
+            copyFileAndSync(source, tmp)
             if (!tmp.renameTo(target)) {
                 throw IOException("Failed to rename tmp to target: $target")
             }
@@ -130,6 +122,24 @@ class ExternalWorkspace @Inject constructor(
         } catch (e: Exception) {
             tmp.delete()
             throw e
+        }
+    }
+}
+
+/**
+ * Copy [source] into [target] and fsync it while both streams are still open.
+ * Kept top-level so the production fallback path can be tested directly without Android APIs.
+ */
+internal fun copyFileAndSync(source: File, target: File) {
+    BufferedInputStream(FileInputStream(source)).use { input ->
+        FileOutputStream(target).use { fos ->
+            BufferedOutputStream(fos).use { output ->
+                input.copyTo(output, bufferSize = 65536)
+                output.flush()
+                // BufferedOutputStream must flush first, but the FileDescriptor has to remain
+                // open here: fsync on an already-closed fd fails on Android.
+                fos.fd.sync()
+            }
         }
     }
 }

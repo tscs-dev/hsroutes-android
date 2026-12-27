@@ -8,6 +8,7 @@ import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.storage.ExternalWorkspace
 import me.zincbox.tscs.core.storage.FilenameCodec
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
+import me.zincbox.tscs.data.repository.CatalogRepository
 import me.zincbox.tscs.data.telemetry.RemovalReason
 import me.zincbox.tscs.data.telemetry.Telemetry
 import java.io.BufferedOutputStream
@@ -21,6 +22,9 @@ import java.util.zip.ZipOutputStream
 import javax.inject.Inject
 
 private const val ROUTE_PREFIX = "railway/route/"
+
+/** The remote catalog forbids using one of the selected packs for train switching. */
+class TrainSwitchNotAllowedException : IllegalStateException("Train switching is not supported for this pack")
 
 internal fun normalizeEntryPath(entryName: String): String =
     entryName.trim(' ', '/', '\\').replace('\\', '/')
@@ -50,6 +54,7 @@ class TrainSwitchEngine @Inject constructor(
     private val workspace: ExternalWorkspace,
     private val inventoryManager: HmmsimInventoryManager,
     private val telemetry: Telemetry,
+    private val catalogRepository: CatalogRepository,
 ) {
     private val log = AppLog.logger<TrainSwitchEngine>()
 
@@ -109,6 +114,7 @@ class TrainSwitchEngine @Inject constructor(
      * @param trainPackFile The train source pack ZIP (can be the same as routePackFile).
      * @param selectedTrains Sorted list of train folder names to include.
      * @param routePackId The pack identifier for the BCS filename encoding.
+     * @param trainPackId The selected train source pack identifier, used for remote eligibility.
      * @param onProgress Called on each entry processed.
      * @return [Result.success] with the final file, or [Result.failure] on error.
      */
@@ -117,8 +123,16 @@ class TrainSwitchEngine @Inject constructor(
         trainPackFile: File,
         selectedTrains: List<String>,
         routePackId: String,
+        trainPackId: String,
         onProgress: (Progress) -> Unit,
     ): Result<File> = withContext(Dispatchers.IO) {
+        val catalogPackages = catalogRepository.state.value.packages
+        if (catalogPackages[routePackId]?.disallowSwitchTrain == true ||
+            catalogPackages[trainPackId]?.disallowSwitchTrain == true
+        ) {
+            log.warn("Train switch blocked by catalog: routePack={}, trainPack={}", routePackId, trainPackId)
+            return@withContext Result.failure(TrainSwitchNotAllowedException())
+        }
         val partFile = File(workspace.getTempDir(), "switch_${UUID.randomUUID()}.zip.part")
         try {
             workspace.ensureDirectories()

@@ -63,7 +63,7 @@ class CacheManagementViewModel @Inject constructor(
     private val downloadRepository: DownloadRepository,
     private val workspace: ExternalWorkspace,
     private val logUploader: DiagnosticLogUploader,
-    catalogRepository: CatalogRepository,
+    private val catalogRepository: CatalogRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(CacheUiState())
@@ -117,7 +117,7 @@ class CacheManagementViewModel @Inject constructor(
 
     fun clearCatalogSnapshot() {
         viewModelScope.launch {
-            catalogSnapshotCache.clear()
+            catalogRepository.clearSnapshotCache()
             refreshSizesSilent()
         }
     }

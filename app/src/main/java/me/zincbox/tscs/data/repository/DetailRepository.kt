@@ -8,9 +8,10 @@ import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.data.dto.PackDetailResponse
 import me.zincbox.tscs.data.dto.UploaderDetailResponse
 import me.zincbox.tscs.di.CatalogHttpClient
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.net.URLEncoder
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -43,8 +44,10 @@ class DetailRepository @Inject constructor(
                 }
 
             try {
+                val url = buildDetailUrl(apiUrl, "packages", identifier)
+                    ?: return@withContext Result.failure(IllegalArgumentException("Invalid API URL"))
                 val request = Request.Builder()
-                    .url("$apiUrl/v2/mobile/packages/$identifier")
+                    .url(url)
                     .build()
                 httpClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
@@ -77,10 +80,11 @@ class DetailRepository @Inject constructor(
                     return@withContext Result.failure(IllegalStateException("No active source"))
                 }
 
-            val encoded = URLEncoder.encode(email, "UTF-8")
             try {
+                val url = buildDetailUrl(apiUrl, "uploaders", email)
+                    ?: return@withContext Result.failure(IllegalArgumentException("Invalid API URL"))
                 val request = Request.Builder()
-                    .url("$apiUrl/v2/mobile/uploaders/$encoded")
+                    .url(url)
                     .build()
                 httpClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
@@ -103,4 +107,19 @@ class DetailRepository @Inject constructor(
         packDetailCache.evictAll()
         uploaderDetailCache.evictAll()
     }
+}
+
+/**
+ * Builds a mobile API URL with the varying segment encoded as one complete path segment.
+ * Using HttpUrl.addPathSegment avoids identifier characters such as `/`, `?`, `#` and `%`
+ * changing the structure of the request path.
+ */
+internal fun buildDetailUrl(apiUrl: String, resource: String, identifier: String): HttpUrl? {
+    val base = apiUrl.trimEnd('/').toHttpUrlOrNull() ?: return null
+    return base.newBuilder()
+        .addPathSegment("v2")
+        .addPathSegment("mobile")
+        .addPathSegment(resource)
+        .addPathSegment(identifier)
+        .build()
 }

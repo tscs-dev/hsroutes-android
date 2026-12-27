@@ -145,6 +145,36 @@ internal fun parseContentRange(header: String?): ParsedContentRange? {
 }
 
 /**
+ * Total transfer size derived from an accepted response's headers, or 0 when it cannot be
+ * determined. This is intentionally independent from any display-size string or stale task row.
+ */
+internal fun acceptedResponseTotalBytes(
+    responseCode: Int,
+    existingBytes: Long,
+    contentLength: Long,
+    contentRange: String?,
+): Long {
+    if (responseCode == 200) {
+        return contentLength.takeIf { it > 0L } ?: 0L
+    }
+    if (responseCode == 206) {
+        parseContentRange(contentRange)?.total?.let { return it }
+        if (contentLength > 0L && existingBytes >= 0L && existingBytes <= Long.MAX_VALUE - contentLength) {
+            return existingBytes + contentLength
+        }
+    }
+    return 0L
+}
+
+/** Remaining response bytes plus the write margin, saturating instead of overflowing. */
+internal fun requiredDiskSpaceBytes(totalBytes: Long, existingBytes: Long, bufferBytes: Long): Long {
+    if (totalBytes <= 0L) return 0L
+    val remaining = (totalBytes - existingBytes.coerceAtLeast(0L)).coerceAtLeast(0L)
+    val buffer = bufferBytes.coerceAtLeast(0L)
+    return if (remaining > Long.MAX_VALUE - buffer) Long.MAX_VALUE else remaining + buffer
+}
+
+/**
  * Core streaming download engine.
  *
  * - Per-key [Mutex] ensures at most one execution per `(packId, platform)` at a time.
@@ -321,39 +351,6 @@ class PackTransferExecutor @Inject constructor(
             notificationManager.cancelResult(packId, platform)
             notificationManager.notify(notifId, notificationManager.buildProgressNotification(attemptTask))
 
-            // Disk space pre-check
-            if (attemptTask.totalBytes > 0) {
-                val alreadyDownloaded = if (partFile.exists()) partFile.length() else 0L
-                val needed = (attemptTask.totalBytes - alreadyDownloaded).coerceAtLeast(0L) + SPACE_BUFFER_BYTES
-                partFile.parentFile?.mkdirs()
-                val stat = android.os.StatFs(partFile.parentFile!!.absolutePath)
-                val available = stat.availableBytes
-                if (available < needed) {
-                    log.warn(
-                        "[{}] Insufficient disk space: need {}, available {}",
-                        packId, formatBytes(needed), formatBytes(available),
-                    )
-                    val message = context.getString(
-                        R.string.transfer_error_disk_space,
-                        formatBytes(needed),
-                        formatBytes(available),
-                    )
-                    return@io failAttempt(
-                        attemptTask,
-                        attemptStartMs,
-                        counter,
-                        DownloadFailure(
-                            kind = DownloadErrorKind.DISK,
-                            http = null,
-                            detail = message,
-                            userMessage = message,
-                            retryable = true,
-                        ),
-                        partFile,
-                    )
-                }
-            }
-
             streamDownload(attemptTask, partFile, notifId, client, counter)
             currentCoroutineContext().ensureActive()
 
@@ -488,6 +485,49 @@ class PackTransferExecutor @Inject constructor(
         ),
         e,
     )
+
+    /**
+     * Checks once, after response validation and before the output stream is opened, using
+     * the total derived from this response. Unknown-length responses proceed and rely on
+     * write-error mapping; a stale task.totalBytes value is never used for this decision.
+     */
+    private fun ensureSufficientSpaceBeforeWrite(
+        task: DownloadTaskEntity,
+        partFile: File,
+        existingBytes: Long,
+        responseTotalBytes: Long,
+    ) {
+        if (responseTotalBytes <= 0L) return
+        val parent = partFile.parentFile ?: return
+        parent.mkdirs()
+        val needed = requiredDiskSpaceBytes(responseTotalBytes, existingBytes, SPACE_BUFFER_BYTES)
+        val available = try {
+            android.os.StatFs(parent.absolutePath).availableBytes
+        } catch (e: Exception) {
+            log.warn("[{}] Unable to query disk space; continuing to write-error handling", task.packId, e)
+            return
+        }
+        if (available < needed) {
+            log.warn(
+                "[{}] Insufficient disk space before write: need {}, available {}",
+                task.packId, formatBytes(needed), formatBytes(available),
+            )
+            val message = context.getString(
+                R.string.transfer_error_disk_space,
+                formatBytes(needed),
+                formatBytes(available),
+            )
+            throw DownloadException(
+                DownloadFailure(
+                    kind = DownloadErrorKind.DISK,
+                    http = null,
+                    detail = message,
+                    userMessage = message,
+                    retryable = true,
+                )
+            )
+        }
+    }
 
     private fun deployException(message: String, cause: Throwable? = null): DownloadException {
         val wrapped = if (cause != null) {
@@ -698,13 +738,13 @@ class PackTransferExecutor @Inject constructor(
     ) {
         val body = response.body
         val contentLength = body.contentLength()
-        val totalBytes = if (contentLength > 0) {
-            existingBytes + contentLength
-        } else if (task.totalBytes > 0) {
-            task.totalBytes
-        } else {
-            0L
-        }
+        val responseTotalBytes = acceptedResponseTotalBytes(
+            responseCode = response.code,
+            existingBytes = existingBytes,
+            contentLength = contentLength,
+            contentRange = response.header("Content-Range"),
+        )
+        val totalBytes = responseTotalBytes.takeIf { it > 0L } ?: task.totalBytes
         val streamStartMs = System.currentTimeMillis()
 
         if (totalBytes > 0) {
@@ -717,6 +757,7 @@ class PackTransferExecutor @Inject constructor(
                 counter.bytes,
             )
         }
+        ensureSufficientSpaceBeforeWrite(task, partFile, existingBytes, responseTotalBytes)
 
         val buffer = ByteArray(8192)
         var downloaded = existingBytes

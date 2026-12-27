@@ -365,6 +365,10 @@ fun TscsAppShell(
 private fun CompactShell(state: ShellState) {
     val context = LocalContext.current
     val navController = rememberNavController()
+    // The NavHost builder is remembered by its captured inputs. Capture this stable State
+    // holder instead of the frequently-changing ShellState value, and read .value only
+    // inside destination content so count/language/navigation updates do not replace the graph.
+    val latestState = rememberUpdatedState(state)
 
     ConsumePendingAction(
         state.mainViewModel,
@@ -380,9 +384,10 @@ private fun CompactShell(state: ShellState) {
         startDestination = Routes.HOME,
     ) {
         composable(Routes.HOME) {
-            TscsNavigationSuite(state) {
+            val currentState = latestState.value
+            TscsNavigationSuite(currentState) {
                 HomeScaffold(
-                    state = state,
+                    state = currentState,
                     onPackClick = { id -> navController.navigate(Routes.packDetail(id)) },
                     onNavigateToTrainSwitch = { packId -> navController.navigate(Routes.trainSwitch(packId)) },
                     onNavigateToCacheManagement = { navController.navigate(Routes.CACHE_MANAGEMENT) },
@@ -393,12 +398,9 @@ private fun CompactShell(state: ShellState) {
 
         commonRoutes(
             navController = navController,
-            configurator = state.configurator,
+            stateProvider = { latestState.value },
             onExternalUrl = { url -> openExternalUrl(context, url) },
-            onTrainSwitchBusyChanged = state.onTrainSwitchBusyChanged,
-            onRegisterTrainSwitchCancel = state.onRegisterTrainSwitchCancel,
             onNavigateToTrainSwitch = { packId -> navController.navigate(Routes.trainSwitch(packId)) },
-            onRequestFullReload = state.onRequestFullReload,
         )
     }
 }
@@ -409,6 +411,7 @@ private fun CompactShell(state: ShellState) {
 private fun WideShell(state: ShellState) {
     val context = LocalContext.current
     val detailNavController = rememberNavController()
+    val latestState = rememberUpdatedState(state)
 
     ConsumePendingAction(
         state.mainViewModel,
@@ -422,10 +425,12 @@ private fun WideShell(state: ShellState) {
             currentBackStackEntry?.destination?.route != Routes.EMPTY
     BackHandler(canPopDetail) { detailNavController.popBackStack() }
 
-    val navigateReplacingDetail: (String) -> Unit = { route ->
-        if (!state.onBlockIfTrainSwitchBusy()) {
-            detailNavController.navigate(route) {
-                popUpTo(Routes.EMPTY) { inclusive = false }
+    val navigateReplacingDetail: (String) -> Unit = remember(detailNavController, latestState) {
+        { route ->
+            if (!latestState.value.onBlockIfTrainSwitchBusy()) {
+                detailNavController.navigate(route) {
+                    popUpTo(Routes.EMPTY) { inclusive = false }
+                }
             }
         }
     }
@@ -457,12 +462,9 @@ private fun WideShell(state: ShellState) {
 
                     commonRoutes(
                         navController = detailNavController,
-                        configurator = state.configurator,
+                        stateProvider = { latestState.value },
                         onExternalUrl = { url -> openExternalUrl(context, url) },
-                        onTrainSwitchBusyChanged = state.onTrainSwitchBusyChanged,
-                        onRegisterTrainSwitchCancel = state.onRegisterTrainSwitchCancel,
                         onNavigateToTrainSwitch = { packId -> navigateReplacingDetail(Routes.trainSwitch(packId)) },
-                        onRequestFullReload = state.onRequestFullReload,
                     )
                 }
             }
@@ -548,26 +550,24 @@ private fun SlideNavHost(
 
 private fun NavGraphBuilder.commonRoutes(
     navController: NavHostController,
-    configurator: WebViewConfigurator,
+    stateProvider: () -> ShellState,
     onExternalUrl: (String) -> Unit,
-    onTrainSwitchBusyChanged: (Boolean) -> Unit,
-    onRegisterTrainSwitchCancel: ((() -> Unit)?) -> Unit,
     onNavigateToTrainSwitch: (String?) -> Unit,
-    onRequestFullReload: () -> Unit,
 ) {
     composable(
         route = Routes.PACK_DETAIL,
         arguments = listOf(navArgument("packId") { type = NavType.StringType }),
     ) { entry ->
         val packId = entry.arguments?.getString("packId") ?: return@composable
+        val shellState = stateProvider()
         PackDetailScreen(
             identifier = packId,
-            configurator = configurator,
+            configurator = shellState.configurator,
             onExternalUrl = onExternalUrl,
             onNavigateBack = { navController.popBackStack() },
             onUploaderClick = { email -> navController.navigate(Routes.uploader(email)) },
             onNavigateToTrainSwitch = { onNavigateToTrainSwitch(packId) },
-            onRequestFullReload = onRequestFullReload,
+            onRequestFullReload = shellState.onRequestFullReload,
         )
     }
     composable(
@@ -587,11 +587,12 @@ private fun NavGraphBuilder.commonRoutes(
         arguments = listOf(navArgument("packId") { type = NavType.StringType; defaultValue = "" }),
     ) { entry ->
         val packId = entry.arguments?.getString("packId")?.takeIf { it.isNotBlank() }
+        val shellState = stateProvider()
         TrainSwitchScreen(
             preSelectedRoutePackId = packId,
             onNavigateBack = { navController.popBackStack() },
-            onBusyChanged = onTrainSwitchBusyChanged,
-            onRegisterCancel = onRegisterTrainSwitchCancel,
+            onBusyChanged = shellState.onTrainSwitchBusyChanged,
+            onRegisterCancel = shellState.onRegisterTrainSwitchCancel,
         )
     }
     composable(Routes.CACHE_MANAGEMENT) {

@@ -68,6 +68,7 @@ class LibraryViewModel @Inject constructor(
 
     private val platformFilter = MutableStateFlow<GamePlatform?>(null)
     private val searchQuery = MutableStateFlow("")
+    private val hasLegacyApp = MutableStateFlow(false)
 
     fun setSearchQuery(query: String) { searchQuery.value = query }
 
@@ -80,6 +81,7 @@ class LibraryViewModel @Inject constructor(
         prefs.preferEnglish,
         platformFilter,
         searchQuery,
+        hasLegacyApp,
     ) { args ->
         val richPacks = args[0] as List<RichPack>
         val inventory = args[1] as me.zincbox.tscs.domain.model.LocalInventory
@@ -88,6 +90,7 @@ class LibraryViewModel @Inject constructor(
         val english = args[4] as Boolean
         val pf = args[5] as GamePlatform?
         val query = args[6] as String
+        val legacyInstalled = args[7] as Boolean
 
         val taskStates = tasks.map { it.toDomainState() }
         val activeTasks = taskStates.filter {
@@ -172,12 +175,6 @@ class LibraryViewModel @Inject constructor(
             rp.platformStates.values.count { ps -> ps.hasUpdate }
         }
 
-        val hasLegacy = try {
-            @Suppress("DEPRECATION")
-            appContext.packageManager.getPackageInfo("tk.zbx1425.bvecontentservice", 0)
-            true
-        } catch (_: PackageManager.NameNotFoundException) { false }
-
         // Apply platform filter
         val pfMatched = if (pf == null) matched else matched.filter { rp ->
             val ps = rp.platformStates[pf]
@@ -218,13 +215,33 @@ class LibraryViewModel @Inject constructor(
             orphanedSwitched = filteredOrphaned,
             unmanagedFiles = filteredUnmanaged,
             totalUpdatable = totalUpdatable,
-            hasLegacyApp = hasLegacy,
+            hasLegacyApp = legacyInstalled,
             effectivePlatform = effective,
             preferEnglish = english,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LibraryUiState())
 
     fun setPlatformFilter(p: GamePlatform?) { platformFilter.value = p }
+
+    /**
+     * Re-checks the legacy package off the main thread. Called when Library becomes visible
+     * or resumes (for example after returning from the system uninstall confirmation).
+     */
+    fun refreshLegacyAppPresence() {
+        viewModelScope.launch {
+            hasLegacyApp.value = withContext(Dispatchers.IO) {
+                try {
+                    @Suppress("DEPRECATION")
+                    appContext.packageManager.getPackageInfo(LEGACY_PACKAGE_NAME, 0)
+                    true
+                } catch (_: PackageManager.NameNotFoundException) {
+                    false
+                } catch (_: Exception) {
+                    false
+                }
+            }
+        }
+    }
 
     fun refreshInventory() {
         viewModelScope.launch {
@@ -286,5 +303,9 @@ class LibraryViewModel @Inject constructor(
                 inventoryManager.refresh()
             }
         }
+    }
+
+    private companion object {
+        const val LEGACY_PACKAGE_NAME = "tk.zbx1425.bvecontentservice"
     }
 }

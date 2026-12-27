@@ -5,16 +5,17 @@ import kotlinx.serialization.Serializable
 /**
  * Response body of `GET /v2/mobile/packages/:identifier`.
  *
- * Contains package-level flags (deferred from catalog) and a
+ * Contains detail-only package flags and a
  * **flat** list of all validated file versions across platforms.
  * Client groups by [PackFileDto.platform] for display.
+ * Train-switch eligibility is sourced from [CatalogPackageDto.disallowSwitchTrain],
+ * not from this response.
  */
 @Serializable
 data class PackDetailResponse(
     val identifier: String,
     val homepage: String = "",
     val autoOpen: Boolean = false,
-    val disallowSwitchTrain: Boolean = false,
     val originEmail: String = "",
     val originHomepage: String = "",
     val description: String = "",

@@ -41,9 +41,9 @@ data class UploaderDto(
 /**
  * A single package entry in the catalog.
  *
- * Fields that only matter on the detail page (homepage, autoOpen,
- * disallowSwitchTrain) are **not** present here — they live in
- * [PackDetailResponse].
+ * Detail-only fields (homepage, autoOpen) live in [PackDetailResponse].
+ * The remote train-switch capability (`disallowSwitchTrain`) is carried here so the
+ * workshop can evaluate local packs without fetching each package's detail.
  */
 @Serializable
 data class CatalogPackageDto(
@@ -58,6 +58,8 @@ data class CatalogPackageDto(
     val thumbnail: String = "",
     val thumbnailLq: String = "",
     val timestamp: Long = 0,
+    /** Author-disallowed train switching; defaults to false until the backend exposes it. */
+    val disallowSwitchTrain: Boolean = false,
     val latestFiles: Map<String, CatalogPlatformSummary> = emptyMap(),
 )
 

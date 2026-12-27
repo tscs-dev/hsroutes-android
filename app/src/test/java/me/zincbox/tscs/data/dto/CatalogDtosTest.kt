@@ -2,6 +2,7 @@ package me.zincbox.tscs.data.dto
 
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -45,6 +46,7 @@ class CatalogDtosTest {
         assertEquals("", pkg.originLo)
         assertEquals("", pkg.thumbnail)
         assertEquals(1730000000L, pkg.timestamp)
+        assertFalse(pkg.disallowSwitchTrain)
 
         val hmm = pkg.latestFiles["hmmsim"]!!
         assertEquals("1.2.0", hmm.version)
@@ -80,5 +82,23 @@ class CatalogDtosTest {
         assertEquals(2, pkg.latestFiles.size)
         assertEquals("1.0.0", pkg.latestFiles["hmmsim"]!!.version)
         assertEquals("2.0.0", pkg.latestFiles["hmmsimlegacy"]!!.version)
+    }
+
+    @Test
+    fun `catalog carries the reserved train switch restriction flag`() {
+        val raw = """
+        {
+            "protocolVersion": "2.2",
+            "packages": [{
+                "identifier": "restricted",
+                "uploader": "u@e.com",
+                "disallowSwitchTrain": true
+            }]
+        }
+        """.trimIndent()
+
+        val pkg = json.decodeFromString<CatalogResponse>(raw).packages.single()
+
+        assertTrue(pkg.disallowSwitchTrain)
     }
 }

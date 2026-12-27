@@ -276,7 +276,7 @@ me.zincbox.tscs/
 | :------------------------- | :----------------------------------------------------------- | :------------------ | :------------------ | :----------------------------------------------------------- | :----------------------------------------------------------- | :--------------------------------------- | :----------------------------------------------------------- |
 | **1. 富文本简介 / 源公告** | OkHttp 拉取 `/v2/mobile/description` HTML（或公告文本）后 `loadDataWithBaseURL` 注入 | `true`              | `false`             | 关闭                                                         | `false`                                                      | **开启**（`resizeView`、`popupZoomWeb`） | `mixedContentMode = COMPATIBILITY_MODE`；拦截所有超链接交由系统浏览器 / Custom Tabs 打开 |
 | **2. 公告页 (`Bulletin`)** | `loadUrl(homepageUrl, extraHeaders)`                         | `true`              | `true`              | 仅第一方 Cookie                                              | `false`（新窗口跳外部浏览器）                                | 关闭                                     | 支持 `BackHandler` 网页后退栈                                |
-| **3. 下载前置 / 选源引导** | `loadUrl(targetUrl, extraHeaders)`                           | `true`              | `true`              | 第一方 Cookie（拦截下载时提取 Cookie 传给下载器）            | `false`                                                      | 关闭                                     | 挂载 `DownloadListener` 与 `bcs://startDownload`、`bcs_hint_start_download` URL 拦截；`onReceivedSslError` 仅当 `isIpLiteral(host)` 时放行 |
+| **3. 下载前置 / 选源引导** | `loadUrl(targetUrl, extraHeaders)`                           | `true`              | `true`              | 第一方 Cookie（拦截下载时提取 Cookie 传给下载器）            | `false`                                                      | 关闭                                     | 挂载 `DownloadListener` 与 `bcs_hint_start_download` URL 拦截；仅最终 guided/选源阶段允许入队；`onReceivedSslError` 仅当 `isIpLiteral(host)` 时放行 |
 | **4. UGC 评论区**          | 切入评论 Tab 时懒加载 `loadUrl(ugcUrl, extraHeaders)`        | `true`              | `true`              | **开启第一方 + 第三方 Cookie**（兼容 Utterances 跨域 iframe） | **`true`**（全屏 Compose Dialog 承载 GitHub OAuth 子窗口，`onCloseWindow` 时关闭并刷新主视图） | 关闭                                     | 严格执行默认 HTTPS 证书校验                                  |
 
 *补充说明*：`window.bcs.popupZoomWeb(url)` 触发时，若 `url` 为常见图片格式（`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`），直接使用 Coil 3 + Compose 手势缩放弹窗原生展示；仅当目标为网页时启用只读可缩放 WebView（无 JS Bridge）。
@@ -295,8 +295,8 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
   - 仅返回在目标平台下至少存在一条 `validated == true` 文件的 `packages`（未软删除），以及这些包实际引用到的 `uploaders`（过滤掉所有“仅注册账号但无有效作品”的僵尸上传者）。
   - **不包含** `description` 字段、**不包含**历史旧版本文件列表、**不包含**任何数字 `id`。
   - **协议精简原则（Protocol Slimming）**：
-    - **Catalog 仅承载浏览所需最小集**：每个包的 `latestFiles` 仅输出各平台的 `version` 和 `size`，**不包含** `fileUrl`、`sourceChoose`、`noFile`、`guidedDownload`、`forceView`、`referer` 等下载相关字段，也**不包含** `homepage`、`autoOpen`、`disallowSwitchTrain` 等仅进入详情页后才需要的包级标志位。
-    - **Detail 承载完整下载信息**：所有下载 URL、下载行为标志位（`sourceChoose` 默认 `true`、`noFile`、`guidedDownload`、`forceView`、`referer`）以及包级扩展标志位（`homepage`、`autoOpen`、`disallowSwitchTrain`）均推迟至 `/v2/mobile/packages/:identifier` 详情端点返回。
+    - **Catalog 仅承载浏览与本地资产资格所需最小集**：每个包的 `latestFiles` 仅输出各平台的 `version` 和 `size`，**不包含** `fileUrl`、`sourceChoose`、`noFile`、`guidedDownload`、`forceView`、`referer` 等下载相关字段，也**不包含** `homepage`、`autoOpen` 等仅进入详情页后才需要的包级标志位。`disallowSwitchTrain` 是例外：工坊必须能对本地 H2 包直接判断换车资格，因此该字段随 Catalog 返回，不逐包拉取 Detail。
+    - **Detail 承载完整下载信息**：所有下载 URL、下载行为标志位（`sourceChoose` 默认 `true`、`noFile`、`guidedDownload`、`forceView`、`referer`）以及详情页扩展标志位（`homepage`、`autoOpen`）均推迟至 `/v2/mobile/packages/:identifier` 详情端点返回。Detail 不返回 `disallowSwitchTrain`。
     - **默认值省略**：`sourceChoose` 默认 `true`，仅 `false` 时输出；`noFile`、`autoOpen`、`guidedDownload`、`forceView`、`disallowSwitchTrain` 均默认 `false`，仅 `true` 时输出；`referer`、空字符串字段一律 `omitempty` 省略；`nameEn` 为空时可省略，由客户端回退 `nameLo`。
 - **响应 JSON 结构 (`200 OK`, `ETag: "..."`)**：
   ```json
@@ -338,7 +338,7 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
     ]
   }
   ```
-  *说明*：Catalog 响应仅包含浏览列表所需的最小数据集。`latestFiles` 每个平台仅输出 `version`（供列表展示最新版本号）和 `size`（供列表展示体积）。所有下载 URL、下载行为标志位（`sourceChoose`、`noFile`、`guidedDownload`、`forceView`、`referer`）以及包级扩展标志位（`homepage`、`autoOpen`、`disallowSwitchTrain`）均推迟至详情端点 `/v2/mobile/packages/:identifier` 返回，以减少约 50-60KB 的 Catalog Payload 体积。
+  *说明*：Catalog 响应仅包含浏览列表与本地换车资格所需的最小数据集。`latestFiles` 每个平台仅输出 `version`（供列表展示最新版本号）和 `size`（供列表展示体积）；包级 `disallowSwitchTrain` 默认 `false`，仅 `true` 时输出，供换车工坊直接约束线路包与列车源包。所有下载 URL、下载行为标志位（`sourceChoose`、`noFile`、`guidedDownload`、`forceView`、`referer`）以及 `homepage`、`autoOpen` 仍推迟至详情端点 `/v2/mobile/packages/:identifier` 返回。
 
 #### 2) `GET /v2/mobile/packages/:identifier` —— 单包全量历史版本详情（进入详情页按需拉取）
 - **路径参数**：`identifier`（包字符串标识符）。
@@ -349,7 +349,6 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
     "identifier": "example_line",
     "homepage": "https://...",
     "autoOpen": true,
-    "disallowSwitchTrain": false,
     "files": [
       {
         "platform": "hmmsim",
@@ -375,7 +374,7 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
   ```
   *说明*：
   - **扁平数组设计**：`files` 为扁平数组而非按 `platform` 分组的 Map，简化后端查询（无需 GROUP BY），客户端通过 `groupBy { it.platform }` 轻松分组。
-  - **包级标志位**：`homepage`（默认空，`omitempty`）、`autoOpen`（默认 `false`，`omitempty`）、`disallowSwitchTrain`（默认 `false`，`omitempty`）仅在此端点输出，Catalog 中不包含。
+  - **包级标志位**：`homepage`（默认空，`omitempty`）、`autoOpen`（默认 `false`，`omitempty`）仅在此端点输出；`disallowSwitchTrain` 仅由 Catalog 返回，本端点不包含。
   - **文件级标志位**：`sourceChoose`（默认 `true`，仅 `false` 时输出）、`noFile`、`guidedDownload`、`forceView`（均默认 `false`，仅 `true` 时输出）、`referer`（默认空，`omitempty`），均遵循默认值省略策略。
 
 #### 3) `GET /v2/mobile/description` —— 服务端模板拼装 HTML 简介（进入详情页/查看作者时按需拉取）
@@ -452,12 +451,12 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
 
 令 `C = file.sourceChoose && prefs.chooseSource`（用户偏好 `chooseSource` 默认 `true`）。下载计划的阶段规则如下：
 
-1. `autoOpen == true` 时先加入一个**全屏须知**阶段，URL 为 `homepage.ifBlank { fileUrl }`。`forceView == false` 时显示“继续下载”按钮；`forceView == true` 时隐藏该按钮，但两种须知页面都接受主文档导航到 `hsroutes:///ui/download/continue` 作为等价的继续操作。`forceView` 仅在 `autoOpen == true` 时有作用。须知页面中的 `DownloadListener`、`.zip` 下载、`bcs://startDownload`、`bcs_hint_start_download` 及重定向到下载的响应全部只消费、不入队；只有内置继续按钮或上述 `hsroutes` 确认链接能推进计划。
+1. `autoOpen == true` 时先加入一个**全屏须知**阶段，URL 为 `homepage.ifBlank { fileUrl }`。`forceView == false` 时显示“继续下载”按钮；`forceView == true` 时隐藏该按钮，但两种须知页面都接受主文档导航到 `hsroutes:///ui/download/continue` 作为等价的继续操作。`forceView` 仅在 `autoOpen == true` 时有作用。须知页面中的 `DownloadListener`、`.zip` 下载、`bcs_hint_start_download` 及重定向到下载的响应全部只消费、不入队；只有内置继续按钮或上述 `hsroutes` 确认链接能推进计划。
 2. 须知确认后（或本来没有须知时）只选一个最终阶段：
    - `guidedDownload == true`：加入一个**全屏** guided 页面；页面内的下载触发才入队。guided 优先于选源，此时即使 `C == true` 也不再提供选源阶段。
    - 否则 `C == true`：加入一个**默认半屏**的选源页面（`fileUrl` 追加 `src=choose&fetch=3.1.6`）；页面内的下载触发才入队。
    - 否则：没有更多阶段，由入队参数直接入队；若计划以须知开头，则在继续/确认之后执行。
-3. 最终 guided/选源页面沿用下载拦截语义：有拦截 URL 时以 `(url, cookie, referer, ua)` 入队；`bcs://startDownload` 无 URL 时回退到 `fileUrl`。关闭任何弹层都清空剩余计划，不回到上一阶段。
+3. 最终 guided/选源页面沿用下载拦截语义：从 `DownloadListener` 或 `bcs_hint_start_download` 得到 URL 时以 `(url, cookie, referer, ua)` 入队；仅在回调 URL 为空的防御性场景回退到 `fileUrl`。关闭任何弹层都清空剩余计划，不回到上一阶段。
 
 `hsroutes:///ui/download/continue` 只在活动须知的主文档导航中消费，不能交给外部应用，也不在 `MainActivity` 中解析为外部深链动作；未知的 `bcs`/`hsroutes` 地址同样不交给外部处理器。修改上述矩阵时需同步更新 `ResolveDownloadActionUseCase` 的纯计划函数与测试。
 
@@ -497,7 +496,7 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
 
 ### 8.1 流式换车引擎 (`TrainSwitchEngine`) —— 仅限 `H2` 目录
 换车功能**仅适用于 `hmmsim` (`H2`) 目录**下的本地线路包与列车包，不作用于 `hmmsimlegacy` (`HL`) 目录。采用 `ZipFile -> ZipOutputStream` 直接流式合成以规避 FUSE 大量小文件解压 I/O：
-1. **前置校验**：校验原线路包与所选列车包均位于 `hmmsimDir` 且满足 `ZipInspectionCache` 的 `isValidHmmsimBvePack` 条件，且线路包 `canSwitchTrain == true`、远程元数据未标记 `disallowSwitchTrain`。若任一包为 `NonUtf8EntryNames`，中止并提示“该包包含非 UTF-8 文件名，不支持换车”。检查可用存储空间大于所涉包体积之和。
+1. **前置校验**：校验原线路包与所选列车包均位于 `hmmsimDir` 且满足 `ZipInspectionCache` 的 `isValidHmmsimBvePack` 条件；线路包还须 `canSwitchTrain == true`。两类候选均须未在 Catalog 中被标记 `disallowSwitchTrain`。候选不隐藏，但禁用并复用现有“不支持”提示；预选自动跳转、选择回调与执行前复验都使用同一资格规则。若任一包为 `NonUtf8EntryNames`，中止并提示“该包包含非 UTF-8 文件名，不支持换车”。检查可用存储空间大于所涉包体积之和。
 2. **流式合并**：
    - 在 `/storage/emulated/0/bveContentService/temp/switch_{uuid}.zip.part` 上打开缓冲 `ZipOutputStream`（`try ... finally` 确保异常清理）。
    - 流式拷贝原线路包 `railway/` 下除 `railway/route/` 以外的全部条目（跳过原 `train/` 与根目录 `routes.txt`）。

@@ -274,7 +274,7 @@ private fun Step1SelectRoutePack(
             val filtered = filterPacks(packs, searchQuery)
             LazyColumn(modifier = Modifier.weight(1f)) {
                 items(filtered, key = { it.file.absolutePath }) { pack ->
-                    val enabled = pack.canSwitchTrain
+                    val enabled = pack.isEligibleRoute
                     PackSelectionItem(
                         pack = pack,
                         isSelected = selected?.file?.absolutePath == pack.file.absolutePath,
@@ -341,7 +341,7 @@ private fun Step2SelectTrainSource(
         val filtered = filterPacks(packs, searchQuery)
         LazyColumn(modifier = Modifier.weight(1f)) {
             items(filtered, key = { it.file.absolutePath }) { pack ->
-                val enabled = pack.isValidPackForTrainSwitching && pack.trainFolders.isNotEmpty()
+                val enabled = pack.isEligibleTrainSource
                 PackSelectionItem(
                     pack = pack,
                     isSelected = selected?.file?.absolutePath == pack.file.absolutePath,

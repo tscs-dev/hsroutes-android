@@ -102,11 +102,11 @@ class ImportExternalZipUseCase @Inject constructor(
         val totalBytes = info.sizeBytes
         log.info("Import started: {} (declared {} bytes)", info.displayName, totalBytes)
 
-        workspace.ensureDirectories()
         val partFile = File(workspace.getTempDir(), "import_${UUID.randomUUID()}.zip.part")
         var keepPart = false
 
         try {
+            workspace.ensureDirectories()
             // Stream copy with PK magic check on first 4 bytes
             val inputStream = contentResolver.openInputStream(uri)
             if (inputStream == null) {

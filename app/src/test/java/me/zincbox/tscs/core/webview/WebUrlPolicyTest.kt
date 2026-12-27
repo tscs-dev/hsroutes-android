@@ -22,14 +22,6 @@ class WebUrlPolicyTest {
     }
 
     @Test
-    fun `bcs start download is recognized case insensitively`() {
-        assertEquals(WebUrlAction.START_DOWNLOAD, classifyWebUrl("bcs://startDownload"))
-        assertEquals(WebUrlAction.START_DOWNLOAD, classifyWebUrl("BCS://STARTDOWNLOAD"))
-        assertEquals(WebUrlAction.LOAD, classifyWebUrl("bcs://startDownload?extra=1"))
-        assertEquals(WebUrlAction.LOAD, classifyWebUrl("bcs://somethingElse"))
-    }
-
-    @Test
     fun `download hint is recognized on browser and bcs URLs`() {
         assertEquals(
             WebUrlAction.DOWNLOAD_HINT,
@@ -62,6 +54,11 @@ class WebUrlPolicyTest {
 
     @Test
     fun `unknown bcs and hsroutes URLs are never external`() {
+        // The legacy bcs://startDownload protocol was never implemented and is no longer
+        // special-cased; like other unknown bcs URLs it is left to load (and never external).
+        assertEquals(WebUrlAction.LOAD, classifyWebUrl("bcs://startDownload"))
+        assertEquals(WebUrlAction.LOAD, classifyWebUrl("bcs://startDownload?extra=1"))
+        assertEquals(WebUrlAction.LOAD, classifyWebUrl("bcs://somethingElse"))
         assertEquals(WebUrlAction.LOAD, classifyWebUrl("bcs://unknown"))
         assertEquals(WebUrlAction.LOAD, classifyWebUrl("hsroutes:///unknown"))
         assertFalse(isAppInternalScheme("https://example.com"))

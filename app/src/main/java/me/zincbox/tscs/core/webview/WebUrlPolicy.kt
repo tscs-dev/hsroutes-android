@@ -23,9 +23,6 @@ internal enum class WebUrlAction {
     /** Dispatch to the external-URL handler. */
     EXTERNAL,
 
-    /** A downloaded-triggering protocol handled by the current pre-download page. */
-    START_DOWNLOAD,
-
     /** A URL ending in the download hint protocol, handled by the current page. */
     DOWNLOAD_HINT,
 
@@ -60,10 +57,10 @@ internal fun classifyWebUrl(rawUrl: String): WebUrlAction {
             }
         }
 
-        "bcs" -> when {
-            url.equals("bcs://startDownload", ignoreCase = true) -> WebUrlAction.START_DOWNLOAD
-            url.contains(DOWNLOAD_HINT_MARKER) -> WebUrlAction.DOWNLOAD_HINT
-            else -> WebUrlAction.LOAD
+        "bcs" -> if (url.contains(DOWNLOAD_HINT_MARKER)) {
+            WebUrlAction.DOWNLOAD_HINT
+        } else {
+            WebUrlAction.LOAD
         }
 
         "hsroutes" -> {

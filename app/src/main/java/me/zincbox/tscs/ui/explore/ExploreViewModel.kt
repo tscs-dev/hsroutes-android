@@ -115,13 +115,6 @@ class ExploreViewModel @Inject constructor(
     fun setInstallFilter(f: InstallFilter) { installFilter.value = f }
     fun togglePopSort() { viewModelScope.launch { prefs.setPopSort(!state.value.sortByPop) } }
 
-    fun refresh() {
-        viewModelScope.launch {
-            isRefreshing.value = true
-            try { catalogRepo.syncCatalog() } finally { isRefreshing.value = false }
-        }
-    }
-
     private fun matchesPlatform(pack: RichPack, filter: GamePlatform?): Boolean {
         return filter == null || pack.platformStates.containsKey(filter)
     }

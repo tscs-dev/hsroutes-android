@@ -42,7 +42,6 @@ class PackDetailResponseTest {
             "identifier": "special",
             "homepage": "https://example.com",
             "autoOpen": true,
-            "disallowSwitchTrain": true,
             "files": [
                 { "platform": "hmmsim", "version": "1.0.0", "fileUrl": "https://cdn/x.zip", "sourceChoose": false }
             ]
@@ -51,7 +50,6 @@ class PackDetailResponseTest {
 
         val detail = json.decodeFromString<PackDetailResponse>(raw)
         assertTrue(detail.autoOpen)
-        assertTrue(detail.disallowSwitchTrain)
         assertEquals("https://example.com", detail.homepage)
         assertFalse(detail.files[0].sourceChoose)
     }

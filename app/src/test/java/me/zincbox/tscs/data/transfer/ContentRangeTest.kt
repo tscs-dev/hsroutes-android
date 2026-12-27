@@ -50,4 +50,33 @@ class ContentRangeTest {
         assertFalse(canResumeFromPartial(100, "W/\"e\""))
         assertTrue(canResumeFromPartial(100, "etag"))
     }
+
+    @Test
+    fun `response total uses 200 content length`() {
+        assertEquals(1024L, acceptedResponseTotalBytes(200, 0, 1024, null))
+        assertEquals(0L, acceptedResponseTotalBytes(200, 100, -1, "bytes 100-199/1000"))
+    }
+
+    @Test
+    fun `response total prefers numeric Content-Range and falls back to remaining length`() {
+        assertEquals(1000L, acceptedResponseTotalBytes(206, 100, 900, "bytes 100-999/1000"))
+        assertEquals(550L, acceptedResponseTotalBytes(206, 100, 450, "bytes 100-549/*"))
+        assertEquals(0L, acceptedResponseTotalBytes(206, 100, -1, "bytes 100-549/*"))
+    }
+
+    @Test
+    fun `response total rejects unknown status and overflow`() {
+        assertEquals(0L, acceptedResponseTotalBytes(416, 0, 100, null))
+        assertEquals(0L, acceptedResponseTotalBytes(206, Long.MAX_VALUE, 1, "bytes 9223372036854775807-9223372036854775807/*"))
+    }
+
+    @Test
+    fun `required disk space saturates instead of wrapping`() {
+        assertEquals(0L, requiredDiskSpaceBytes(0, 0, 10))
+        assertEquals(110L, requiredDiskSpaceBytes(100, 0, 10))
+        assertEquals(60L, requiredDiskSpaceBytes(100, 50, 10))
+        assertEquals(10L, requiredDiskSpaceBytes(100, 200, 10))
+        assertEquals(Long.MAX_VALUE, requiredDiskSpaceBytes(Long.MAX_VALUE, 0, 10))
+        assertEquals(Long.MAX_VALUE, requiredDiskSpaceBytes(100, 0, Long.MAX_VALUE))
+    }
 }
