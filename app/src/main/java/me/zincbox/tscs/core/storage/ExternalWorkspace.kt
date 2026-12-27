@@ -91,38 +91,83 @@ class ExternalWorkspace @Inject constructor(
         }
     }
 
-    // ── Atomic move ────────────────────────────────────────────────────
+    // ── Replacement move ───────────────────────────────────────────────
 
     /**
-     * Atomically moves [source] to [target].
+     * Replaces [target] with [source] through a break-before-make move.
      *
-     * Prefers [File.renameTo] (metadata-level, zero-copy on the same mount).
-     * Falls back to buffered copy + rename + delete when [File.renameTo] returns
-     * false (e.g. cross-mount moves to an external SD card).
+     * The historical name is kept for callers, but this deliberately does not rely on
+     * rename-over-existing. See [moveFileReplacingTarget] for the FUSE normalization reason.
+     * The previous target is gone during the short interval before the new file is published;
+     * callers must report failures rather than pretending an old file is still installed.
      */
     suspend fun moveAtomically(source: File, target: File) = withContext(Dispatchers.IO) {
-        require(source.exists()) { "Source file does not exist: $source" }
-        target.parentFile?.mkdirs()
-
-        if (source.renameTo(target)) {
-            if (!target.exists()) {
-                log.error("ANOMALY: renameTo returned true but target does not exist: {}", target.absolutePath)
-            }
-            return@withContext
+        val usedCopyFallback = moveFileReplacingTarget(source, target)
+        if (usedCopyFallback) {
+            log.debug("renameTo failed, replaced via copy fallback: {}", target.absolutePath)
         }
+    }
+}
 
-        log.debug("renameTo failed, falling back to copy+rename: {}", target.absolutePath)
-        val tmp = File(target.parentFile, "${target.name}.tmp")
-        try {
-            copyFileAndSync(source, tmp)
-            if (!tmp.renameTo(target)) {
-                throw IOException("Failed to rename tmp to target: $target")
-            }
-            source.delete()
-        } catch (e: Exception) {
-            tmp.delete()
-            throw e
+/**
+ * Replaces [target] with [source] by clearing the target entry before publishing the new one.
+ *
+ * BCS filenames encode the version with zero-width Unicode characters. On some Android
+ * external-storage FUSE configurations two such names resolve to the same directory entry.
+ * Installing the new name and then deleting "old" versions could therefore delete the file
+ * that had just been installed. On those devices the previous "atomic" implementation
+ * achieved a deterministic 100% loss of both versions -- very atomic, but not useful.
+ *
+ * We accept a short window where neither version exists: replacing a name that normalizes
+ * onto another is inherently not atomic from userspace here, whereas make-before-break loses
+ * files deterministically on affected filesystems. Do not reintroduce rename-over-existing.
+ *
+ * @return true when the cross-mount copy fallback was used, false for a direct rename.
+ */
+internal fun moveFileReplacingTarget(source: File, target: File): Boolean {
+    require(source.exists()) { "Source file does not exist: $source" }
+    require(source.absolutePath != target.absolutePath) { "Source and target must differ" }
+    val expectedLength = source.length()
+    target.parentFile?.mkdirs()
+
+    // Remove the destination entry first and verify that it is really gone. On affected
+    // storage a lookup through the new spelling can already resolve to an old version;
+    // deleting it now is deliberate and must not be replaced with rename-over-existing.
+    if (target.exists()) {
+        if (!target.delete()) throw IOException("Failed to clear existing target: $target")
+        if (target.exists()) throw IOException("Existing target still present after delete: $target")
+    }
+
+    if (source.renameTo(target)) {
+        verifyReplacementTarget(target, expectedLength)
+        return false
+    }
+
+    val tmp = File(target.parentFile, "${target.name}.tmp")
+    try {
+        copyFileAndSync(source, tmp)
+        if (!tmp.renameTo(target)) {
+            throw IOException("Failed to rename tmp to target: $target")
         }
+        verifyReplacementTarget(target, expectedLength)
+        source.delete()
+        return true
+    } catch (e: Exception) {
+        tmp.delete()
+        throw e
+    }
+}
+
+private fun verifyReplacementTarget(target: File, expectedLength: Long) {
+    if (!target.exists() || !target.isFile || target.length() != expectedLength) {
+        // A rename can report success while the old directory entry is still what lookup
+        // sees. Do not leave such a file where the caller will treat it as the new version.
+        target.delete()
+        val cleanup = if (target.exists()) "invalid target REMAINS" else "invalid target removed"
+        throw IOException(
+            "Target verification failed after move: $target " +
+                "(expected $expectedLength bytes, $cleanup)"
+        )
     }
 }
 

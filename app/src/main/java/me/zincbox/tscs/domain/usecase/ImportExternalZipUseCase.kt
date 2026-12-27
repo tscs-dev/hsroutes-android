@@ -32,7 +32,7 @@ import javax.inject.Inject
  *
  * Two-phase design supports overwrite confirmation:
  * 1. [copyAndValidate] — streams to temp, validates ZIP structure + Hmmsim pack.
- * 2. [commitImport] — atomically moves the session's pending temp file to target.
+ * 2. [commitImport] — clears an existing target, then moves the pending temp file into place.
  */
 class ImportExternalZipUseCase @Inject constructor(
     private val workspace: ExternalWorkspace,
@@ -209,7 +209,8 @@ class ImportExternalZipUseCase @Inject constructor(
     }
 
     /**
-     * Phase 2: Commit the import (atomic move to hmmsimDir).
+     * Phase 2: Commit the import. Existing target entries are cleared before the move
+     * (break-before-make) to avoid normalized-filename aliasing in external storage.
      */
     suspend fun commitImport(pending: PendingImport, overwrite: Boolean): ImportResult =
         withContext(Dispatchers.IO) {

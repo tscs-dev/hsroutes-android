@@ -21,7 +21,11 @@ annotation class LegacyInstaller
 interface PlatformInstaller {
     val platform: GamePlatform
 
-    /** Atomically moves [source] into the platform directory under [targetFileName]. */
+    /**
+     * Publishes [source] under [targetFileName]. Existing target entries are cleared first
+     * (break-before-make); see [ExternalWorkspace.moveAtomically] for the FUSE normalization
+     * constraint that makes rename-over-existing unsafe for BCS filenames.
+     */
     suspend fun install(source: File, targetFileName: String): File
 
     /** Deletes [file] from the platform directory. */
@@ -29,8 +33,8 @@ interface PlatformInstaller {
 }
 
 /**
- * Default installer that moves files into a flat target directory via
- * [ExternalWorkspace.moveAtomically].
+ * Default installer that replaces a file in a flat target directory via the
+ * break-before-make [ExternalWorkspace.moveAtomically] helper.
  */
 class DirectoryMoveInstaller(
     override val platform: GamePlatform,

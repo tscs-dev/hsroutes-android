@@ -277,7 +277,8 @@ class TrainSwitchEngine @Inject constructor(
                 }
             }
 
-            // Atomic deploy to hmmsimDir
+            // Break-before-make deploy: a pre-existing target is cleared before publishing
+            // the new BCT file, since zero-width Unicode differences may alias on FUSE.
             val targetName = FilenameCodec.encodeBctPack(routePackId, selectedTrains)
             val targetFile = File(workspace.getHmmsimDir(), targetName)
             val targetExisted = targetFile.exists()

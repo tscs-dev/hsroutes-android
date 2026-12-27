@@ -26,7 +26,7 @@
 
 本客户端核心职责：
 1. 在启动检查单（Splash Screen）阶段完成权限确认、设备身份仲裁、本地双目录扫描，以及远程单源发现、`/v2/mobile/catalog` 目录同步、`devspec.json` 与 UGC 热度拉取；
-2. 面向 **`H2`** 与 **`HL`** 双平台提供浏览、筛选、任意已验证版本下载与一键更新，并按平台原子部署至各自目标目录；
+2. 面向 **`H2`** 与 **`HL`** 双平台提供浏览、筛选、任意已验证版本下载与一键更新，并按平台部署至各自目标目录（替换前先清同包旧版本，避免不可见字符文件名归一化碰撞）；
 3. 统一管理本地双目录资产（含正常匹配包、远程已下架的 BCS 包、换车派生包、外部普通 ZIP 包）；
 4. 提供「换车」功能（仅适用于 `H2` 目录下的合规线路包与列车包）；
 5. 接收外部应用通过 `ContentProvider` 传入的 `.zip` 文件并校验导入；
@@ -148,17 +148,18 @@ me.zincbox.tscs/
 2. **Hmmsim Legacy (`HL`) 下载目标目录 (`legacyDownloadDir`)**：
    - 固定路径：`/storage/emulated/0/HSRoutesDownload`（通过 `File(Environment.getExternalStorageDirectory(), "HSRoutesDownload")` 获取，首次部署时自动 `mkdirs()`）。
    - 同样**禁止**在此目录下存放 `.part` 临时文件，仅存放校验通过后的最终 `.zip` 文件。
-   - **安装器扩展抽象 (`PlatformInstaller`)**：将最终落盘行为封装在 `PlatformInstaller` 接口后（当前 `H2` 与 `HL` 均实现为 `DirectoryMoveInstaller` 原子移入各自目录；若未来 Hmmsim Legacy 开放 `ContentProvider`，可无痛替换 `HL` 的 `PlatformInstaller` 实现）。
+   - **安装器扩展抽象 (`PlatformInstaller`)**：将最终落盘行为封装在 `PlatformInstaller` 接口后（当前 `H2` 与 `HL` 均实现为 `DirectoryMoveInstaller`，先清目标再移入各自目录；若未来 Hmmsim Legacy 开放 `ContentProvider`，可无痛替换 `HL` 的 `PlatformInstaller` 实现）。
 3. **应用工作与临时目录 (`workspaceDir`)**：
    - 固定路径：`/storage/emulated/0/bveContentService`。
    - **所有外部临时文件夹必须统一置于该目录下**：
      - `/storage/emulated/0/bveContentService/.nomedia`：工作区初始化时**必须**自动创建该空文件，防止系统媒体扫描器索引临时文件。
      - `/storage/emulated/0/bveContentService/downloads/`：存放下载进行中的 `{packId}_{platform}_{version}.part` 文件（包含 `platform` 段以防同包双平台并行下载冲突）。
      - `/storage/emulated/0/bveContentService/temp/`：存放换车流式打包输出 `switch_{uuid}.zip.part` 与外部导入暂存 `import_{uuid}.zip.part`。
-   - **原子移动工具函数 (`ExternalWorkspace.moveAtomically(source: File, target: File)`)**：
-     - 先确保输出流已调用 `fd.sync()`；
-     - 优先调用 `source.renameTo(target)`（默认配置下三目录同属 `/data/media/0`，元数据级零拷贝完成）；
-     - 若跨挂载点（如自定义 `hmmsimDir` 位于外置 SD 卡）导致 `renameTo` 返回 `false`，自动回退至缓冲流拷贝至目标同目录 `.tmp`、重命名后再删除 `source`。
+    - **文件替换工具函数 (`ExternalWorkspace.moveAtomically(source: File, target: File)`，保留旧函数名)**：
+      - 先确保输出流已调用 `fd.sync()`；
+      - **先删后发布（break-before-make）**：目标路径已存在时先删除目标并验证不存在，再调用 `source.renameTo(target)`；不再依赖 rename 覆盖已有文件。移动完成后验证目标存在且长度等于源文件。
+      - 原因：BCS 文件名用零宽 Unicode 字符编码版本；部分 Android external storage/FUSE 配置会把这些名称解析到同一目录项。若先写入新版本再清理旧版本，目录枚举可能仍返回旧拼写，清理该拼写会删除刚安装的新内容。此场景下接受一个短暂的“无已安装版本”窗口；它比先放新文件再删旧文件更安全，后者在受影响的设备上会确定性丢失文件。
+      - 若跨挂载点（如自定义 `hmmsimDir` 位于外置 SD 卡）导致 `renameTo` 返回 `false`，自动回退至缓冲流拷贝至目标同目录 `.tmp`、重命名后再删除 `source`；回退后同样验证目标长度。
 
 ### 4.2 设备游戏环境检测 (`GameEnvironmentDetector`)
 在应用冷启动及每次 `MainActivity` 进入 `ON_RESUME` 时刷新 `StateFlow<GameEnvironment>`：
@@ -483,12 +484,12 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
    - **`DevSpec` 封禁模拟**：若 `task.throttleValue < 0`，置状态为 `RUNNING`，随机延迟 `5000ms` 至 `10000ms` 后置为 `FAILED("Connection reset by peer")` 并上报失败遥测。
    - **断点续传**：检查 `{packId}_{platform}_{ver}.part` 已存在字节数 `existingBytes`，`> 0` 时附加 `Range: bytes=${existingBytes}-` 请求 `entryDownloadUrl`（正确处理 `206` 续写、`200` 重写、`416` 删旧重试一次）。
    - **写入节流**：每 `250ms` 计算滑动窗口速率并更新 Room `download_tasks` 与系统通知栏。
-3. **二进制签名防假包校验与按平台原子部署 (`VERIFYING`)**：
+3. **二进制签名防假包校验与按平台先清后发布 (`VERIFYING`)**：
    - 下载流结束后，**禁止**使用 `ZipFile.entries()` 做下载成败判定；**必须**执行二进制校验：文件长度 `>= 22` 字节、起始 4 字节为 `50 4B 03 04` (`PK\x03\x04`)、末尾 66KB 窗口内存在中央目录结束签名 `50 4B 05 06` (`PK\x05\x06`)。不满足则标记失败并拦截损坏文件。
-   - 校验通过后，通过 `FilenameCodec.encodeBcsPack(packId, targetVersion)` 生成文件名，委托对应平台的 `PlatformInstaller` 将 `.part` 原子部署至目标目录：
+   - 校验通过后，通过 `FilenameCodec.encodeBcsPack(packId, targetVersion)` 生成文件名，委托对应平台的 `PlatformInstaller` 将 `.part` 先清目标、再部署至目标目录：
      - `hmmsim` (`H2`) → `/storage/emulated/0/Hmmsim/`；
      - `hmmsimlegacy` (`HL`) → `/storage/emulated/0/HSRoutesDownload/`（部署完成后发送清晰通知/提示，告知用户前往 Hmmsim Legacy 内从 `HSRoutesDownload` 文件夹选择导入）。
-   - 清理目标平台目录下同一 `packId` 的其他旧版本标准包文件（保留 `H2` 换车派生包），调用 `hmmsimInventoryManager.refresh()`，并异步触发 UGC `act=download` 与下载成功 Telemetry。
+   - **安装前**清理目标平台目录下同一 `packId` 的全部旧 BCS 版本（包括同版本重装目标，保留 `H2` 换车派生包）并验证没有残留；安装后不再扫描删除，避免归一化别名误删新版本。安装成功后调用 `hmmsimInventoryManager.refresh()`，并异步触发 UGC `act=download` 与下载成功 Telemetry。
 
 ---
 
@@ -503,7 +504,7 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
    - 从所选的一个或多个列车包流式拷贝匹配的 `train/{selectedFolder}/**` 条目（同名去重）。
    - 对原线路包 `railway/route/` 下每个线路文件（UTF-8 解码，自动剥离 BOM）× 每个所选列车目录，严格执行【AUD-05】还原的 `With` 命名空间状态机改写，生成 `railway/route/({trainName}) {routeName}` 条目及新根目录 `routes.txt`。
    - 设置与旧版一致的禁止分发 ZIP Comment 注释并刷盘关闭。
-3. **原子部署**：按【AUD-01】生成换车包文件名，调用 `ExternalWorkspace.moveAtomically` 移入 `hmmsimDir`，触发 `hmmsimInventoryManager.refresh()`。
+3. **先清后发布的部署**：按【AUD-01】生成换车包文件名，调用 `ExternalWorkspace.moveAtomically`（若目标已存在先清除并验证，再移入）到 `hmmsimDir`，触发 `hmmsimInventoryManager.refresh()`。
 
 ### 8.2 标准 `ContentResolver` 外部 ZIP 导入 (`ImportExternalZipUseCase`)
 **禁止**移植旧版针对微信、QQ `FileProvider` 硬编码猜测文件路径的逻辑，统一使用标准 `ContentResolver` 流式导入：
@@ -513,7 +514,7 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
 4. 弹窗让用户确认导入目标目录（默认指向 `effectivePlatform` 对应目录：`Hmmsim` 或 `HSRoutesDownload`，允许切换）：
    - 导入至 `Hmmsim` (`H2`) 时，执行 `ZipInspectionCache.inspect()` 校验 `isValidHmmsimBvePack`（不合法或非 UTF-8 条目名则拒绝并说明原因）；
    - 导入至 `HSRoutesDownload` (`HL`) 时，完成 ZIP 二进制签名校验即可移入，并提示在 Hmmsim Legacy 内二次选择导入；
-   - 若目标同名文件已存在，弹窗确认覆盖后原子移入并刷新清单。
+   - 若目标同名文件已存在，弹窗确认覆盖后先清目标再移入并刷新清单。
 
 ### 8.3 应用更新检查与浏览器跳转 (`UpdateRepository`)
 不再支持应用内下载安装 APK：
@@ -618,7 +619,7 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
    - 实现 `Version`、`GamePlatform`、`FilenameCodec`、`EnvelopeCrypto`（含旧版外部身份文件解密）、`ChecksumSigner`、`isIpLiteral`；
    - 编写覆盖上述全部纯算法与旧版样本兼容性的 JUnit 单元测试。
 2. **Milestone 2：三目录工作区、游戏环境检测、设备身份仲裁与双目录清单管理**
-   - 实现 `StoragePermissionHelper`、`ExternalWorkspace`（自动维护 `/Hmmsim`、`/HSRoutesDownload`、`/bveContentService/.nomedia` 与原子移动回退）及 `PlatformInstaller` 抽象；
+   - 实现 `StoragePermissionHelper`、`ExternalWorkspace`（自动维护 `/Hmmsim`、`/HSRoutesDownload`、`/bveContentService/.nomedia` 与先清后发布的移动回退）及 `PlatformInstaller` 抽象；
    - 实现 `GameEnvironmentDetector`（`com.Jeminie.Hmmsim2` `>= 2.0.0` 判定逻辑 + 手动模式覆盖）；
    - 实现 `DeviceIdentityManager`（1+3 仲裁、未授权防覆盖保护、旧版 4 路径恢复、自愈写回）；
    - 实现无 `FileObserver` 的双目录 `HmmsimInventoryManager` 与纯 UTF-8 异常安全的 `ZipInspectionCache`。
@@ -629,7 +630,7 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
    - 实现 `RunStartupChecklistUseCase` 与 `SplashChecklistScreen`。
 4. **Milestone 4：双轨下载引擎 (`UIDT` + `WorkManager`) 与 WebView 体系**
    - 实现 `WebViewConfigurator`（严格执行 5.3 节最小权限矩阵与 UA/Header 注入）；
-   - 实现 `PackTransferExecutor`（`{packId}_{platform}_{ver}.part` 断点续传、`DevSpec` 封禁模拟、`PK\x03\x04` + `PK\x05\x06` 二进制防假包校验、按平台原子部署与同平台旧版清理）、`DownloadScheduler`、`UidtDownloadJobService` 与 `PackDownloadWorker`；
+   - 实现 `PackTransferExecutor`（`{packId}_{platform}_{ver}.part` 断点续传、`DevSpec` 封禁模拟、`PK\x03\x04` + `PK\x05\x06` 二进制防假包校验、按平台先清旧版再部署）、`DownloadScheduler`、`UidtDownloadJobService` 与 `PackDownloadWorker`；
    - 实现 `ResolveDownloadActionUseCase`（`sourceChoose` 默认 `true`、一键更新覆盖 vs 选历史版本先卸载阻断）与 `PreDownloadWebSheet`。
 5. **Milestone 5：Material 3 双平台自适应 UI 全界面开发**
    - 实现 `TscsAppShell`（等分双栏 Row + 右栏独立 NavHost + 仅「探索」Tab 显示 FAB 启动游戏）、`LegacyAppBanner`、`PlatformBadge` (`H2`/`HL`)、`ExploreScreen`（全量展示 + 平台/状态筛选）、`LibraryScreen`（双目录聚合 + 可更新提醒横幅 + 可更新优先排序 + 换车包子项挂载 + 已下架/孤立换车/外部包分区）、`BulletinScreen`、`SettingsScreen`（含目标游戏模式设置）；

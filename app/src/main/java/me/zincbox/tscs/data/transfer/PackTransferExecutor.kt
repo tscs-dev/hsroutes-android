@@ -175,6 +175,53 @@ internal fun requiredDiskSpaceBytes(totalBytes: Long, existingBytes: Long, buffe
 }
 
 /**
+ * Removes every managed BCS file of [packId] from [dir] before a new version is installed.
+ *
+ * BCS filenames encode the version using zero-width Unicode characters. On some Android
+ * external-storage FUSE configurations a name lookup for the new version resolves to the
+ * old version's directory entry. Installing first and deleting "old" files afterwards made
+ * the directory scan return the old spelling of the newly written entry; deleting that
+ * spelling removed the installed file too. Both versions vanished deterministically -- the
+ * old "atomic" replacement was very effective at losing files, just not at replacing them.
+ *
+ * Break-before-make is intentional: we accept a short window with no installed version
+ * because keeping both names briefly loses data on affected filesystems. Do not move this
+ * cleanup after [me.zincbox.tscs.core.storage.PlatformInstaller.install].
+ */
+internal fun deleteExistingPackVersionsBeforeInstall(
+    dir: File,
+    platform: GamePlatform,
+    packId: String,
+    targetPath: File,
+): List<ParsedLocalFile.ManagedBcs> {
+    val files = dir.listFiles() ?: throw IOException("Cannot list target directory: $dir")
+    val deleted = mutableListOf<ParsedLocalFile.ManagedBcs>()
+    for (file in files) {
+        if (!file.isFile || !file.name.endsWith(".zip", ignoreCase = true)) continue
+        val parsed = FilenameCodec.parse(file, platform)
+        if (parsed !is ParsedLocalFile.ManagedBcs || parsed.packId != packId) continue
+
+        if (!file.delete() || file.exists()) {
+            throw IOException("Failed to remove old package file before install: ${file.absolutePath}")
+        }
+        deleted += parsed
+    }
+
+    // Verify both the actual directory listing and the intended target spelling. Merely
+    // trusting delete()/renameTo() return values is exactly how the previous regression hid.
+    val remaining = dir.listFiles() ?: throw IOException("Cannot re-list target directory: $dir")
+    val leftover = remaining.firstOrNull { file ->
+        if (!file.isFile || !file.name.endsWith(".zip", ignoreCase = true)) return@firstOrNull false
+        val parsed = FilenameCodec.parse(file, platform)
+        parsed is ParsedLocalFile.ManagedBcs && parsed.packId == packId
+    }
+    if (leftover != null || targetPath.exists()) {
+        throw IOException("Package target is still occupied before install: ${targetPath.absolutePath}")
+    }
+    return deleted
+}
+
+/**
  * Core streaming download engine.
  *
  * - Per-key [Mutex] ensures at most one execution per `(packId, platform)` at a time.
@@ -182,8 +229,8 @@ internal fun requiredDiskSpaceBytes(totalBytes: Long, existingBytes: Long, buffe
  * - Supports breakpoint resume (`Range` header with `206` / `200` / `416` handling).
  * - Applies DevSpec ban simulation for negative throttle values.
  * - Performs binary ZIP signature verification (PK magic + EOCD marker).
- * - Atomically deploys the verified pack via platform-specific [PlatformInstaller].
- * - Cleans up old-version standard packs for the same `(packId, platform)`.
+ * - Clears old standard-pack versions of the same `(packId, platform)` before deploying the
+ *   verified pack via [PlatformInstaller]; see [deleteExistingPackVersionsBeforeInstall].
  */
 @Singleton
 class PackTransferExecutor @Inject constructor(
@@ -387,31 +434,49 @@ class PackTransferExecutor @Inject constructor(
                     val installer = installerFor(gamePlatform)
                     val targetFileName = FilenameCodec.encodeBcsPack(packId, attemptTask.targetVersion)
                     val targetPath = File(targetDirFor(gamePlatform), targetFileName)
-                    val overwrittenExisting = if (targetPath.exists()) {
-                        (FilenameCodec.parse(targetPath, gamePlatform) as? ParsedLocalFile.ManagedBcs)
-                            ?.takeIf { it.packId == packId }
-                    } else {
-                        null
+
+                    val deletedOldVersions = try {
+                        deleteExistingPackVersionsBeforeInstall(
+                            dir = targetDirFor(gamePlatform),
+                            platform = gamePlatform,
+                            packId = packId,
+                            targetPath = targetPath,
+                        )
+                    } catch (e: Exception) {
+                        refreshInventoryAfterFailedDeploy(packId)
+                        throw deployException(
+                            "pre-install cleanup failed target=$targetFileName: ${e.message}",
+                            e,
+                        )
+                    }
+                    deletedOldVersions.forEach { old ->
+                        log.debug(
+                            "[{}] Pre-install cleanup removed {} v{}",
+                            packId, escapeInvisible(old.file.name), old.version,
+                        )
+                    }
+                    if (deletedOldVersions.isNotEmpty()) {
+                        try {
+                            telemetry.recordFilesRemoved(deletedOldVersions, RemovalReason.UPGRADE_REPLACE)
+                        } catch (e: Exception) {
+                            log.warn("[{}] Failed to record pre-install removals (non-fatal)", packId, e)
+                        }
                     }
 
                     val installedFile = try {
                         installer.install(partFile, targetFileName)
                     } catch (e: Exception) {
+                        refreshInventoryAfterFailedDeploy(packId)
                         throw deployException("install failed target=$targetFileName: ${e.message}", e)
                     }
                     if (!installedFile.exists()) {
+                        refreshInventoryAfterFailedDeploy(packId)
                         throw deployException("installed target missing: ${installedFile.absolutePath}")
                     }
                     log.debug(
                         "[{}] Installed target={} exists=true size={}",
                         packId, installedFile.absolutePath, formatBytes(installedFile.length()),
                     )
-
-                    try {
-                        cleanupOldVersions(packId, gamePlatform, installedFile.absolutePath, overwrittenExisting)
-                    } catch (e: Exception) {
-                        log.warn("[{}] Post-install cleanup failed (non-fatal)", packId, e)
-                    }
 
                     try {
                         inventoryManager.refresh()
@@ -934,49 +999,6 @@ class PackTransferExecutor @Inject constructor(
         }
     }
 
-    // ── Old version cleanup ───────────────────────────────────────
-
-    private fun cleanupOldVersions(
-        packId: String,
-        platform: GamePlatform,
-        excludeInstalledPath: String,
-        overwrittenExisting: ParsedLocalFile.ManagedBcs?,
-    ) {
-        val dir = targetDirFor(platform)
-        val files = dir.listFiles()
-        if (files == null) {
-            log.debug("[{}] Post-install cleanup: listFiles()=null for {}", packId, dir.absolutePath)
-        }
-
-        val deletedFiles = mutableListOf<ParsedLocalFile>()
-        files?.forEach { file ->
-            if (!file.isFile) return@forEach
-            if (!file.name.endsWith(".zip", ignoreCase = true)) return@forEach
-            if (file.absolutePath == excludeInstalledPath) return@forEach
-            val parsed = FilenameCodec.parse(file, platform)
-            if (parsed is ParsedLocalFile.ManagedBcs && parsed.packId == packId) {
-                val escaped = escapeInvisible(file.name)
-                try {
-                    val deleted = file.delete()
-                    if (deleted) {
-                        log.debug("[{}] Removed old {} v{}", packId, escaped, parsed.version)
-                        deletedFiles += parsed
-                    } else {
-                        log.warn("[{}] Post-install cleanup failed to delete {} v{}", packId, escaped, parsed.version)
-                    }
-                } catch (e: Exception) {
-                    log.warn("[{}] Post-install cleanup failed: {}", packId, escaped, e)
-                }
-            }
-        }
-        if (overwrittenExisting != null) {
-            deletedFiles += overwrittenExisting
-        }
-        if (deletedFiles.isNotEmpty()) {
-            telemetry.recordFilesRemoved(deletedFiles, RemovalReason.UPGRADE_REPLACE)
-        }
-    }
-
     private fun targetDirFor(platform: GamePlatform): File = when (platform) {
         GamePlatform.HMMSIM -> workspace.getHmmsimDir()
         GamePlatform.HMMSIM_LEGACY -> workspace.getLegacyDownloadDir()
@@ -987,6 +1009,18 @@ class PackTransferExecutor @Inject constructor(
     private fun installerFor(platform: GamePlatform): PlatformInstaller = when (platform) {
         GamePlatform.HMMSIM -> hmmsimInstaller
         GamePlatform.HMMSIM_LEGACY -> legacyInstaller
+    }
+
+    /**
+     * Old versions may already be gone when deployment fails. Refresh even on the failure
+     * path so in-memory inventory does not keep advertising a removed version.
+     */
+    private suspend fun refreshInventoryAfterFailedDeploy(packId: String) {
+        try {
+            inventoryManager.refresh()
+        } catch (e: Exception) {
+            log.warn("[{}] Inventory refresh after failed deploy also failed", packId, e)
+        }
     }
 
     private suspend fun failAttempt(

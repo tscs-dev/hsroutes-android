@@ -9,7 +9,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 
 /**
- * Tests the atomic-move contract at the file level.
+ * Tests the break-before-make replacement contract at the file level.
  * Full [ExternalWorkspace] integration requires an Android context;
  * these tests verify the underlying file-operation semantics.
  */
@@ -19,15 +19,17 @@ class ExternalWorkspaceTest {
     val tempFolder = TemporaryFolder()
 
     @Test
-    fun `renameTo succeeds within same directory`() {
+    fun `production replacement clears an existing target before moving the new file`() {
         val dir = tempFolder.newFolder("mount")
-        val source = File(dir, "source.zip").apply { writeText("content") }
-        val target = File(dir, "target.zip")
+        val source = File(dir, "download.part").apply { writeText("new-content") }
+        val target = File(dir, "target.zip").apply { writeText("old-content") }
 
-        assertTrue(source.renameTo(target))
+        val usedFallback = moveFileReplacingTarget(source, target)
+
+        assertFalse(usedFallback)
         assertTrue(target.exists())
         assertFalse(source.exists())
-        assertEquals("content", target.readText())
+        assertEquals("new-content", target.readText())
     }
 
     @Test
