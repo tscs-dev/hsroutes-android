@@ -432,7 +432,11 @@ class PackTransferExecutor @Inject constructor(
 
                     val gamePlatform = GamePlatform.fromApiName(platform) ?: GamePlatform.HMMSIM
                     val installer = installerFor(gamePlatform)
-                    val targetFileName = FilenameCodec.encodeBcsPack(packId, attemptTask.targetVersion)
+                    val targetFileName = FilenameCodec.encodeBcsPack(
+                        packId = packId,
+                        version = attemptTask.targetVersion,
+                        hidden = installer.hidesFiles,
+                    )
                     val targetPath = File(targetDirFor(gamePlatform), targetFileName)
 
                     val deletedOldVersions = try {

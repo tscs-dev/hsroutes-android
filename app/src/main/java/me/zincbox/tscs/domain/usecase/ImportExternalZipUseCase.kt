@@ -76,6 +76,9 @@ class ImportExternalZipUseCase @Inject constructor(
                 // Sanitize: strip path separators, ensure .zip suffix
                 name = name.substringAfterLast('/').substringAfterLast('\\')
                 if (!name.endsWith(".zip", ignoreCase = true)) name += ".zip"
+                // Imported ZIPs are user-visible assets. Do not let a BCS/BCT-style
+                // zero-width envelope survive as an imported filename.
+                name = FilenameCodec.sanitizeImportedFileName(name)
                 FileInfo(name, size)
             } catch (e: CancellationException) {
                 throw e

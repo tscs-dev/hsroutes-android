@@ -36,7 +36,7 @@ class HmmsimInventoryManagerTest {
     @Test
     fun `standard BCS zip file is parsed as ManagedBcs`() {
         val dir = tempFolder.newFolder("hmmsim")
-        val name = FilenameCodec.encodeBcsPack("test_pack", "1.2.0")
+        val name = FilenameCodec.encodeBcsPack("test_pack", "1.2.0", hidden = true)
         File(dir, name).writeText("dummy")
 
         val result = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM)!!
@@ -50,7 +50,7 @@ class HmmsimInventoryManagerTest {
     @Test
     fun `train-switch zip is parsed as SwitchedRoute`() {
         val dir = tempFolder.newFolder("hmmsim")
-        val name = FilenameCodec.encodeBctPack("parent_route", listOf("TrainA", "TrainB"))
+        val name = FilenameCodec.encodeBctPack("parent_route", listOf("TrainA", "TrainB"), hidden = true)
         File(dir, name).writeText("dummy")
 
         val result = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM)!!
@@ -111,14 +111,30 @@ class HmmsimInventoryManagerTest {
         assertEquals(GamePlatform.HMMSIM_LEGACY, (result[0] as ParsedLocalFile.UnmanagedExternal).platform)
     }
 
+    @Test
+    fun `unhidden legacy BCS file is still scanned as a managed pack`() {
+        val dir = tempFolder.newFolder("hsroutes-visible")
+        val name = FilenameCodec.encodeBcsPack("route", "1.2.3", hidden = false)
+        File(dir, name).writeText("dummy")
+
+        val result = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM_LEGACY)!!
+
+        assertEquals(1, result.size)
+        val bcs = result.single() as ParsedLocalFile.ManagedBcs
+        assertEquals("route", bcs.packId)
+        assertEquals(Version("1.2.3"), bcs.version)
+        assertTrue(bcs.file.name.startsWith(FilenameCodec.BCS_PREFIX))
+        org.junit.Assert.assertFalse(bcs.file.name.startsWith("."))
+    }
+
     // ── LocalInventory.from aggregation ────────────────────────────────
 
     @Test
     fun `multiple versions of same pack - highest is active`() {
         val dir = tempFolder.newFolder("hmmsim")
-        File(dir, FilenameCodec.encodeBcsPack("pk", "1.0.0")).writeText("old")
-        File(dir, FilenameCodec.encodeBcsPack("pk", "2.0.0")).writeText("new")
-        File(dir, FilenameCodec.encodeBcsPack("pk", "1.5.0")).writeText("mid")
+        File(dir, FilenameCodec.encodeBcsPack("pk", "1.0.0", hidden = true)).writeText("old")
+        File(dir, FilenameCodec.encodeBcsPack("pk", "2.0.0", hidden = true)).writeText("new")
+        File(dir, FilenameCodec.encodeBcsPack("pk", "1.5.0", hidden = true)).writeText("mid")
 
         val files = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM)!!
         val inventory = LocalInventory.from(files)
@@ -135,8 +151,8 @@ class HmmsimInventoryManagerTest {
     fun `same packId different platforms are separate groups`() {
         val h2Dir = tempFolder.newFolder("h2")
         val hlDir = tempFolder.newFolder("hl")
-        File(h2Dir, FilenameCodec.encodeBcsPack("pk", "1.0.0")).writeText("h2")
-        File(hlDir, FilenameCodec.encodeBcsPack("pk", "2.0.0")).writeText("hl")
+        File(h2Dir, FilenameCodec.encodeBcsPack("pk", "1.0.0", hidden = true)).writeText("h2")
+        File(hlDir, FilenameCodec.encodeBcsPack("pk", "2.0.0", hidden = false)).writeText("hl")
 
         val h2Files = HmmsimInventoryManager.scanDirectory(h2Dir, GamePlatform.HMMSIM)!!
         val hlFiles = HmmsimInventoryManager.scanDirectory(hlDir, GamePlatform.HMMSIM_LEGACY)!!
@@ -156,8 +172,8 @@ class HmmsimInventoryManagerTest {
     @Test
     fun `mixed file types are categorised correctly`() {
         val dir = tempFolder.newFolder("mixed")
-        File(dir, FilenameCodec.encodeBcsPack("route1", "1.0")).writeText("bcs")
-        File(dir, FilenameCodec.encodeBctPack("route1", listOf("TrainX"))).writeText("bct")
+        File(dir, FilenameCodec.encodeBcsPack("route1", "1.0", hidden = true)).writeText("bcs")
+        File(dir, FilenameCodec.encodeBctPack("route1", listOf("TrainX"), hidden = true)).writeText("bct")
         File(dir, "external_route.zip").writeText("ext")
 
         val files = HmmsimInventoryManager.scanDirectory(dir, GamePlatform.HMMSIM)!!

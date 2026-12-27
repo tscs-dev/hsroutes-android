@@ -7,7 +7,10 @@ import me.zincbox.tscs.core.common.GamePlatform
 import me.zincbox.tscs.core.log.AppLog
 import me.zincbox.tscs.core.storage.ExternalWorkspace
 import me.zincbox.tscs.core.storage.FilenameCodec
+import me.zincbox.tscs.core.storage.HmmsimInstaller
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
+import me.zincbox.tscs.core.storage.ParsedLocalFile
+import me.zincbox.tscs.core.storage.PlatformInstaller
 import me.zincbox.tscs.data.repository.CatalogRepository
 import me.zincbox.tscs.data.telemetry.RemovalReason
 import me.zincbox.tscs.data.telemetry.Telemetry
@@ -45,6 +48,39 @@ internal fun routePathOf(entryName: String): String? {
 }
 
 /**
+ * Removes existing BCT files for the same logical target before publishing a replacement.
+ * This includes the opposite hide-dot spelling: if H2's visibility policy changes, an old
+ * dot-prefixed and a new visible BCT would otherwise coexist as two switched-route entries.
+ */
+internal fun deleteExistingSwitchedRouteBeforeInstall(
+    dir: File,
+    targetFileName: String,
+): List<ParsedLocalFile.SwitchedRoute> {
+    val targetLogicalName = targetFileName.removePrefix(".")
+    val files = dir.listFiles() ?: throw java.io.IOException("Cannot list target directory: $dir")
+    val deleted = mutableListOf<ParsedLocalFile.SwitchedRoute>()
+    for (file in files) {
+        if (!file.isFile || !file.name.endsWith(".zip", ignoreCase = true)) continue
+        if (file.name.removePrefix(".") != targetLogicalName) continue
+        val parsed = FilenameCodec.parse(file, GamePlatform.HMMSIM)
+        if (parsed !is ParsedLocalFile.SwitchedRoute) continue
+        if (!file.delete() || file.exists()) {
+            throw java.io.IOException("Failed to remove old switched-route file: ${file.absolutePath}")
+        }
+        deleted += parsed
+    }
+    val remaining = dir.listFiles() ?: throw java.io.IOException("Cannot re-list target directory: $dir")
+    val leftover = remaining.firstOrNull {
+        it.isFile && it.name.endsWith(".zip", ignoreCase = true) &&
+            it.name.removePrefix(".") == targetLogicalName
+    }
+    if (leftover != null) {
+        throw java.io.IOException("Switched-route target is still occupied: ${leftover.absolutePath}")
+    }
+    return deleted
+}
+
+/**
  * Streaming train-switch engine: merges a route pack with selected train
  * folders from a train source pack into a new ZIP without extracting to disk.
  *
@@ -55,6 +91,7 @@ class TrainSwitchEngine @Inject constructor(
     private val inventoryManager: HmmsimInventoryManager,
     private val telemetry: Telemetry,
     private val catalogRepository: CatalogRepository,
+    @HmmsimInstaller private val hmmsimInstaller: PlatformInstaller,
 ) {
     private val log = AppLog.logger<TrainSwitchEngine>()
 
@@ -277,27 +314,26 @@ class TrainSwitchEngine @Inject constructor(
                 }
             }
 
-            // Break-before-make deploy: a pre-existing target is cleared before publishing
-            // the new BCT file, since zero-width Unicode differences may alias on FUSE.
-            val targetName = FilenameCodec.encodeBctPack(routePackId, selectedTrains)
-            val targetFile = File(workspace.getHmmsimDir(), targetName)
-            val targetExisted = targetFile.exists()
-            val previousParsed = if (targetExisted) {
-                FilenameCodec.parse(targetFile, GamePlatform.HMMSIM)
-            } else {
-                null
-            }
-            workspace.moveAtomically(partFile, targetFile)
-            if (targetExisted && previousParsed != null) {
-                telemetry.recordFilesRemoved(listOf(previousParsed), RemovalReason.OTHER)
+            // The H2 installer owns both dot-prefix visibility and break-before-make
+            // publication; never hard-code a second copy of that policy here.
+            val targetName = FilenameCodec.encodeBctPack(
+                routeId = routePackId,
+                trains = selectedTrains,
+                hidden = hmmsimInstaller.hidesFiles,
+            )
+            val targetDir = workspace.getHmmsimDir()
+            val deletedSwitched = deleteExistingSwitchedRouteBeforeInstall(targetDir, targetName)
+            val installedFile = hmmsimInstaller.install(partFile, targetName)
+            if (deletedSwitched.isNotEmpty()) {
+                telemetry.recordFilesRemoved(deletedSwitched, RemovalReason.OTHER)
             }
             inventoryManager.refresh()
 
-            val sizeMb = "%.1f MB".format(targetFile.length() / (1024.0 * 1024.0))
-            log.info("Done: {} ({})", targetFile.name, sizeMb)
+            val sizeMb = "%.1f MB".format(installedFile.length() / (1024.0 * 1024.0))
+            log.info("Done: {} ({})", installedFile.name, sizeMb)
 
             onProgress(Progress(SwitchPhase.FINALIZE, 1, 1))
-            Result.success(targetFile)
+            Result.success(installedFile)
         } catch (e: Exception) {
             partFile.delete()
             log.error("Failed: route={}, train={}", routePackFile.name, trainPackFile.name, e)

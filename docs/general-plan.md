@@ -46,7 +46,7 @@
 
 | 审计编号   | 旧版代码参考模块                                           | 必须核对并固化的精确规格                                     |
 | :--------- | :--------------------------------------------------------- | :----------------------------------------------------------- |
-| **AUD-01** | `PackListManager` / `PackLocalManager`                     | 1. `encodeInvisibleString` 与 `decodeInvisibleString`：ASCII 字符转 2 位八进制（前补零），数字 `0-7` 与零宽字符 `\u200B, \u200C, \u2060, \uFEFF, \u202A, \u202B, \u200D, \u202D` 的精确映射顺序，以及分隔符 `BCS_DELIMITER = '\u202C'`。<br>2. 标准下载包文件名格式：`.{enc("bcs")}\u202C{enc(version)}\u202C{packID}\u202C.zip`（其中元数据段为零宽编码，`packID` 为正常可见字符；`H2` 与 `HL` 平台共用该格式，无需特殊变体）。<br>3. 换车包文件名格式：`.{enc("bct")}\u202C{routeID}\u202C  (train1, train2)\u202C.zip`（核对 `routeID` 是否编码，以及分隔符后两个前导空格的精确解析规则）。 |
+| **AUD-01** | `PackListManager` / `PackLocalManager`                     | 1. `encodeInvisibleString` 与 `decodeInvisibleString`：ASCII 字符转 2 位八进制（前补零），数字 `0-7` 与零宽字符 `\u200B, \u200C, \u2060, \uFEFF, \u202A, \u202B, \u200D, \u202D` 的精确映射顺序，以及分隔符 `BCS_DELIMITER = '\u202C'`。<br>2. 标准下载包文件名语义格式：`[{dot}]{enc("bcs")}\u202C{enc(version)}\u202C{packID}\u202C.zip`（其中元数据段为零宽编码，`packID` 为正常可见字符）。旧版的 `{dot}` 固定为 `.`；现行客户端将前导点作为发布可见性策略：H2 生成隐藏文件，HL 生成用户可选的不隐藏文件，解析两种形式。<br>3. 换车包文件名格式：`[{dot}]{enc("bct")}\u202C{routeID}\u202C  (train1, train2)\u202C.zip`（核对 `routeID` 是否编码，以及分隔符后两个前导空格的精确解析规则；前导点同样由平台发布策略决定）。 |
 | **AUD-02** | `Identification`                                           | 1. 旧版外部隐藏文件名：`.{encodeInvisibleString("INSTALLATION")}thumbnails`。<br>2. 旧版全部 4 个外部存储候选路径。<br>3. 旧版三行文本格式：`AES/CBC/PKCS5Padding` 密文、随机密钥行、`SHA-256` 校验行的排列顺序与解密校验流程。 |
 | **AUD-03** | `HttpHelper` / `PackDownloadManager`                       | 1. 默认防盗链请求头 `Referer: https://anti-hotlink.zbx1425.cn`。<br>2. `X-BCS-CHECKSUM` 在“常规 API / 图片请求”（基于 UUID + 日期）与“包文件下载请求”（基于 PackID + AuthorEmail + UUID + 日期）两种场景下的精确字符串拼接顺序、盐值（如有）、日期格式字符串及所用的 `TimeZone`。 |
 | **AUD-04** | `MetadataManager`、`UGCManager`、`Telemetry*`、`Update*`   | 1. 核对 `sources.json`、`/index/devspec.json`、`/clients.json` 的相对路径拼接规则与 JSON 字段名（如 `SpecialVer`、`SpecialMsg_LO/EN`、`Notice`、`NoticeOnlyForThrottled`、`Throttle` 等）。（注：旧 `/index/packs.json`、`/index/authors.json`、`/index/description.php` 已被第 6 节 `/v2/mobile/*` Go REST API 替代，无需再对接 PHP 兼容端点。）<br>2. 核对 `UGCManager` 的 URL Query 参数（`pkg`, `ver`, `author`(=uploader email), `uuid`, `act=view/download/query/popseq2`）与返回 JSON 结构（`VIEW`, `DOWNLOAD`, `PKG`）。<br>3. 核对 `startup`、`download`、`package_remove` 三类遥测事件 POST JSON 的精确字段定义。 |
@@ -207,7 +207,7 @@ me.zincbox.tscs/
 2. **双目录扫描与过滤规则**：
    - 分别遍历 `hmmsimDir`（归属 `GamePlatform.HMMSIM`）与 `legacyDownloadDir`（归属 `GamePlatform.HMMSIM_LEGACY`，目录不存在时返回空集）。
    - 筛选 `file.isFile && file.name.endsWith(".zip", ignoreCase = true)`。
-   - **必须包含以 `.` 开头的 `.zip` 文件**（标准 BCS 包与换车包均以 `.` 开头）。
+   - 扫描不得按前导点过滤：标准 BCS 包与换车包可能隐藏（`.` 开头，当前 H2），也可能不隐藏（HL 用户需在文件选择器手动选取）。是否 managed 由零宽 BCS/BCT 前缀识别，带点与无点两种拼写都接受。
    - **必须忽略**子目录及 `.part`、`.tmp`、`.bcs_identity` 等非 `.zip` 文件。
 3. **统一文件名解析 (`FilenameCodec.parse(file, platform)`)**：
    - `H2` 与 `HL` 两个目录共用同一套 `FilenameCodec` 编码规则：
@@ -486,9 +486,10 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
    - **写入节流**：每 `250ms` 计算滑动窗口速率并更新 Room `download_tasks` 与系统通知栏。
 3. **二进制签名防假包校验与按平台先清后发布 (`VERIFYING`)**：
    - 下载流结束后，**禁止**使用 `ZipFile.entries()` 做下载成败判定；**必须**执行二进制校验：文件长度 `>= 22` 字节、起始 4 字节为 `50 4B 03 04` (`PK\x03\x04`)、末尾 66KB 窗口内存在中央目录结束签名 `50 4B 05 06` (`PK\x05\x06`)。不满足则标记失败并拦截损坏文件。
-   - 校验通过后，通过 `FilenameCodec.encodeBcsPack(packId, targetVersion)` 生成文件名，委托对应平台的 `PlatformInstaller` 将 `.part` 先清目标、再部署至目标目录：
+   - 校验通过后，通过 `FilenameCodec.encodeBcsPack(packId, targetVersion, hidden = installer.hidesFiles)` 生成文件名，委托对应平台的 `PlatformInstaller` 将 `.part` 先清目标、再部署至目标目录：
      - `hmmsim` (`H2`) → `/storage/emulated/0/Hmmsim/`；
      - `hmmsimlegacy` (`HL`) → `/storage/emulated/0/HSRoutesDownload/`（部署完成后发送清晰通知/提示，告知用户前往 Hmmsim Legacy 内从 `HSRoutesDownload` 文件夹选择导入）。
+   - **发布可见性**：`PlatformInstaller.hidesFiles` 决定应用生成的 BCS/BCT 是否加前导点。H2 配置为隐藏；HL 当前配置为不隐藏，确保文件能出现在用户文件选择器中。未来 HL 接入 ContentProvider 时可切换 installer 并开启隐藏。导入的用户 ZIP 文件名不受该策略强制加点。
    - **安装前**清理目标平台目录下同一 `packId` 的全部旧 BCS 版本（包括同版本重装目标，保留 `H2` 换车派生包）并验证没有残留；安装后不再扫描删除，避免归一化别名误删新版本。安装成功后调用 `hmmsimInventoryManager.refresh()`，并异步触发 UGC `act=download` 与下载成功 Telemetry。
 
 ---
@@ -504,12 +505,12 @@ OBPkg Go 后端需新增平台配置 `hmmsimlegacy`（例如 `platform = 5`, `ne
    - 从所选的一个或多个列车包流式拷贝匹配的 `train/{selectedFolder}/**` 条目（同名去重）。
    - 对原线路包 `railway/route/` 下每个线路文件（UTF-8 解码，自动剥离 BOM）× 每个所选列车目录，严格执行【AUD-05】还原的 `With` 命名空间状态机改写，生成 `railway/route/({trainName}) {routeName}` 条目及新根目录 `routes.txt`。
    - 设置与旧版一致的禁止分发 ZIP Comment 注释并刷盘关闭。
-3. **先清后发布的部署**：按【AUD-01】生成换车包文件名，调用 `ExternalWorkspace.moveAtomically`（若目标已存在先清除并验证，再移入）到 `hmmsimDir`，触发 `hmmsimInventoryManager.refresh()`。
+3. **先清后发布的部署**：按【AUD-01】使用 H2 installer 的 `hidesFiles` 生成换车包文件名，并委托同一 `hmmsimInstaller.install`（先清除已有目标并验证，再发布）到 `hmmsimDir`，触发 `hmmsimInventoryManager.refresh()`。
 
 ### 8.2 标准 `ContentResolver` 外部 ZIP 导入 (`ImportExternalZipUseCase`)
 **禁止**移植旧版针对微信、QQ `FileProvider` 硬编码猜测文件路径的逻辑，统一使用标准 `ContentResolver` 流式导入：
 1. 接收来自 `ACTION_VIEW`、`ACTION_SEND` 或应用内 `OpenDocument` 选择器的 `Uri`。
-2. 通过 `contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), ...)` 读取显示名（剥离路径分隔符，确保 `.zip` 后缀）。
+2. 通过 `contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), ...)` 读取显示名（剥离路径分隔符，确保 `.zip` 后缀）。若显示名带 BCS/BCT 零宽外包装，则剥离不可见字符及用于隐藏的前导点，清洗为普通的 `<packId>.zip` 等可见文件名，阻止用户导入为 managed BCS；普通文件名保持不变。
 3. 流式读取前 4 字节校验 `PK\x03\x04` 魔数，并暂存至 `/storage/emulated/0/bveContentService/temp/import_{uuid}.zip.part`。
 4. 弹窗让用户确认导入目标目录（默认指向 `effectivePlatform` 对应目录：`Hmmsim` 或 `HSRoutesDownload`，允许切换）：
    - 导入至 `Hmmsim` (`H2`) 时，执行 `ZipInspectionCache.inspect()` 校验 `isValidHmmsimBvePack`（不合法或非 UTF-8 条目名则拒绝并说明原因）；

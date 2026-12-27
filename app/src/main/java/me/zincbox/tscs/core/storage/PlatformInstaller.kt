@@ -22,6 +22,13 @@ interface PlatformInstaller {
     val platform: GamePlatform
 
     /**
+     * Whether app-generated BCS/BCT filenames for this installer start with '.' so shared
+     * storage file pickers hide them. The dot is a deployment policy, not part of the
+     * FilenameCodec format; user-supplied import names are never governed by this flag.
+     */
+    val hidesFiles: Boolean
+
+    /**
      * Publishes [source] under [targetFileName]. Existing target entries are cleared first
      * (break-before-make); see [ExternalWorkspace.moveAtomically] for the FUSE normalization
      * constraint that makes rename-over-existing unsafe for BCS filenames.
@@ -38,6 +45,7 @@ interface PlatformInstaller {
  */
 class DirectoryMoveInstaller(
     override val platform: GamePlatform,
+    override val hidesFiles: Boolean,
     private val targetDirProvider: () -> File,
     private val workspace: ExternalWorkspace,
 ) : PlatformInstaller {

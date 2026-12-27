@@ -34,8 +34,9 @@ object FilenameCodec {
         '\u202D', // 7
     )
 
-    val BCS_SUFFIX: String = "." + encodeInvisibleString("bcs")
-    val BCS_CHANGETRAIN_SUFFIX: String = "." + encodeInvisibleString("bct")
+    /** Semantic prefixes without the optional leading dot used for hiding files. */
+    val BCS_PREFIX: String = encodeInvisibleString("bcs")
+    val BCS_CHANGETRAIN_PREFIX: String = encodeInvisibleString("bct")
 
     // ── Encode / Decode ────────────────────────────────────────────────
 
@@ -80,10 +81,10 @@ object FilenameCodec {
      * Generates a standard BCS download-pack filename:
      * `.{enc("bcs")}\u202C{enc(version)}\u202C{packId}\u202C.zip`
      */
-    fun encodeBcsPack(packId: String, version: String): String {
+    fun encodeBcsPack(packId: String, version: String, hidden: Boolean): String {
         require(isValidPackId(packId)) { "Invalid packId for filename" }
         require(isValidVersionForFile(version)) { "Invalid version for filename" }
-        return BCS_SUFFIX + BCS_DELIMITER +
+        return (if (hidden) "." else "") + BCS_PREFIX + BCS_DELIMITER +
             encodeInvisibleString(version) + BCS_DELIMITER +
             packId + BCS_DELIMITER + ".zip"
     }
@@ -109,8 +110,8 @@ object FilenameCodec {
      * Note: [routeId] is stored as plain text (not zero-width encoded).
      * Two leading spaces precede the opening parenthesis.
      */
-    fun encodeBctPack(routeId: String, trains: Collection<String>): String =
-        BCS_CHANGETRAIN_SUFFIX + BCS_DELIMITER +
+    fun encodeBctPack(routeId: String, trains: Collection<String>, hidden: Boolean): String =
+        (if (hidden) "." else "") + BCS_CHANGETRAIN_PREFIX + BCS_DELIMITER +
             routeId + BCS_DELIMITER +
             "  (" + trains.joinToString(", ") + ")" +
             BCS_DELIMITER + ".zip"
@@ -122,32 +123,35 @@ object FilenameCodec {
      * File metadata (size, lastModified) is read from the [File] object.
      */
     fun parse(file: File, platform: GamePlatform): ParsedLocalFile {
-        val name = file.name
+        val originalName = file.name
+        // The dot is a deployment visibility prefix, not part of the encoded payload.
+        // Accept both spellings so scanning and pre-install cleanup never miss an alias.
+        val name = originalName.removePrefix(".")
         val nameNoExt = stripExtension(name)
         val nameLower = name.lowercase()
         val size = file.length()
         val lastMod = file.lastModified()
 
-        if (nameLower.startsWith(BCS_SUFFIX)) {
+        if (nameLower.startsWith(BCS_PREFIX)) {
             val parts = nameNoExt.split(BCS_DELIMITER)
             if (parts.size <= 3) {
                 log.warn(
                     "Invalid BCS filename (expected more than 3 segments, got {}): {}",
-                    parts.size, name,
+                    parts.size, originalName,
                 )
             } else {
                 val packId = parts[2]
                 val versionStr = try {
                     decodeInvisibleString(parts[1])
                 } catch (e: Exception) {
-                    log.warn("Invalid BCS filename (version decode failed): {}", name, e)
+                    log.warn("Invalid BCS filename (version decode failed): {}", originalName, e)
                     null
                 }
                 if (versionStr != null) {
                     val version = try {
                         Version(versionStr)
                     } catch (_: Exception) {
-                        log.warn("Invalid BCS filename (bad version '{}'): {}", versionStr, name)
+                        log.warn("Invalid BCS filename (bad version '{}'): {}", versionStr, originalName)
                         null
                     }
                     if (version != null) {
@@ -161,12 +165,12 @@ object FilenameCodec {
             }
         }
 
-        if (nameLower.startsWith(BCS_CHANGETRAIN_SUFFIX)) {
+        if (nameLower.startsWith(BCS_CHANGETRAIN_PREFIX)) {
             val parts = nameNoExt.split(BCS_DELIMITER)
             if (parts.size <= 3) {
                 log.warn(
                     "Invalid BCT filename (expected more than 3 segments, got {}): {}",
-                    parts.size, name,
+                    parts.size, originalName,
                 )
             } else {
                 val parentPackId = parts[1]
@@ -182,7 +186,7 @@ object FilenameCodec {
 
         return ParsedLocalFile.UnmanagedExternal(
             file = file, platform = platform,
-            displayName = name, sizeBytes = size, lastModifiedMillis = lastMod
+            displayName = originalName, sizeBytes = size, lastModifiedMillis = lastMod
         )
     }
 
@@ -206,6 +210,27 @@ object FilenameCodec {
         val base = stripBcsInvisibleChars(stripExtension(fileName))
         if (base.isNotEmpty()) return base
         return stripBcsInvisibleChars(fileName).ifEmpty { fileName }
+    }
+
+    /**
+     * Imported ZIPs are user-visible, unmanaged files. If a supplied display name carries
+     * the zero-width BCS/BCT envelope (hidden or not), strip that envelope and the leading
+     * hide-dot so the imported file gets a normal, readable name.
+     */
+    fun sanitizeImportedFileName(fileName: String): String {
+        val logicalName = fileName.removePrefix(".")
+        if (logicalName.startsWith(BCS_PREFIX) ||
+            logicalName.startsWith(BCS_CHANGETRAIN_PREFIX)
+        ) {
+            val stem = trimEncryptedName(unmanagedPackId(fileName))
+                .trim()
+                .trimStart('.')
+            return (stem.ifEmpty { "import" }) + ".zip"
+        }
+        // Reject provider-supplied names that have no visible basename, e.g. "", ".", "..",
+        // a trailing slash or whitespace. ".zip" would otherwise become a hidden import.
+        val visibleStem = stripExtension(fileName).trim().trim('.')
+        return if (visibleStem.isEmpty()) "import.zip" else fileName
     }
 
     private fun stripBcsInvisibleChars(src: String): String =

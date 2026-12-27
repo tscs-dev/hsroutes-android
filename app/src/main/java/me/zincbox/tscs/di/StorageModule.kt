@@ -22,6 +22,7 @@ object StorageModule {
     fun provideHmmsimInstaller(workspace: ExternalWorkspace): PlatformInstaller =
         DirectoryMoveInstaller(
             platform = GamePlatform.HMMSIM,
+            hidesFiles = true,
             targetDirProvider = { workspace.getHmmsimDir() },
             workspace = workspace,
         )
@@ -32,6 +33,7 @@ object StorageModule {
     fun provideLegacyInstaller(workspace: ExternalWorkspace): PlatformInstaller =
         DirectoryMoveInstaller(
             platform = GamePlatform.HMMSIM_LEGACY,
+            hidesFiles = false,
             targetDirProvider = { workspace.getLegacyDownloadDir() },
             workspace = workspace,
         )
