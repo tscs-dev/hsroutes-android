@@ -1,15 +1,19 @@
 package me.zincbox.tscs.ui.component.richtext
 
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.LinkInteractionListener
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextDecoration
@@ -23,16 +27,20 @@ import androidx.core.net.toUri
 fun MarkdownText(
     markdown: String,
     modifier: Modifier = Modifier,
+    bodyStyle: TextStyle = MaterialTheme.typography.bodyMedium,
     onLinkClick: ((String) -> Unit)? = null,
     onImageClick: ((String) -> Unit)? = null,
 ) {
     val styles = rememberRichTextStyles(onLinkClick)
+    val resolvedBodyStyle = resolveBodyStyle(bodyStyle)
 
     val blocks = remember(markdown, styles) {
         parseMarkdownBlocks(markdown, styles.inlineCodeStyle, styles.linkStyles, styles.linkListener)
     }
 
-    RichBlockColumn(blocks = blocks, onImageClick = onImageClick, modifier = modifier)
+    CompositionLocalProvider(LocalTextStyle provides resolvedBodyStyle) {
+        RichBlockColumn(blocks = blocks, onImageClick = onImageClick, modifier = modifier)
+    }
 }
 
 /**
@@ -52,8 +60,19 @@ fun HtmlRichText(
         parseHtmlBlocks(html, styles.inlineCodeStyle, styles.linkStyles, styles.linkListener)
     }
 
-    RichBlockColumn(blocks = blocks, onImageClick = onImageClick, modifier = modifier)
+    val bodyStyle = resolveBodyStyle(MaterialTheme.typography.bodyMedium)
+    CompositionLocalProvider(LocalTextStyle provides bodyStyle) {
+        RichBlockColumn(blocks = blocks, onImageClick = onImageClick, modifier = modifier)
+    }
 }
+
+@Composable
+private fun resolveBodyStyle(bodyStyle: TextStyle): TextStyle =
+    if (bodyStyle.color == Color.Unspecified) {
+        bodyStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } else {
+        bodyStyle
+    }
 
 // ── Shared Styles ─────────────────────────────────────────────────
 

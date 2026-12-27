@@ -287,9 +287,9 @@
     <!-- Train Switch Screen -->
     <string name="train_switch_title">Replace train</string>
     <string name="train_switch_step_indicator">Step %1$d of %2$d</string>
-    <string name="train_switch_step1_hint">Select the add-on file containing the route you want to use</string>
-    <string name="train_switch_step2_hint">Select the add-on file containing the train you want to use</string>
-    <string name="train_switch_step3_hint">Select the train(s) you want to use</string>
+    <string name="train_switch_step1_hint">**Select Route** Select the add-on file containing the **route** you want to use</string>
+    <string name="train_switch_step2_hint">**Select Train** Select the add-on file containing the **train** you want to use</string>
+    <string name="train_switch_step3_hint">**Select Train** Select the train(s) you want to use</string>
     <string name="train_switch_empty_no_packs">No installed Hmmsim 2 add-on files</string>
     <string name="train_switch_banner_hmmsim2_only">Only Hmmsim 2 add-on files are supported</string>
     <string name="train_switch_badge_unsupported">Unsupported</string>

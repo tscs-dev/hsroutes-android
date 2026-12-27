@@ -283,9 +283,9 @@
     <!-- Train Switch Screen -->
     <string name="train_switch_title">열차 교체</string>
     <string name="train_switch_step_indicator">%1$d / %2$d단계</string>
-    <string name="train_switch_step1_hint">사용할 노선이 포함된 콘텐츠 파일을 선택하세요</string>
-    <string name="train_switch_step2_hint">사용할 열차가 포함된 콘텐츠 파일을 선택하세요</string>
-    <string name="train_switch_step3_hint">사용할 열차를 선택하세요</string>
+    <string name="train_switch_step1_hint">**노선 선택** 사용할 **노선**이 포함된 콘텐츠 파일을 선택하세요</string>
+    <string name="train_switch_step2_hint">**열차 선택** 사용할 **열차**가 포함된 콘텐츠 파일을 선택하세요</string>
+    <string name="train_switch_step3_hint">**열차 선택** 사용할 열차를 선택하세요</string>
     <string name="train_switch_empty_no_packs">설치된 Hmmsim 2 콘텐츠 파일이 없습니다</string>
     <string name="train_switch_banner_hmmsim2_only">Hmmsim 2 콘텐츠 파일만 지원합니다</string>
     <string name="train_switch_badge_unsupported">미지원</string>

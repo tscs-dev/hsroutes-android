@@ -283,9 +283,9 @@
     <!-- Train Switch Screen -->
     <string name="train_switch_title">列車差し替え</string>
     <string name="train_switch_step_indicator">ステップ %1$d / %2$d</string>
-    <string name="train_switch_step1_hint">使用する路線が含まれるコンテンツファイルを選択してください</string>
-    <string name="train_switch_step2_hint">使用する列車が含まれるコンテンツファイルを選択してください</string>
-    <string name="train_switch_step3_hint">使用する列車を選択してください</string>
+    <string name="train_switch_step1_hint">**路線を選択** 使用する **路線** が含まれるコンテンツファイルを選択してください</string>
+    <string name="train_switch_step2_hint">**列車を選択** 使用する **列車** が含まれるコンテンツファイルを選択してください</string>
+    <string name="train_switch_step3_hint">**列車を選択** 使用する列車を選択してください</string>
     <string name="train_switch_empty_no_packs">インストール済みの Hmmsim 2 コンテンツファイルはありません</string>
     <string name="train_switch_banner_hmmsim2_only">Hmmsim 2 のコンテンツファイルのみ対応しています</string>
     <string name="train_switch_badge_unsupported">非対応</string>

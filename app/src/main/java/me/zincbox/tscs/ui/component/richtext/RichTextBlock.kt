@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -141,8 +142,7 @@ private fun RenderBlock(
         is RichBlock.Paragraph -> {
             Text(
                 text = block.text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = LocalTextStyle.current,
             )
         }
 
@@ -390,11 +390,12 @@ private fun RenderListBlock(
     block: RichBlock.ListBlock,
     onImageClick: ((String) -> Unit)?,
 ) {
+    val markerStyle = LocalTextStyle.current
     AlignedListLayout(
         items = block.items,
         ordered = block.ordered,
-        markerColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        markerStyle = MaterialTheme.typography.bodyMedium,
+        markerColor = markerStyle.color,
+        markerStyle = markerStyle,
         itemSpacing = 6.dp,
         markerGap = 8.dp,
     ) { itemBlocks ->

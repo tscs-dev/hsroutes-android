@@ -283,9 +283,9 @@
     <!-- Train Switch Screen -->
     <string name="train_switch_title">列車替換</string>
     <string name="train_switch_step_indicator">步驟 %1$d / %2$d</string>
-    <string name="train_switch_step1_hint">選擇包含欲使用路線的內容檔案</string>
-    <string name="train_switch_step2_hint">選擇包含欲使用列車的內容檔案</string>
-    <string name="train_switch_step3_hint">選擇欲使用的列車</string>
+    <string name="train_switch_step1_hint">**選擇路線** 選擇包含欲使用的 **路線** 的內容檔案</string>
+    <string name="train_switch_step2_hint">**選擇列車** 選擇包含欲使用的 **列車** 的內容檔案</string>
+    <string name="train_switch_step3_hint">**選擇列車** 選擇欲使用的列車</string>
     <string name="train_switch_empty_no_packs">沒有已安裝的 Hmmsim 2 內容檔案</string>
     <string name="train_switch_banner_hmmsim2_only">僅支援 Hmmsim 2 內容檔案</string>
     <string name="train_switch_badge_unsupported">不支援</string>
