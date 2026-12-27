@@ -11,6 +11,7 @@ import me.zincbox.tscs.core.storage.HmmsimInstaller
 import me.zincbox.tscs.core.storage.HmmsimInventoryManager
 import me.zincbox.tscs.core.storage.ParsedLocalFile
 import me.zincbox.tscs.core.storage.PlatformInstaller
+import me.zincbox.tscs.core.storage.openZipFile
 import me.zincbox.tscs.data.repository.CatalogRepository
 import me.zincbox.tscs.data.telemetry.RemovalReason
 import me.zincbox.tscs.data.telemetry.Telemetry
@@ -181,8 +182,8 @@ class TrainSwitchEngine @Inject constructor(
 
             onProgress(Progress(SwitchPhase.PREPARE, 0, 0))
 
-            ZipFile(routePackFile, StandardCharsets.UTF_8).use { routeZip ->
-                ZipFile(trainPackFile, StandardCharsets.UTF_8).use { trainZip ->
+            openZipFile(routePackFile).use { routeZip ->
+                openZipFile(trainPackFile).use { trainZip ->
                     val routeEntries = routeZip.entries().toList().filter { !it.isDirectory }
                     val trainEntries = trainZip.entries().toList().filter { !it.isDirectory }
 

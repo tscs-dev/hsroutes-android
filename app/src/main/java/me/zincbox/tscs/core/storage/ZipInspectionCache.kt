@@ -10,8 +10,6 @@ import me.zincbox.tscs.core.log.AppLog
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.nio.charset.StandardCharsets
-import java.util.zip.ZipFile
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -40,11 +38,11 @@ sealed class ZipInspectResult {
 
 /**
  * Inspects `.zip` files for Hmmsim pack structure (AUD-05 five-condition
- * check) and caches results keyed by `(path, size, lastModified)`.
+ * check) and caches results keyed by `(cache version, path, size, lastModified)`.
  *
- * Uses `java.util.zip.ZipFile` with `StandardCharsets.UTF_8` exclusively;
- * [IllegalArgumentException] from malformed UTF-8 entry names is caught
- * and mapped to [ZipInspectResult.NonUtf8EntryNames].
+ * Uses [openZipFile] so legacy (non-UTF-8) entry names do not reject an
+ * otherwise valid pack; malformed names that cannot be decoded with the
+ * fallback charsets are mapped to [ZipInspectResult.NonUtf8EntryNames].
  */
 @Singleton
 class ZipInspectionCache @Inject constructor(
@@ -93,10 +91,11 @@ class ZipInspectionCache @Inject constructor(
 
     companion object {
         private val log = AppLog.logger<ZipInspectionCache>()
+        private const val CACHE_VERSION = 3
 
         internal fun inspectZip(file: File): ZipInspectResult {
             try {
-                ZipFile(file, StandardCharsets.UTF_8).use { zip ->
+                openZipFile(file).use { zip ->
                     var hasObject = false
                     var hasTrain = false
                     var hasRoute = false
@@ -196,7 +195,7 @@ class ZipInspectionCache @Inject constructor(
         }
 
         private fun cacheKey(file: File): String =
-            "${file.absolutePath}|${file.length()}|${file.lastModified()}"
+            "v$CACHE_VERSION|${file.absolutePath}|${file.length()}|${file.lastModified()}"
     }
 
     // ── Persistence ────────────────────────────────────────────────────
@@ -240,6 +239,8 @@ class ZipInspectionCache @Inject constructor(
             if (file.exists()) {
                 val text = file.readText(Charsets.UTF_8)
                 memoryCache = json.decodeFromString<MutableMap<String, CachedEntry>>(text)
+                    .filterKeys { it.startsWith("v$CACHE_VERSION|") }
+                    .toMutableMap()
             }
         } catch (_: Exception) {
             memoryCache = mutableMapOf()

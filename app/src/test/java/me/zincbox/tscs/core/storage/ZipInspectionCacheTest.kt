@@ -8,6 +8,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.charset.Charset
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -18,9 +19,14 @@ class ZipInspectionCacheTest {
 
     // ── Helper: build a ZIP from entry name list ───────────────────────
 
-    private fun buildZip(vararg entryNames: String): File {
+    private fun buildZip(vararg entryNames: String, charset: Charset? = null): File {
         val file = tempFolder.newFile("test_${System.nanoTime()}.zip")
-        ZipOutputStream(FileOutputStream(file)).use { zos ->
+        val stream = if (charset == null) {
+            ZipOutputStream(FileOutputStream(file))
+        } else {
+            ZipOutputStream(FileOutputStream(file), charset)
+        }
+        stream.use { zos ->
             for (name in entryNames) {
                 zos.putNextEntry(ZipEntry(name))
                 zos.write("dummy".toByteArray())
@@ -44,6 +50,37 @@ class ZipInspectionCacheTest {
         assertTrue(result.isValidHmmsimBvePack)
         assertTrue(result.canSwitchTrain)
         assertEquals(listOf("SeriesE233"), result.trainFolders)
+    }
+
+    @Test
+    fun `valid pack with legacy GBK readme entry name is accepted`() {
+        val zip = buildZip(
+            "railway/object/something.x",
+            "train/SeriesE233/model.x",
+            "railway/route/SomeRoute.csv",
+            "routes.txt",
+            "请阅读ReadMe.txt",
+            charset = Charset.forName("GBK"),
+        )
+        val result = ZipInspectionCache.inspectZip(zip) as ZipInspectResult.Inspected
+        assertTrue(result.isValidHmmsimBvePack)
+        assertTrue(result.canSwitchTrain)
+        assertEquals(listOf("SeriesE233"), result.trainFolders)
+    }
+
+    @Test
+    fun `shift-jis train folder name is decoded via fallback charset`() {
+        val folder = "ｱ 快速"
+        val zip = buildZip(
+            "railway/object/something.x",
+            "train/$folder/model.x",
+            "railway/route/SomeRoute.csv",
+            "routes.txt",
+            charset = Charset.forName("Shift_JIS"),
+        )
+        val result = ZipInspectionCache.inspectZip(zip) as ZipInspectResult.Inspected
+        assertTrue(result.isValidHmmsimBvePack)
+        assertEquals(listOf(folder), result.trainFolders)
     }
 
     @Test
